@@ -90,3 +90,5 @@ unknown bits or infer UBS cache-policy values from them. A future platform
 binding must explicitly map supported UEFI attributes into the frozen UBS
 classification/cache-policy registries and reject unsupported combinations
 where they affect a mandatory guarantee.
+
+The common record layer now also provides a bounded borrowed parser for ABI 1.0 record streams. It validates header sizes, reserved fields, flags, unique instance IDs, checked record extents, zero inter-record padding, exact record count, and the absence of trailing final padding. A separate CHP cardinality pass requires exactly one critical BCR/EPD/BPI/MRID/KAD, at least one critical RDR, permits zero or more critical required-artifact records, rejects unknown critical records, and requires exact core schema revision 1.0. These are framing/cardinality checks only: type-specific payload parsing, root/profile identity matching, and complete cross-record semantics remain separate obligations.
