@@ -138,10 +138,19 @@ fn validate(r: &ResourceDescription<'_>) -> Result<(), RdrError> {
         return Err(RdrError::InvalidAccess);
     }
     match r.locator_kind {
-        1 | 2 => {
-            if (r.locator_kind==1 && r.address_space_id==0)
-                || (r.locator_kind==2 && r.address_space_id!=0)
-                || r.unit_id==0 || r.locator_length==0
+        1 => {
+            let valid_unit = match r.address_space_id {
+                1 | 2 | 3 | 5 => r.unit_id == 1, // BYTE
+                4 => r.unit_id == 3,             // IO_PORT
+                _ => false, // Unknown/extension address spaces need a binding.
+            };
+            if !valid_unit || r.locator_length==0
+                || r.locator_base.checked_add(r.locator_length).is_none()
+                || r.resource_flags & 1 == 0 { return Err(RdrError::InvalidLocator); }
+        }
+        2 => {
+            if r.address_space_id!=0 || !matches!(r.unit_id,2|3)
+                || r.locator_length==0
                 || r.locator_base.checked_add(r.locator_length).is_none()
                 || r.resource_flags & 1 == 0 { return Err(RdrError::InvalidLocator); }
         }
@@ -238,6 +247,14 @@ mod tests{
  #[test]fn exact_fixed_payload(){let mut b=[0u8;256];let n=sample().encode(&mut b).unwrap();
   assert_eq!(n,136);assert_eq!(&b[..4],&5u32.to_le_bytes());
   assert_eq!(&b[24..32],&0x100u64.to_le_bytes());assert_eq!(&b[134..136],&[0;2]);}
+ #[test]fn rejects_unregistered_address_space_and_unit_pairs(){
+  let mut x=sample();x.address_space_id=6;
+  assert_eq!(x.encode(&mut[0;256]),Err(RdrError::InvalidLocator));
+  let mut x=sample();x.address_space_id=4;x.unit_id=1;
+  assert_eq!(x.encode(&mut[0;256]),Err(RdrError::InvalidLocator));
+  let mut x=sample();x.locator_kind=2;x.address_space_id=0;x.unit_id=1;
+  assert_eq!(x.encode(&mut[0;256]),Err(RdrError::InvalidLocator));
+ }
  #[test]fn rejects_overflow_and_bad_owner(){let mut x=sample();x.locator_base=u64::MAX-2;
   assert_eq!(x.encode(&mut[0;256]),Err(RdrError::InvalidLocator));
   let mut x=sample();x.owner_kind=1;assert_eq!(x.encode(&mut[0;256]),Err(RdrError::InvalidOwnership));}
