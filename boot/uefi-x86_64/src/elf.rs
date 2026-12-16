@@ -135,3 +135,57 @@ fn read_u64(bytes: &[u8], offset: usize) -> Result<u64, ElfError> {
     let b = bytes.get(offset..offset + 8).ok_or(ElfError::Truncated)?;
     Ok(u64::from_le_bytes([b[0], b[1], b[2], b[3], b[4], b[5], b[6], b[7]]))
 }
+
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn minimal_elf() -> [u8; 120] {
+        let mut bytes = [0u8; 120];
+        bytes[0..4].copy_from_slice(b"\x7fELF");
+        bytes[4] = ELFCLASS64;
+        bytes[5] = ELFDATA2LSB;
+        bytes[6] = 1;
+        bytes[16..18].copy_from_slice(&ET_EXEC.to_le_bytes());
+        bytes[18..20].copy_from_slice(&EM_X86_64.to_le_bytes());
+        bytes[20..24].copy_from_slice(&1u32.to_le_bytes());
+        bytes[24..32].copy_from_slice(&0x20_0000u64.to_le_bytes());
+        bytes[32..40].copy_from_slice(&64u64.to_le_bytes());
+        bytes[52..54].copy_from_slice(&(ELF_HEADER_SIZE as u16).to_le_bytes());
+        bytes[54..56].copy_from_slice(&(PROGRAM_HEADER_SIZE as u16).to_le_bytes());
+        bytes[56..58].copy_from_slice(&1u16.to_le_bytes());
+
+        let ph = &mut bytes[64..120];
+        ph[0..4].copy_from_slice(&PT_LOAD.to_le_bytes());
+        ph[4..8].copy_from_slice(&PF_X.to_le_bytes());
+        ph[8..16].copy_from_slice(&0u64.to_le_bytes());
+        ph[16..24].copy_from_slice(&0x20_0000u64.to_le_bytes());
+        ph[24..32].copy_from_slice(&0x20_0000u64.to_le_bytes());
+        ph[32..40].copy_from_slice(&120u64.to_le_bytes());
+        ph[40..48].copy_from_slice(&4096u64.to_le_bytes());
+        ph[48..56].copy_from_slice(&1u64.to_le_bytes());
+        bytes
+    }
+
+    #[test]
+    fn accepts_minimal_executable_x86_64_image() {
+        let bytes = minimal_elf();
+        let image = ElfImage::parse(&bytes).expect("valid ELF");
+        assert_eq!(image.entry, 0x20_0000);
+        assert_eq!(image.program_header(0).unwrap().unwrap().memory_size, 4096);
+    }
+
+    #[test]
+    fn rejects_truncated_program_header_table() {
+        let bytes = minimal_elf();
+        assert_eq!(ElfImage::parse(&bytes[..100]), Err(ElfError::Truncated));
+    }
+
+    #[test]
+    fn rejects_non_x86_64_machine() {
+        let mut bytes = minimal_elf();
+        bytes[18..20].copy_from_slice(&62u16.to_le_bytes());
+        assert_eq!(ElfImage::parse(&bytes), Err(ElfError::WrongMachine));
+    }
+}
