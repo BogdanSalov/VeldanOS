@@ -17,7 +17,7 @@ impl PageAllocation {
     pub fn allocate(pages: usize) -> Result<Self, AllocationError> {
         if pages == 0 { return Err(AllocationError::ZeroPages); }
         let base = boot::allocate_pages(AllocateType::AnyPages, MemoryType::LOADER_DATA, pages)
-            .map_err(AllocationError::Firmware)?;
+            .map_err(|error| AllocationError::Firmware(error.status()))?;
         Ok(Self { base, pages, _not_send: PhantomData })
     }
 
