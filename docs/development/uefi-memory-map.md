@@ -35,7 +35,7 @@ The ledger is currently a library primitive and is not yet populated by `main.rs
 
 ## Not implemented yet
 
-- reservation ledger and transition-memory plan;
+- complete reservation coverage for EFI image, active stack, metadata, descriptor tables, handlers, IST stacks, page tables, and final memory-map buffer;
 - final memory-map buffer sizing/retry strategy;
 - `ExitBootServices` and stale-key retry handling;
 - final GDT/TSS/IDT construction and validation;
