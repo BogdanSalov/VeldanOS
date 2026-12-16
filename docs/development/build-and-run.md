@@ -2,7 +2,7 @@
 
 ## Requirements
 
-- Rust stable and rustup
+- Rust stable toolchain with `rustc`, `cargo`, and the `x86_64-unknown-uefi` and `x86_64-unknown-none` target components installed (`rustup` is optional)
 - QEMU x86_64
 - OVMF UEFI firmware (CODE and VARS images)
 - For disk-image creation: `sgdisk` (gdisk), `mtools`, and `readelf` (binutils)
