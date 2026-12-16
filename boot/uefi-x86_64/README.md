@@ -14,6 +14,7 @@ This crate is the native UEFI application and initial UBS producer for x86_64.
 - Versioned x86_64 entry ABI baseline documented in `docs/specifications/ubs/x86_64-entry-abi.md`.
 - Allocation-free GDT/TSS/IDT data builder with 16-byte-aligned TSS and IDT storage.
 - Bounded in-memory PE32+ parser for the executing UEFI image, deriving page-granular RX/RO/RW identity mappings from section characteristics; malformed, unaligned, overlapping, and W^X sections are rejected.
+- Bounded transition mapping inventory sized for the maximum supported PE section and ELF PT_LOAD counts, plus transition stacks and descriptor tables (256 entries).
 - UEFI Loaded Image protocol integration that inventories and reserves the loader image sections in the transition plan.
 - Active firmware RSP discovery against the captured UEFI memory map; the complete containing BootServicesData descriptor is retained and mapped RW because UEFI does not publish exact stack bounds.
 - Thirty-two COFF-compatible terminal assembly exception stubs, with vector-ordered handler-address export.
