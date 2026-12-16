@@ -165,16 +165,18 @@ A semantic model may be normative before the binary ABI exists, but it must not 
 
 ## 7. Required next engineering stages
 
-1. Complete a normative clause pass over each semantic model and remove contradictory or untestable requirements.
-2. Freeze the CHP semantics and publish exact mandatory record schemas.
-3. Define the common binary ABI and architecture entry ABI supplements.
+The cross-document semantic closure pass is complete and recorded in [CHP Semantic Closure Review](semantic-closure-review.md). The remaining engineering stages are:
+
+1. Define the common binary root/record framing, primitive types, byte order, alignment, canonical serialization, and reference representation.
+2. Define exact mandatory field layouts, numeric identifiers, finite parser limits, version compatibility, and canonical errors.
+3. Publish architecture ABI supplements with exact entry registers, stack rules, machine-state encodings, and root-passing conventions for x86_64, AArch64, and RISC-V64.
 4. Define platform adapter profiles for UEFI, Multiboot2, Limine, U-Boot, coreboot, PVH, kexec, and embedded boot.
-5. Implement a reference Rust parser/validator and a kernel-linked early entry shim.
-6. Build source-protocol fixtures and positive/negative conformance tests.
+5. Implement a reference Rust no_std parser/validator and producer builder.
+6. Build source-protocol fixtures and positive/negative conformance tests, including malformed and adversarial inputs.
 7. Verify at least one complete producer-to-consumer path under emulation before claiming implementation readiness.
 
 ## 8. Conclusion
 
 The design is feasible without requiring upstream changes to UEFI firmware, GRUB, Limine, or U-Boot in every case. The default integration strategy should be an adapter at the earliest point controlled by the OS project: preferably a kernel-linked entry shim or a second-stage loader. Upstream changes are conditional, not universal.
 
-The current UBS corpus has a sound architectural direction and a now-defined semantic core, but it is still a draft specification set. The next quality gate is not more general prose: it is exact, testable definitions for every mandatory semantic item, followed by a binary ABI, architecture entry supplements, and independent interoperability tests.
+The UBS corpus now has a closed normative semantic CHP baseline, recorded in the [CHP Semantic Closure Review](semantic-closure-review.md). It is not yet a binary interoperability standard. The next quality gate is exact binary field definitions, architecture entry ABI supplements, finite limits, and independent interoperability tests. The repository still contains no compiled UBS producer/consumer path, so practical compatibility remains unverified.
