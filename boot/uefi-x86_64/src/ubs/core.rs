@@ -144,3 +144,44 @@ fn find<'a>(records:&[Option<RecordView<'a>>],type_id:u32)->Option<RecordView<'a
 fn u16le(b:&[u8],o:usize)->u16 { u16::from_le_bytes([b[o],b[o+1]]) }
 fn u32le(b:&[u8],o:usize)->u32 { u32::from_le_bytes(b[o..o+4].try_into().unwrap()) }
 fn u64le(b:&[u8],o:usize)->u64 { u64::from_le_bytes(b[o..o+8].try_into().unwrap()) }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn validates_bcr_bpir_and_exact_mrid_reference() {
+        let mut bcr=[0u8;88];
+        put16(&mut bcr,24,1); put16(&mut bcr,26,2); put16(&mut bcr,28,3);
+        put16(&mut bcr,30,2); put16(&mut bcr,44,2); put16(&mut bcr,46,2);
+        put16(&mut bcr,60,1); put16(&mut bcr,62,1); put32(&mut bcr,64,44);
+
+        let mut bpir=[0u8;68];
+        put16(&mut bpir,24,1); put16(&mut bpir,26,1); put32(&mut bpir,28,1);
+        put32(&mut bpir,32,1); put16(&mut bpir,36,1); put16(&mut bpir,38,32);
+        put16(&mut bpir,40,1);
+
+        let mut mrid=[0u8;104];
+        put16(&mut mrid,28,40); put16(&mut mrid,30,1); put64(&mut mrid,32,64);
+        put32(&mut mrid,40,1); put16(&mut mrid,44,1); put16(&mut mrid,46,1);
+        put16(&mut mrid,64,1); put16(&mut mrid,66,1);
+
+        let records=[
+            Some(RecordView{type_id:1,schema_major:1,schema_minor:0,flags:1,instance_id:11,record:&bcr}),
+            Some(RecordView{type_id:3,schema_major:1,schema_minor:0,flags:1,instance_id:13,record:&bpir}),
+            Some(RecordView{type_id:4,schema_major:1,schema_minor:0,flags:1,instance_id:44,record:&mrid}),
+        ];
+        assert_eq!(validate_bcr_bpir(&records,1),Ok(()));
+        put32(&mut bcr,64,45);
+        let records=[
+            Some(RecordView{type_id:1,schema_major:1,schema_minor:0,flags:1,instance_id:11,record:&bcr}),
+            Some(RecordView{type_id:3,schema_major:1,schema_minor:0,flags:1,instance_id:13,record:&bpir}),
+            Some(RecordView{type_id:4,schema_major:1,schema_minor:0,flags:1,instance_id:44,record:&mrid}),
+        ];
+        assert_eq!(validate_bcr_bpir(&records,1),Err(CoreSemanticError::InvalidReference));
+    }
+
+    fn put16(b:&mut[u8],o:usize,v:u16){b[o..o+2].copy_from_slice(&v.to_le_bytes());}
+    fn put32(b:&mut[u8],o:usize,v:u32){b[o..o+4].copy_from_slice(&v.to_le_bytes());}
+    fn put64(b:&mut[u8],o:usize,v:u64){b[o..o+8].copy_from_slice(&v.to_le_bytes());}
+}
