@@ -72,9 +72,9 @@ impl EarlyDescriptorTables {
 
         write_u64(&mut result.tss.0, 0x04, entry_stack.top().unwrap());
         for (offset, stack) in [0x24usize, 0x2C, 0x34, 0x3C].into_iter().zip(ist_stacks) {
-            write_u64(&mut result.tss, offset, stack.top().unwrap());
+            write_u64(&mut result.tss.0, offset, stack.top().unwrap());
         }
-        write_u16(&mut result.tss, 0x66, 0x0068);
+        write_u16(&mut result.tss.0, 0x66, 0x0068);
 
         for (vector, handler) in handlers.into_iter().enumerate() {
             let ist = match vector { 8 => 1, 2 => 2, 18 => 3, 14 => 4, _ => 0 };
