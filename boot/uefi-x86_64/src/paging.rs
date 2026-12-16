@@ -38,9 +38,7 @@ pub enum PagingError {
     PhysicalBaseNotAligned,
     PhysicalAddressOutOfRange,
     ArenaAddressOverflow,
-    ArenaNotMappedByCaller,
     NxRequired,
-    UnsupportedAddressWidth,
     UnalignedMapping,
     EmptyMapping,
     NonCanonicalVirtualAddress,
@@ -80,10 +78,11 @@ impl<'a> PageTableBuilder<'a> {
         if arena.len() % ENTRIES_PER_TABLE != 0 {
             return Err(PagingError::ArenaNotPageAligned);
         }
-        if arena.as_ptr() as usize % PAGE_SIZE as usize != 0
-            || arena_physical_base % PAGE_SIZE != 0
-        {
+        if arena.as_ptr() as usize % PAGE_SIZE as usize != 0 {
             return Err(PagingError::ArenaNotPageAligned);
+        }
+        if arena_physical_base % PAGE_SIZE != 0 {
+            return Err(PagingError::PhysicalBaseNotAligned);
         }
         let pages = arena.len() / ENTRIES_PER_TABLE;
         if pages < 4 {
@@ -241,8 +240,11 @@ impl<'a> PageTableBuilder<'a> {
         }
         let child = self.allocated_pages;
         self.allocated_pages += 1;
+        let child_offset = (child as u64)
+            .checked_mul(PAGE_SIZE)
+            .ok_or(PagingError::ArenaAddressOverflow)?;
         let child_address = self.arena_physical_base
-            .checked_add((child as u64) * PAGE_SIZE)
+            .checked_add(child_offset)
             .ok_or(PagingError::ArenaAddressOverflow)?;
         self.arena[parent_entry_index] = child_address | PRESENT | WRITABLE;
         Ok(child)
