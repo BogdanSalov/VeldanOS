@@ -481,7 +481,7 @@ A consumer MUST validate at least:
 10. overlap/alias/partition consistency across all resource records;
 11. no inference of access, allocation, or reclamation from classification or record presence alone.
 
-The kernel MUST NOT add a resource to a general allocator unless the resource is memory of an allocatable classification, the inventory says its range is within the declared covered scope, ownership/access explicitly grant allocation, its lifetime permits allocation, and no overlapping reservation or contradictory relationship exists. Otherwise the resource remains described but unavailable for general allocation.
+The kernel MUST NOT add a resource to a general physical-memory allocator unless the resource is kind MEMORY, uses locator_kind ADDRESS_RANGE in SYSTEM_PHYSICAL or GUEST_PHYSICAL address space with unit BYTE, has an allocatable classification, lies within the declared MRID coverage, and ownership/access explicitly grant allocation, its lifetime permits allocation, and no overlapping reservation or contradictory relationship exists. KERNEL_VIRTUAL, DEVICE_ADDRESS, IO_PORT, identifier, and opaque locators MUST NOT be treated as physical-memory extents. Otherwise the resource remains described but unavailable for general allocation.
 
 
 ### 7.9. Memory/Resource Inventory Descriptor (MRID) — candidate schema
