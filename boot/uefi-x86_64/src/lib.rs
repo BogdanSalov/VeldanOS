@@ -4,3 +4,4 @@
 //! Wire-format encoding remains separate while the UBS ABI is a design draft.
 
 pub mod elf;
+pub mod ubs;
