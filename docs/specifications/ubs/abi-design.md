@@ -791,6 +791,163 @@ A consumer MUST validate KAD before using artifact metadata to initialize memory
 
 Any malformed KAD, unresolved mandatory resource reference, or contradiction with the actual entry contract invalidates the mandatory CHP handoff.
 
+### 7.11. Required Artifact Descriptor (RAD) — candidate schema
+
+The RAD is the repeatable core record with type ID 7. A RAD describes exactly one additional logical artifact; it is not a container for the entire artifact set. A conforming CHP handoff MAY contain zero RAD records. Each additional artifact required by the selected boot contract MUST have exactly one RAD. Optional artifacts MAY also be described, one per artifact. The loaded kernel image is described by the KAD and MUST NOT be duplicated as a RAD.
+
+The record criticality MUST agree with requiredness: REQUIRED artifacts MUST use a critical RAD; OPTIONAL artifacts MUST use a non-critical RAD. An unknown critical RAD invalidates the handoff. An unknown non-critical RAD with valid framing may be skipped. An optional artifact's presence does not make it mandatory.
+
+#### 7.11.1. Fixed payload
+
+The common 24-byte record header is followed by a 96-byte fixed payload. The minimum RAD record_size is therefore 120 bytes. All fields are little-endian and offsets are relative to the beginning of the RAD record.
+
+| Offset | Size | Field | Meaning |
+|---:|---:|---|---|
+| 24 | 8 | artifact_id | Non-zero handoff-local artifact identity |
+| 32 | 4 | role_registry_id | Namespace for artifact role |
+| 36 | 4 | role_id | Artifact role within role registry |
+| 40 | 4 | format_registry_id | Namespace for payload format |
+| 44 | 4 | format_id | Payload format within format registry |
+| 48 | 4 | format_version | Format revision/compatibility value |
+| 52 | 2 | representation_kind | Payload representation |
+| 54 | 2 | availability | Payload availability |
+| 56 | 2 | requiredness | Required or optional in this handoff |
+| 58 | 2 | integrity_status | Availability of integrity evidence |
+| 60 | 4 | descriptor_flags | MUST be zero in ABI draft 0.1 |
+| 64 | 8 | logical_size | Size after any declared decoding/transformation |
+| 72 | 8 | stored_size | Size of the supplied representation |
+| 80 | 2 | segment_entry_size | MUST equal 32 |
+| 82 | 2 | segment_count | Number of payload extent descriptors |
+| 84 | 8 | segments_offset | Record-relative offset to payload extent array |
+| 92 | 2 | dependency_entry_size | MUST equal 24 |
+| 94 | 2 | dependency_count | Number of dependency/relationship entries |
+| 96 | 8 | dependencies_offset | Record-relative offset to dependency array |
+| 104 | 8 | name_offset | Record-relative offset to optional UTF-8 name |
+| 112 | 4 | name_length | Name byte length; zero means absent |
+| 116 | 4 | reserved | MUST be zero |
+
+The fixed payload occupies [24,120). All variable arrays and strings MUST be 8-byte aligned, wholly contained in record_size, and MUST NOT overlap the fixed payload or one another. The arrays MUST have exactly the declared entry sizes and counts. A zero count requires the corresponding offset to be zero. A zero name_length requires name_offset to be zero. Non-empty names MUST be valid UTF-8, MUST NOT contain an embedded NUL, and MUST NOT exceed the common 64 KiB string limit. Names are descriptive only and are not identifiers, paths, or authority.
+
+No unaccounted trailing data is permitted. Any alignment gaps and trailing padding MUST be zero. All count multiplication, offset addition, and extent calculations MUST use checked arithmetic before access.
+
+artifact_id MUST be non-zero and unique across the KAD and all RAD records. It is distinct from record instance_id and RDR resource_id. References from dependencies and security evidence use this artifact_id namespace. The KAD and RAD share one handoff-local artifact identity namespace.
+
+#### 7.11.2. Role, format, and status registries
+
+role_registry_id and role_id identify the semantic purpose of the artifact. ABI draft 0.1 reserves role_registry_id = 1 for the common UBS role registry. Candidate common role_id values are:
+
+| Value | Name | Meaning |
+|---:|---|---|
+| 0 | INVALID | MUST be rejected |
+| 1 | BOOT_MODULE | Auxiliary module supplied for a kernel or subsystem |
+| 2 | INITIAL_FILESYSTEM | Initial filesystem image or root-environment object |
+| 3 | INITRAMFS | Archive intended for kernel-side unpacking or mounting under the selected profile |
+| 4 | CONFIGURATION | Configuration data for a defined consumer |
+| 5 | BOOT_ARGUMENTS | Boot parameters for a defined consumer |
+| 6 | FIRMWARE_PAYLOAD | Firmware/device-firmware data |
+| 7 | CPU_MICROCODE | Processor microcode payload |
+| 8 | HARDWARE_DESCRIPTION | ACPI, Device Tree, or another defined hardware description payload |
+| 9 | SYMBOL_DATA | Symbols or debug metadata |
+| 10 | DIAGNOSTIC_DATA | Diagnostic or tracing data |
+| 11 | RECOVERY_IMAGE | Recovery or fallback payload |
+| 12 | SECURITY_METADATA | Manifest or security metadata associated with an artifact |
+| 13-0x7FFF | Reserved | MUST be rejected when used in the common registry |
+| 0x8000-0xFFFF | Extension | Requires a registered extension namespace/contract |
+
+Unknown roles may be retained as opaque metadata only when the RAD is non-critical and the consumer does not need the role to satisfy a required contract. An unknown role on a critical RAD MUST cause rejection.
+
+format_registry_id = 0 explicitly means opaque/unspecified format; in that case format_id and format_version MUST both be zero. For a known format, all three fields MUST be non-zero. Format registry semantics define payload decoding and compatibility; role does not imply format. A consumer MUST validate the format before interpreting payload bytes and MUST NOT infer it from name, extension, or role.
+
+Candidate representation_kind values:
+
+| Value | Name | Meaning |
+|---:|---|---|
+| 0 | INVALID | MUST be rejected |
+| 1 | CONTIGUOUS_MEMORY | One memory-backed payload extent |
+| 2 | SEGMENTED_MEMORY | Multiple memory-backed extents concatenated in logical stored-payload order |
+| 3 | REFERENCED_RESOURCE | One non-address-range RDR resource locator |
+| 4 | METADATA_ONLY | No payload bytes; descriptor carries metadata/relationship only |
+| 5-0x7FFF | Reserved | MUST be rejected |
+| 0x8000-0xFFFF | Extension | Extension-defined |
+
+Candidate availability values are PRESENT = 1 and UNAVAILABLE = 2. PRESENT requires a valid representation and all referenced resources. UNAVAILABLE requires segment_count = 0 and segments_offset = 0; the declared sizes MAY be zero when unknown and MUST NOT be interpreted as evidence of an empty payload. A required artifact marked UNAVAILABLE invalidates the CHP handoff. An optional unavailable artifact may be retained as metadata but cannot be consumed. METADATA_ONLY requires PRESENT, segment_count = 0, segments_offset = 0, logical_size = 0, and stored_size = 0.
+
+Candidate requiredness values are REQUIRED = 1 and OPTIONAL = 2. Requiredness is evaluated in the selected profile and handoff context; it is not inferred from role or mere presence. A REQUIRED RAD MUST be critical in its common record header. An OPTIONAL RAD MUST be non-critical. A producer MUST NOT mark an artifact optional if another required artifact has a mandatory dependency on it.
+
+Candidate integrity_status values are NOT_SUPPLIED = 0, EVIDENCE_SUPPLIED = 1, and UNAVAILABLE = 2. Reserved values are rejected; extension values require an extension contract. EVIDENCE_SUPPLIED means only that evidence is referenced by a supported security record or contract. It does not mean verified, authentic, trusted, or policy-accepted. Security evidence MUST identify this artifact_id and the exact content/representation stage it covers.
+
+#### 7.11.3. Payload extent descriptor
+
+Each payload extent descriptor is 32 bytes:
+
+| Entry offset | Size | Field | Meaning |
+|---:|---:|---|---|
+| 0 | 8 | logical_offset | Offset in the stored payload's concatenated byte sequence |
+| 8 | 8 | length | Number of stored payload bytes in this extent |
+| 16 | 8 | resource_id | RDR resource identity backing this extent |
+| 24 | 8 | resource_offset | Offset within the referenced RDR resource extent |
+
+For CONTIGUOUS_MEMORY, segment_count MUST equal one, logical_offset MUST be zero, length MUST equal stored_size, and resource_id MUST resolve to exactly one RDR of kind MEMORY with locator_kind ADDRESS_RANGE in SYSTEM_PHYSICAL or GUEST_PHYSICAL address space.
+
+For SEGMENTED_MEMORY, segment_count MUST be at least two. Entries MUST be sorted by ascending logical_offset and define an exact, gap-free, non-overlapping partition of [0, stored_size). The checked sum of entry lengths MUST equal stored_size. Every resource_id MUST resolve to exactly one memory RDR with an ADDRESS_RANGE locator in SYSTEM_PHYSICAL or GUEST_PHYSICAL space. Different segments MAY refer to the same RDR only when their resource intervals are non-overlapping or an explicit compatible alias rule applies.
+
+For REFERENCED_RESOURCE, segment_count MUST equal one, logical_offset and resource_offset MUST be zero, and length MUST equal stored_size. resource_id MUST resolve to exactly one RDR whose locator_kind is not ADDRESS_RANGE. The RDR's typed locator and any applicable extension/profile contract define how the consumer obtains the object; the RAD does not turn an opaque identifier into a CPU pointer.
+
+METADATA_ONLY has no payload extent descriptors. No other representation may use a zero segment_count when availability is PRESENT.
+
+For every extent, resource_offset + length MUST be checked for overflow. For ADDRESS_RANGE resources, the resulting interval MUST fit wholly within the RDR locator extent. The RDR MUST grant the access required to read the payload and MUST preserve it for the declared consumption lifetime. Resource ownership, sharing, access, and reclamation remain exclusively governed by RDR. A consumer MUST NOT reclaim or modify a referenced payload merely because it has parsed the RAD.
+
+logical_size describes the decoded/logical object; stored_size describes bytes represented by the extent array. For an untransformed payload they MUST be equal. If they differ, the identified format or an applicable profile MUST define the transformation, decoding limits, and resulting logical-size validation. The ABI does not mandate a compression format or permit a consumer to guess one. Size limits and decompression/resource budgets MUST be applied before processing untrusted content.
+
+#### 7.11.4. Dependency and relationship descriptor
+
+Each dependency descriptor is 24 bytes:
+
+| Entry offset | Size | Field | Meaning |
+|---:|---:|---|---|
+| 0 | 8 | target_artifact_id | Identity of the related KAD/RAD artifact |
+| 8 | 2 | relationship_kind | Typed relationship |
+| 10 | 2 | relationship_flags | MUST be zero in ABI draft 0.1 |
+| 12 | 2 | consumer_phase | Phase value defined by relationship/profile contract; zero means not specified |
+| 14 | 2 | reserved | MUST be zero |
+| 16 | 4 | extension_registry_id | Zero for common relationships; otherwise registered extension namespace |
+| 20 | 4 | reserved | MUST be zero |
+
+Candidate common relationship_kind values (extension_registry_id = 0):
+
+| Value | Name | Meaning |
+|---:|---|---|
+| 0 | INVALID | MUST be rejected |
+| 1 | REQUIRES | Target must be present and usable for this artifact to be usable |
+| 2 | LOADS_BEFORE | Target must be consumed/initialized before this artifact |
+| 3 | LOADS_AFTER | Target must be consumed/initialized after this artifact |
+| 4 | SUPERSEDES | This artifact replaces the target under an explicit compatibility rule |
+| 5 | PROVIDES | This artifact provides a named capability/content role defined by its format or profile |
+| 6 | CONFLICTS_WITH | The two artifacts must not be consumed together |
+| 7 | ASSOCIATED_METADATA | Target is metadata associated with this artifact |
+| 8 | DERIVED_FROM | This artifact was derived from the target; provenance only |
+| 9-0x7FFF | Reserved | MUST be rejected |
+| 0x8000-0xFFFF | Extension | Requires a non-zero registered extension namespace |
+
+Every target_artifact_id MUST resolve to exactly one KAD or RAD artifact. Self-reference is invalid except where a future relationship definition explicitly permits it. Duplicate identical relationship entries are invalid. A REQUIRED artifact's REQUIRES target MUST be present, available, and usable; otherwise the required artifact contract fails. A dependency on an OPTIONAL artifact does not promote it implicitly: the producer MUST mark the target REQUIRED when the selected contract requires it. Conflicts among required artifacts invalidate the handoff. Cycles in ordering relationships are invalid. The consumer MUST NOT infer dependency or initialization order from record order.
+
+For common relationships, extension_registry_id MUST be zero. For an extension relationship, it MUST identify a registered namespace that defines the relationship's direction, cardinality, cycle behavior, and failure semantics. Unknown extension relationships on a critical RAD MUST be rejected; they may be ignored on a non-critical RAD only if doing so cannot affect any required artifact contract.
+
+#### 7.11.5. Cross-record invariants and validation
+
+1. Each RAD describes exactly one artifact, and artifact_id is unique across KAD and RAD.
+2. The kernel image MUST be represented only by the KAD in the common CHP core.
+3. Every required additional artifact MUST have exactly one critical RAD. An optional artifact, when described, MUST have exactly one non-critical RAD.
+4. Every payload extent reference MUST resolve to exactly one RDR of the permitted locator/resource kind, with valid access, bounds, ownership, sharing, and lifetime.
+5. Every required artifact MUST be PRESENT, supported, compatible, and usable before the kernel relies on it. A required unavailable, malformed, unsupported-critical, or unresolved artifact invalidates the handoff.
+6. An optional artifact failure does not invalidate the handoff unless a required dependency or selected profile makes it necessary.
+7. Artifact dependencies MUST resolve within the shared KAD/RAD artifact identity namespace and MUST obey the declared relationship semantics.
+8. A security-evidence reference MUST bind to the artifact identity and exact content stage; integrity status is not a policy verdict.
+9. Artifact bytes MUST remain immutable for the declared lifetime unless the applicable artifact/security contract explicitly defines a mutation or transformation boundary.
+10. No artifact role, name, record order, or format label grants execution authority. Executable or interpreted content requires an explicit consumer policy and supported format.
+
+Before using an artifact, the consumer MUST validate the fixed payload, all offsets/counts, arrays, UTF-8 name, role and format registries, availability/requiredness/criticality agreement, representation-specific extent rules, checked arithmetic, every RDR reference, dependencies, and any required integrity policy. A malformed required RAD invalidates CHP. A malformed optional non-critical RAD may be discarded only when it is safely isolated from required references and invariants.
+
 ## 8. Parser/resource limits
 
 Proposed ABI 1.0 hard maxima for the metadata blob:
