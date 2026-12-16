@@ -94,7 +94,7 @@ The common core should standardize the concepts and relationships, not force eve
 
 Every resource must have a stable identity within the handoff. Identity must not be inferred from its position in the record inventory.
 
-A resource extent must use a typed locator. For a physical memory region this is a physical address range. For another resource it may be an address range in a named I/O space, a bounded identifier range, or an opaque locator defined by a platform extension.
+A resource extent MUST use a typed locator. For a physical memory region this is a physical address range. For another resource it may be an address range in a named I/O space, a bounded identifier range, or an opaque locator defined by a platform extension.
 
 An extent definition must establish:
 
@@ -106,7 +106,7 @@ An extent definition must establish:
 - whether the extent is contiguous;
 - whether arithmetic overflow or an unrepresentable endpoint makes it invalid.
 
-The eventual ABI must choose a canonical range convention. The preferred semantic convention is a half-open interval: start is included and end is excluded. This makes length and adjacency unambiguous. The binary ABI must still define how the end is encoded and validated.
+Resource ranges use the normative half-open interval convention: start is included and end is excluded. This makes length and adjacency unambiguous. The binary ABI MUST encode this convention unambiguously and define checked endpoint validation.
 
 A resource with no meaningful contiguous extent must use a resource-specific locator rather than inventing an address range.
 
@@ -200,7 +200,7 @@ A physical address is not a virtual address, a DMA address, or an offset into th
 
 ### 6.1. Ownership is explicit
 
-Each resource must have an ownership state at the handoff boundary. The proposed common ownership states are:
+Each resource MUST have an ownership state at the handoff boundary. The common ownership states are:
 
 - **Producer-retained:** the boot environment or another named authority retains control; the kernel has no implied right to modify or reclaim it.
 - **Transferred:** control is transferred to the kernel at handoff, subject to stated access and lifetime restrictions.
@@ -208,7 +208,7 @@ Each resource must have an ownership state at the handoff boundary. The proposed
 - **Platform-managed:** control remains with firmware, a hypervisor, a service processor, or another platform authority; the kernel may have only the explicitly declared access.
 - **Unassigned:** the resource is described but no ownership transfer or allocation is asserted.
 
-The final representation may use a different encoding, but it must preserve these distinctions.
+The ABI MAY use different numeric encodings, but it MUST preserve these semantic distinctions.
 
 A resource may have a current owner and a future owner. The model should describe transfer timing or conditions where ownership does not change exactly at the handoff boundary.
 
