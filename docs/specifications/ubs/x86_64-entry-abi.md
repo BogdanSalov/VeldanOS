@@ -1,6 +1,6 @@
 # UBS x86_64 Entry ABI Supplement
 
-**Document version:** 0.2  
+**Document version:** 0.3  
 **Status:** Implementation baseline; not yet an independently interoperable frozen ABI  
 **Parent ABI:** UBS Binary ABI Design, draft 0.6  
 **Architecture binding:** x86_64, binding revision candidate 1  
@@ -108,17 +108,17 @@ At entry:
 - NW (bit 29) and CD (bit 30) MUST be 0;
 - PG (bit 31) MUST be 1.
 
-All reserved bits MUST have their architecturally required values. These requirements describe the raw CR0 field in the EPD; they are not inferred from a loader's intended configuration.
+CR0[63:32] MUST be zero. For CR0 reserved fields in bits 31:0, the producer MUST preserve the values observed before modifying CR0; it MUST NOT attempt to normalize or rewrite those reserved fields. This accommodates the AMD64 rule that reserved CR0 fields at bits 28:19, 17, and 15:6 are not to be changed, while Intel requires reserved bits to be written as zero. A consumer MUST ignore those reserved low-bit positions when validating the snapshot and MUST validate only the defined CR0 fields listed above plus CR0[63:32]=0. The producer MUST NOT use a reserved CR0 bit as a feature indicator.
 
 ### 4.2 CR4
 
 PAE (bit 5) MUST be 1. MCE (bit 6) MUST be 1, and the executing processor MUST report machine-check exception support through CPUID.01H:EDX.MCE (bit 7). LA57 (bit 12) MUST be 0 for four-level paging and 1 for five-level paging. PCIDE (bit 17) MUST agree with PCID_STATE. SMEP (bit 20) and SMAP (bit 21) MUST agree with their respective state fields. CET (bit 23), PKE (bit 22), and PKS (bit 24) MUST be 0 for both initial profiles.
 
-For the initial baseline, every CR4 bit other than PAE, MCE, LA57, PCIDE, SMEP, and SMAP MUST be zero unless a future explicitly versioned profile defines it. In particular PGE, PSE, OSFXSR, OSXMMEXCPT, OSXSAVE, FSGSBASE, UMIP, VMXE, and SMXE are clear at entry. CR4.MCE=1 enables delivery of the architectural machine-check exception mechanism; it does not assert that every physical error source or MCA reporting bank is enabled. The kernel entry stub is responsible for enabling facilities it intends to use after establishing its own policy. This rule makes the raw CR4 value fully checkable rather than relying on an open-ended interpretation of unspecified bits.
+For the initial baseline, every CR4 bit other than PAE, MCE, LA57, PCIDE, SMEP, and SMAP MUST be zero unless a future explicitly versioned profile defines it. In particular, CR4.LAM_SUP MUST be zero. If LA57=1, CPUID.(EAX=07H,ECX=0):ECX.LA57 (bit 16) MUST report support. If PCIDE=1, CPUID.01H:ECX.PCID (bit 17) MUST report support. If SMEP=1, CPUID.(EAX=07H,ECX=0):EBX.SMEP (bit 7) MUST report support. If SMAP=1, CPUID.(EAX=07H,ECX=0):EBX.SMAP (bit 20) MUST report support. The producer MUST check the maximum basic CPUID leaf before querying leaf 7 and MUST use the vendor-defined architectural feature enumeration for the executing CPU. A state field MUST NOT claim ENABLED merely because a CR4 bit can be read as set. In particular PGE, PSE, OSFXSR, OSXMMEXCPT, OSXSAVE, FSGSBASE, UMIP, VMXE, and SMXE are clear at entry. CR4.MCE=1 enables delivery of the architectural machine-check exception mechanism; it does not assert that every physical error source or MCA reporting bank is enabled. The kernel entry stub is responsible for enabling facilities it intends to use after establishing its own policy. This rule makes the raw CR4 value fully checkable rather than relying on an open-ended interpretation of unspecified bits.
 
 ### 4.3 EFER and NX
 
-EFER.LME (bit 8) and EFER.LMA (bit 10) MUST be 1. NX_STATE MUST be 2 exactly when EFER.NXE (bit 11) is 1; otherwise NX_STATE MUST be 1. EFER.SCE MUST be zero. For the initial baseline, every other defined EFER bit except LME, LMA, and optional NXE MUST be zero; reserved bits MUST have their architecturally required values. EFER is reported as an actual register value, not as a list of processor capabilities.
+EFER.LME (bit 8) and EFER.LMA (bit 10) MUST be 1. NX_STATE MUST be 2 exactly when EFER.NXE (bit 11) is 1; otherwise NX_STATE MUST be 1. If EFER.NXE=1, CPUID.80000001H:EDX.NX (bit 20) MUST report support. EFER.SCE MUST be zero. For the initial baseline, every other vendor-defined writable EFER feature bit MUST be zero, including AMD-defined SVME, LMSLE, FFXSR, TCE, MCOMMIT, INTWB, UAIE, and AIBRSE where implemented. All architecturally reserved EFER bits MUST retain their architecturally defined read-as-zero or must-be-zero values. EFER.LMA is hardware-maintained status: the producer MUST observe it as 1 and MUST NOT claim to have independently enabled it by writing the LMA bit. EFER is reported as an actual register value, not as a list of processor capabilities.
 
 ### 4.4 RFLAGS
 
@@ -132,11 +132,11 @@ PAGING_MODE MUST be 1 or 2:
 - 1 means four-level IA-32e paging, CR4.LA57=0, LINEAR_ADDRESS_BITS=48;
 - 2 means five-level IA-32e paging, CR4.LA57=1, LINEAR_ADDRESS_BITS=57.
 
-The processor/virtual CPU must support the selected mode. The producer MUST obtain the effective physical-address width from the executing CPU's architectural report (normally CPUID.80000008H:EAX[7:0], after checking the maximum extended CPUID leaf) or from an explicit virtual-platform contract. It MUST NOT substitute a host physical width for a guest-visible width. If the width cannot be established reliably, the producer MUST NOT claim the profile.
+The processor/virtual CPU MUST support the selected mode. Four-level paging requires CPUID.80000001H:EDX.LM=1 and the architectural PAE capability; five-level paging additionally requires CPUID.(EAX=07H,ECX=0):ECX.LA57=1. The producer MUST check the maximum basic and extended CPUID leaves before querying them. The producer MUST obtain the effective physical-address width from the executing CPU's architectural report (normally CPUID.80000008H:EAX[7:0], after checking the maximum extended CPUID leaf) or from an explicit virtual-platform contract. It MUST NOT substitute a host physical width for a guest-visible width. If the width cannot be established reliably, the producer MUST NOT claim the profile.
 
 For the bare-metal profile, PHYSICAL_ADDRESS_BITS is the system physical-address width. For the guest profile, it is the guest-physical width exposed to the guest. Every guest-visible physical resource and page-table extent MUST fit that width. Host physical addresses, host encryption metadata, and host page tables MUST NOT appear in a guest handoff.
 
-CR3 is the raw register value. The translation root base is decoded from the CR3 address field using the effective physical-address width and the selected paging mode. Low CR3 bits are control/PCID bits, not part of the root base. With PCIDE clear, the architecturally defined PWT/PCD bits are preserved in raw CR3 but excluded from the root base. With PCIDE set, the low 12 bits encode the PCID. The producer MUST validate reserved CR3 bits and MUST apply any registered platform encryption-bit rule before correlating the root with an RDR. A platform that uses an address encryption bit MUST define how that bit is represented in CR3 and RDR locators; the producer MUST NOT silently strip or expose it.
+CR3 is the raw register value read at entry. The translation root base is decoded from the CR3 physical-address field using the effective physical-address width and the selected paging mode. Low CR3 bits are control/PCID bits, not part of the root base. With PCIDE clear, CR3.PWT (bit 3) and CR3.PCD (bit 4) MUST both be zero in this baseline; CR3[11:5] MUST be zero. With PCIDE set, CR3[11:0] encode the active PCID and MUST be reported unchanged in raw CR3; the producer MUST have established PCIDE only after IA-32e mode was active and CR3[11:0] was zero, as required by the architectural transition rules. CR3 bit 63 is not part of the stored register state and MUST be zero. On processors implementing Intel Linear Address Masking, CR3.LAM_U48 (bit 62) and CR3.LAM_U57 (bit 61) MUST both be zero. CR4.LAM_SUP MUST also be zero; LAM is outside this baseline. The producer MUST validate all remaining reserved CR3 bits and MUST apply any registered platform encryption-bit rule before correlating the root with an RDR. A platform that uses an address encryption bit MUST define how that bit is represented in CR3 and RDR locators; the producer MUST NOT silently strip or expose it.
 
 The EPD translation_root_address MUST equal the decoded root base. translation_root_resource_id MUST identify the RDR covering the complete root table page. The translation_resources set MUST include every page-table page reachable from every active kernel-visible translation root, deduplicated by resource_id and sorted ascending as required by the common ABI. Every such table page MUST remain readable and mapped for the declared lifetime. The producer MUST NOT claim the profile if it cannot establish the complete active translation-resource set.
 
@@ -239,7 +239,8 @@ Passing this checklist is implementation evidence for this profile. It does not 
 
 ## 12. Normative references
 
-- Intel, *Intel 64 and IA-32 Architectures Software Developer's Manual*, especially Volume 3A chapters on system architecture, paging, protection, interrupt/exception handling, and Volume 4 model-specific registers: https://www.intel.com/content/www/us/en/developer/articles/technical/intel-sdm.html
+- Intel, *Intel 64 and IA-32 Architectures Software Developer's Manual*, especially Volume 3A Chapters 2, 4, and 5 and Volume 4 model-specific registers: https://www.intel.com/content/www/us/en/developer/articles/technical/intel-sdm.html
+- AMD, *AMD64 Architecture Programmer's Manual, Volume 2: System Programming*, Publication 24593, especially Sections 3.1.1, 3.1.3, 3.1.7, and 5.3: https://www.amd.com/content/dam/amd/en/documents/processor-tech-docs/programmer-references/24593.pdf
 - UEFI Forum, *UEFI Specification 2.11*, Sections 2.3.4 (x64 Platforms), 2.3.5 (Detailed Calling Convention), and Boot Services / ExitBootServices: https://uefi.org/specs/UEFI/2.11/
 
 The parent ABI remains responsible for the common registries, core-record schemas, and cross-record invariants. This supplement is an x86_64 implementation baseline pending independent review against Intel and AMD architecture documentation and executable conformance tests.
