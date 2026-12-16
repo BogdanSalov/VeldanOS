@@ -247,23 +247,22 @@ Architecture-specific entry code belongs with the relevant platform support. The
 
 This separation is intended to let Veldan OS change bootloaders, firmware environments, and supported processor architectures without redesigning the common kernel subsystems.
 
-The mandatory baseline is defined by the [UBS Core Handoff Profile](ubs/core-handoff-profile.md), which specifies minimum producer and consumer obligations while deliberately deferring binary encoding and exact register conventions to later ABI documents. The cross-document feasibility assessment and recommended adapter strategy are documented in the [UBS Implementation and Compatibility Review](ubs/implementation-and-compatibility-review.md). The editorial and engineering audit, including adapter-only integration criteria and remaining specification-quality blockers, is recorded in the [UBS Specification Quality and Feasibility Review](ubs/specification-quality-review.md). UBS is implementable, but the current documents remain design proposals until the binary ABI, architecture entry conventions, normative limits, and conformance tests are specified. The semantic baseline is now drafted in the Core Handoff Profile; it still requires review and stabilization before the wire ABI is frozen.
+The mandatory semantic baseline is defined by the [UBS Core Handoff Profile](ubs/core-handoff-profile.md) and [CHP Mandatory Semantic Schema](ubs/chp-mandatory-semantic-schema.md). The cross-document semantic decisions and their closure are recorded in the [CHP Semantic Closure Review](ubs/semantic-closure-review.md). The feasibility assessment and adapter strategy are documented in the [UBS Implementation and Compatibility Review](ubs/implementation-and-compatibility-review.md), while the non-normative editorial and engineering audit is recorded in the [UBS Specification Quality and Feasibility Review](ubs/specification-quality-review.md). The semantic CHP baseline is closed for ABI derivation. UBS is not yet a binary interoperability standard: the wire format, exact architecture entry ABI supplements, numeric registries, finite limits, canonical errors, and conformance vectors remain to be specified and tested.
 
-## 20. Open design areas
+## 20. Remaining ABI and conformance work
 
-This document establishes the intended architecture, not a finalized wire format. The following areas require separate design work before UBS can be considered a complete normative standard:
+The semantic models and mandatory CHP logical schemas define the resource, processor, device, artifact, security, identity, ownership, access, lifetime, and validation semantics required by the baseline. The following work remains before UBS is a binary interoperability standard:
 
-- exact binary representation, alignment, and serialization rules;
-- the formal memory-region taxonomy and attribute semantics;
-- the complete processor topology and secondary-processor state model;
-- device graph identity, resource relationships, and information provenance;
-- architecture-specific ABI supplements, including exact register assignments, entry-state encodings, and secondary-processor startup protocols;
-- precise handoff-data lifetime and reclamation rules;
-- security evidence representation and trust semantics;
-- extension governance and compatibility policy;
-- additional capability profiles and a producer-consumer conformance test suite.
+- exact binary root and record framing, primitive widths, byte order, alignment, and padding;
+- numeric record, profile, architecture-entry, state, and extension identifiers;
+- canonical reference and typed address/locator encodings;
+- exact field layouts and variable-length payload representation;
+- finite handoff, record, count, string, reference, and nesting limits;
+- canonical error codes and compatibility/version algorithms;
+- exact architecture entry register assignments, clobbers, stack rules, and machine-state encodings;
+- extension namespace governance and any separately profiled optional facilities;
+- conformance vectors, independent producer/consumer tests, and tested platform entry paths.
 
-These topics must be specified before implementation-specific ABI definitions are introduced. Until then, this document should be read as the architectural intent and boundary of UBS, not as a frozen binary interface.
-
+These are ABI and conformance tasks. They MUST preserve the closed semantic baseline and MUST NOT reopen semantic decisions implicitly.
 
 The mandatory CHP logical schemas and cross-object invariants are defined in [CHP Mandatory Semantic Schema](ubs/chp-mandatory-semantic-schema.md).
