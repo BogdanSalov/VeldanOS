@@ -137,7 +137,7 @@ pub fn validate_chp_handoff<'a>(
             if view.schema_major != 1 || view.schema_minor != 0 {
                 return Err(RootValidateError::RecordStream(RecordParseError::UnsupportedCoreSchema));
             }
-            if view.flags & RECORD_FLAG_CRITICAL == 0 {
+            if view.type_id != 5 && view.flags & RECORD_FLAG_CRITICAL == 0 {
                 return Err(RootValidateError::RecordStream(RecordParseError::NonCriticalMandatoryRecord));
             }
             counts[view.type_id as usize]+=1;
@@ -151,6 +151,9 @@ pub fn validate_chp_handoff<'a>(
         if counts[id]!=1 { return Err(RootValidateError::RecordStream(RecordParseError::DuplicateMandatoryRecord)); }
     }
     if counts[5]==0 { return Err(RootValidateError::RecordStream(RecordParseError::MissingMandatoryRecord)); }
+    if !views[..count].iter().flatten().any(|view|view.type_id==5 && view.flags & RECORD_FLAG_CRITICAL!=0) {
+        return Err(RootValidateError::RecordStream(RecordParseError::NonCriticalMandatoryRecord));
+    }
     let epd=epd.ok_or(RootValidateError::RecordStream(RecordParseError::MissingMandatoryRecord))?;
     let payload=epd.payload();
     if payload.len()<264 || get16(payload,0)!=architecture || get16(payload,2)!=get16(root,54)
