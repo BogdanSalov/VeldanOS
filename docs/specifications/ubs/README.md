@@ -17,7 +17,7 @@ This directory contains the normative semantic documents, ABI design work, and e
 
 ## ABI design
 
-- [UBS Binary ABI Design](abi-design.md) — initial proposal for the common wire format, root and record framing, references, parser limits, core record taxonomy, architecture entry-register convention, and the candidate field-level Resource Description Record (RDR), Memory/Resource Inventory Descriptor (MRID), Kernel Artifact Descriptor (KAD), and Required Artifact Descriptor (RAD) schemas. This is a design draft, not a frozen ABI.
+- [UBS Binary ABI Design](abi-design.md) — initial proposal for the common wire format, root and record framing, references, parser limits, core record taxonomy, architecture entry-register convention, and the candidate field-level Resource Description Record (RDR), Memory/Resource Inventory Descriptor (MRID), Kernel Artifact Descriptor (KAD), and Required Artifact Descriptor (RAD) schemas. This is a design draft, not a frozen ABI. Field-level wire schemas for Boot Context, Entry Profile Descriptor, and Boot Processor Identity are still outstanding; the ABI document records this closure gap explicitly.
 
 ## Reviews
 
