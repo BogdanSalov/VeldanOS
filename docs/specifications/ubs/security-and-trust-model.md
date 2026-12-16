@@ -356,26 +356,26 @@ This document depends on and complements:
 
 Security records should reference the canonical objects in those models rather than duplicating their identity, resource extent, or artifact payload descriptions.
 
-## 20. Open design decisions
+## 20. Semantic decisions closed for the baseline
 
-The following topics remain intentionally open and must be resolved before a stable binary ABI is specified:
+The security and trust model is closed at the logical-semantic level. Security evidence remains optional in baseline CHP and becomes mandatory only when a separately selected security profile requires it.
 
-- canonical byte representation and exact handoff integrity coverage;
-- normalized schema for verification and measurement records;
-- representation of policy identifiers, reason codes, and restrictions;
-- namespacing and registry governance for cryptographic algorithms and evidence formats;
-- common semantics for freshness, boot epochs, counters, and replay resistance;
-- how platform bindings expose TPM-like registers and event logs;
-- confidential-computing evidence references and validation handoff;
-- how inherited evidence is represented across kernel-to-kernel transitions;
-- minimum mandatory security records for each conformance profile;
-- rules for unknown critical security extensions and forward compatibility.
+1. Assertion, integrity, authentication, verification, measurement, attestation, and trust decision are distinct concepts and MUST NOT be collapsed into one boolean.
+2. Absence of evidence means no evidence was supplied or available; it never means successful verification or an implicit trusted state.
+3. Verification is bound to an identified subject and exact byte/representation coverage. Any later mutation or transformation invalidates the prior result unless an explicit verified transformation chain is supplied.
+4. A digest establishes neither authenticity nor authorization. Signature validity is distinct from trust-anchor selection and policy acceptance.
+5. Secure Boot, Measured Boot, attestation, and runtime enforcement are independent claims.
+6. Trust claims are scoped to a trust domain, authority, policy, provenance, and boot instance as applicable. Guest-visible evidence MUST NOT be promoted into host-level claims.
+7. Handoff integrity, when claimed, covers the exact snapshot consumed by the kernel. Replay resistance requires explicit freshness evidence.
+8. DMA/IOMMU claims identify scope, configuration, authority, and the protected domain; device or IOMMU presence alone is not an isolation guarantee.
+9. Ordinary handoff and diagnostic records MUST NOT disclose secrets. Secret-bearing extensions require separately specified confidentiality and access rules.
+10. A mandatory security-profile failure MUST NOT be silently downgraded to a weaker profile.
 
-These decisions must preserve the separation between common semantics and platform-specific mechanisms.
+The common semantic model does not mandate a particular cryptographic algorithm, trust-anchor store, TPM interface, attestation protocol, or measured-boot log format. Those are profile/platform/ABI extension matters.
 
 ## 21. Design invariants
 
-The following invariants guide future normative work:
+The following invariants apply to all security-related extensions and implementations:
 
 1. An assertion is never silently promoted to verified evidence.
 2. Measurement is never equated with authorization.
@@ -390,7 +390,7 @@ The following invariants guide future normative work:
 
 ## 22. Status
 
-This document is a design proposal within the UBS specification set. It defines logical semantics and design constraints, not a frozen binary representation. Normative requirements, record identifiers, registries, and architecture/platform bindings will be established in later revisions.
+This document defines normative logical semantics for security and trust information when such information is supplied or required by a selected profile. It does not freeze cryptographic wire encodings, numeric registries, or platform-specific evidence formats. Those remain separate ABI and profile work.
 
 ## 23. Normative security and trust requirements
 
