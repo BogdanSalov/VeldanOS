@@ -11,6 +11,8 @@ const ET_EXEC: u16 = 2;
 const ET_DYN: u16 = 3;
 const EM_X86_64: u16 = 0x3e;
 const PT_LOAD: u32 = 1;
+const PT_DYNAMIC: u32 = 2;
+const PT_INTERP: u32 = 3;
 const PF_X: u32 = 1;
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
@@ -87,7 +89,7 @@ impl<'a> ElfImage<'a> {
         Ok(image)
     }
 
-    pub fn program_header(&self, index: usize) -> Result<Option<LoadSegment>, ElfError> {
+    pub const fn program_header_count(&self) -> usize { self.program_header_count }\n\n    pub fn program_header(&self, index: usize) -> Result<Option<LoadSegment>, ElfError> {
         if index >= self.program_header_count { return Ok(None); }
         let offset = self.program_header_offset
             .checked_add(index.checked_mul(self.program_header_entry_size)
