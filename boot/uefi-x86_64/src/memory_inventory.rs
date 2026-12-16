@@ -61,6 +61,28 @@ impl MemoryInventory {
             count: 0,
         };
 
+        // A ledger built against another/stale snapshot must never silently
+        // disappear from the inventory.
+        for reservation_index in 0..reservations.len() {
+            let reservation = reservations.reservation(reservation_index)
+                .ok_or(MemoryInventoryError::InvalidReservation)?;
+            if reservation.length == 0 {
+                return Err(MemoryInventoryError::InvalidReservation);
+            }
+            let reservation_end = reservation.physical_start
+                .checked_add(reservation.length)
+                .ok_or(MemoryInventoryError::AddressOverflow)?;
+            let contained = (0..map.len()).any(|index| {
+                map.region(index).is_some_and(|region| {
+                    reservation.physical_start >= region.physical_start
+                        && region.physical_end().is_some_and(|end| reservation_end <= end)
+                })
+            });
+            if !contained {
+                return Err(MemoryInventoryError::InvalidReservation);
+            }
+        }
+
         for index in 0..map.len() {
             let region = map.region(index).ok_or(MemoryInventoryError::TooManyRegions)?;
             let region_end = region.physical_end().ok_or(MemoryInventoryError::AddressOverflow)?;
