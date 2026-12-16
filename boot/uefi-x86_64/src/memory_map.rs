@@ -186,3 +186,38 @@ fn classify(ty: MemoryType) -> MemoryRegionKind {
     else if ty == MemoryType::UNACCEPTED { MemoryRegionKind::Unaccepted }
     else { MemoryRegionKind::Reserved }
 }
+
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn snapshot_with(region: MemoryRegion) -> MemoryMapSnapshot {
+        let mut regions = [None; MAX_MEMORY_REGIONS];
+        regions[0] = Some(region);
+        MemoryMapSnapshot { regions, count: 1, descriptor_size: 40, descriptor_version: 1 }
+    }
+
+    #[test]
+    fn conventional_range_requires_full_single_descriptor_coverage() {
+        let map = snapshot_with(MemoryRegion { physical_start: 0x10_0000, length: 0x20_000, kind: MemoryRegionKind::Conventional });
+        assert!(map.is_conventional_range(0x10_1000, 0x2000));
+        assert!(!map.is_conventional_range(0x0f_f000, 0x2000));
+        assert!(!map.is_conventional_range(0x10_1000, 0));
+        assert!(!map.is_conventional_range(0x10_1001, 0x1000));
+    }
+
+    #[test]
+    fn loader_and_boot_services_memory_are_not_conventional() {
+        for kind in [MemoryRegionKind::LoaderCode, MemoryRegionKind::LoaderData, MemoryRegionKind::BootServicesCode, MemoryRegionKind::BootServicesData, MemoryRegionKind::RuntimeServicesData, MemoryRegionKind::Mmio] {
+            let map = snapshot_with(MemoryRegion { physical_start: 0x20_0000, length: 0x1000, kind });
+            assert!(!map.is_conventional_range(0x20_0000, 0x1000));
+        }
+    }
+
+    #[test]
+    fn range_end_overflow_is_rejected() {
+        let map = snapshot_with(MemoryRegion { physical_start: 0xffff_ffff_ffff_f000, length: 0x2000, kind: MemoryRegionKind::Conventional });
+        assert!(!map.is_conventional_range(0xffff_ffff_ffff_f000, 0x2000));
+    }
+}
