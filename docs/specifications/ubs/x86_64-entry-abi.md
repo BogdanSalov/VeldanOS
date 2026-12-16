@@ -1,6 +1,6 @@
 # UBS x86_64 Entry ABI Supplement
 
-**Document version:** 0.4  
+**Document version:** 0.5  
 **Status:** Implementation baseline; not yet an independently interoperable frozen ABI  
 **Parent ABI:** UBS Binary ABI Design, draft 0.6  
 **Architecture binding:** x86_64, binding revision candidate 1  
@@ -174,31 +174,76 @@ The PHYSICAL_ADDRESS_BITS field therefore means the effective usable width of th
 
 ## 7. Segment registers and descriptor tables
 
-The processor MUST be in CPL 0. CS_SELECTOR MUST be non-zero and select a present DPL-0 64-bit code descriptor in the GDT, with L=1 and D=0. The selector's RPL MUST be zero and its index MUST be within GDTR_LIMIT.
+The initial x86_64 profiles use a deliberately small, normalized GDT. The processor MUST be in CPL 0. The following selector values are fixed for revision 0.5:
 
-SS_SELECTOR MUST be either zero (null selector) or select a present writable DPL-0 data descriptor with RPL=0 and an index within GDTR_LIMIT. DS_SELECTOR, ES_SELECTOR, FS_SELECTOR, and GS_SELECTOR MUST be zero in the baseline. IA32_FS_BASE, IA32_GS_BASE, and IA32_KERNEL_GS_BASE MUST all be zero. LDTR MUST be unusable (null selector).
+| Field | Required value | Meaning |
+|---|---:|---|
+| CS_SELECTOR | 0x0008 | GDT entry 1, 64-bit kernel code |
+| SS_SELECTOR | 0x0000 | Null SS selector, permitted at CPL0 in 64-bit mode |
+| DS_SELECTOR, ES_SELECTOR, FS_SELECTOR, GS_SELECTOR | 0x0000 | Null, unusable data selectors |
+| LDTR | 0x0000 | Null, unusable LDT |
+| TR_SELECTOR | 0x0010 | GDT entry 2, 64-bit TSS descriptor |
 
-GDTR_BASE MUST be canonical under LINEAR_ADDRESS_BITS and 8-byte aligned. GDTR_LIMIT MUST cover every descriptor selected by CS_SELECTOR and any non-zero SS_SELECTOR or TR_SELECTOR. IDTR_BASE MUST be canonical and 16-byte aligned. IDTR_LIMIT MUST be at least 511 and IDTR_LIMIT+1 MUST be a multiple of 16.
+The GDT MUST begin with the mandatory eight-byte null descriptor at byte offset 0. Entry 1 (byte offset 8) MUST be the kernel code descriptor. Its normalized 64-bit descriptor value MUST be 0x00AF9B000000FFFF: base=0, limit=0xFFFFF, G=1, L=1, D=0, AVL=0, S=1, executable/readable, accessed=1, DPL=0, present=1. The accessed bit MUST already be set at handoff; the producer MUST NOT rely on hardware modifying a read-only GDT after transfer. The code descriptor MUST be non-conforming.
 
-TR_SELECTOR MAY be zero. If non-zero, it MUST select a present available or busy 64-bit TSS descriptor fully contained in the GDT. The initial exception gates MUST NOT use IST, so the kernel MUST NOT rely on a firmware-provided TSS or IST stack.
+Entry 2 and entry 3 (byte offsets 16..31) MUST form the 16-byte 64-bit TSS descriptor. Before LTR the descriptor MUST be an available 64-bit TSS descriptor (type 9); the producer MUST execute LTR with selector 0x0010 after installing the final GDT. At handoff the descriptor MUST be busy (type 0xB), present, DPL=0, S=0, G=0, and have all reserved/AVL/flag bits zero. Its base MUST be a canonical, 16-byte-aligned linear address. Its limit MUST equal 0x0067 (104-byte TSS minus one). The descriptor's high reserved dword MUST be zero. The TR hidden descriptor cache MUST correspond to this descriptor, and TR_SELECTOR MUST equal 0x0010. A busy descriptor at handoff is evidence that LTR was executed; merely writing a busy descriptor without successfully loading TR does not satisfy the profile.
 
-## 8. Early exception contract
+GDTR_BASE MUST be canonical under LINEAR_ADDRESS_BITS and 8-byte aligned. GDTR_LIMIT MUST be at least 31 and GDTR_LIMIT+1 MUST be a multiple of 8. The GDT MUST be mapped readable and covered in full by a critical MEMORY RDR in KERNEL_VIRTUAL. The GDT MUST remain mapped until Auren installs its own GDT. The producer MAY make the GDT mapping read-only after the accessed code descriptor and busy TSS descriptor are finalized.
 
-The IDT MUST contain all 32 architectural exception vectors (0 through 31) as present, structurally valid 64-bit interrupt or trap gates. Each gate MUST:
-- use a valid DPL-0 64-bit code selector matching CS_SELECTOR;
-- have reserved fields set to zero;
-- use IST index zero;
-- target a canonical, mapped, executable handler address;
-- target code covered by a critical MEMORY RDR with READ|EXECUTE access;
-- execute using the declared writable entry stack unless a separately registered platform contract explicitly defines another valid stack authority.
+SS_SELECTOR is fixed to the null selector. This is valid for the initial CPL0 64-bit profile; the kernel MUST load a valid SS before any transition to compatibility mode or any execution context that requires a non-null SS. DS, ES, FS, and GS selectors MUST be null/unusable. IA32_FS_BASE, IA32_GS_BASE, and IA32_KERNEL_GS_BASE MUST all be zero. LDTR MUST be unusable (null selector).
 
-The complete IDT storage MUST be mapped readable and covered by a critical MEMORY RDR. The GDT storage MUST likewise be mapped readable and covered by a critical MEMORY RDR. All these resources and handler code MUST remain valid until Auren installs its own descriptor and exception state.
+## 8. 64-bit TSS and early exception stacks
+
+A 64-bit TSS is mandatory in IA-32e mode even though hardware task switching is not supported. TR_SELECTOR MUST NOT be zero. The TSS MUST occupy exactly 104 bytes, with the following byte offsets:
+
+| Offset | Size | Field | Required value |
+|---:|---:|---|---|
+| 0x00 | 4 | Reserved | 0 |
+| 0x04 | 8 | RSP0 | Entry stack top = stack_base + stack_length |
+| 0x0C | 8 | RSP1 | 0 |
+| 0x14 | 8 | RSP2 | 0 |
+| 0x1C | 8 | Reserved | 0 |
+| 0x24 | 8 | IST1 | Double-fault stack top |
+| 0x2C | 8 | IST2 | NMI stack top |
+| 0x34 | 8 | IST3 | Machine-check stack top |
+| 0x3C | 8 | IST4 | Page-fault stack top |
+| 0x44 | 8 | IST5 | 0 |
+| 0x4C | 8 | IST6 | 0 |
+| 0x54 | 8 | IST7 | 0 |
+| 0x5C | 8 | Reserved | 0 |
+| 0x64 | 2 | Reserved | 0 |
+| 0x66 | 2 | I/O map base | 0x0068 |
+
+RSP0 and IST1..IST4 MUST be canonical KERNEL_VIRTUAL addresses, 16-byte aligned, and equal to the one-past-end stack pointers of their respective mapped stack extents. The entry stack top MUST equal stack_base + stack_length. Each dedicated IST stack MUST be at least 4096 bytes, mapped writable, non-overlapping with the other stacks, and covered by its own critical MEMORY RDR with READ|WRITE access. Their ownership and lifetime MUST cover the entire interval until Auren installs replacement exception state. RSP1, RSP2, IST5, IST6, and IST7 MUST be zero because the initial profile does not support transitions to CPL1/CPL2 or use those IST slots.
+
+The TSS MUST be mapped readable and covered by a critical MEMORY RDR in KERNEL_VIRTUAL for its complete 104-byte extent. The TSS reserved fields MUST be zero. The I/O-map base of 0x68 is equal to the TSS size and therefore places the I/O permission bitmap outside the TSS limit. With the required RFLAGS.IOPL=0, port-I/O instructions MUST NOT be used before the kernel installs its own TSS with an explicitly defined I/O permission policy. The kernel MUST install its own TSS and valid RSP0 before its first privilege-level transition; it MUST install its own I/O bitmap or another explicitly defined I/O policy before executing port-I/O instructions.
+
+## 9. Early exception contract
+
+The IDT MUST contain all 32 architectural exception vectors (0 through 31). Each entry MUST be a 16-byte 64-bit interrupt gate (TYPE=0xE), present, DPL=0, and have all reserved bits zero. Trap gates, task gates, call gates, and legacy 16/32-bit gate encodings are not permitted. Every gate's code selector MUST equal CS_SELECTOR (0x0008). Every handler offset MUST be canonical under LINEAR_ADDRESS_BITS, mapped, executable, and covered by a critical MEMORY RDR with READ|EXECUTE access.
+
+The IST assignments are fixed:
+- vector 8 (#DF): IST1;
+- vector 2 (NMI): IST2;
+- vector 18 (#MC): IST3;
+- vector 14 (#PF): IST4;
+- every other vector 0..31: IST=0.
+
+The IDT gate's IST field is the three-bit index stored in TSS.ISTn; the remaining bits in that byte MUST be zero. The complete IDT storage MUST be mapped readable and covered by a critical MEMORY RDR. IDTR_BASE MUST be canonical and 16-byte aligned. IDTR_LIMIT MUST be at least 511 and IDTR_LIMIT+1 MUST be a multiple of 16. All table and stack resources and handler code MUST remain valid until Auren installs its own descriptor and exception state.
+
+The producer MUST establish the TSS and all four IST stacks before loading the final IDT. The producer MUST execute LTR successfully before transferring control. It MUST load the final GDT and IDT only after their backing pages and all referenced descriptors/handlers/stacks are initialized and mapped. A partially initialized IDT MUST never be active at transfer.
+
+The initial handlers are fatal, non-returning early handlers. They MUST NOT execute IRET, attempt recovery, depend on a normalized error-code frame, or inspect a vector-specific stack frame. They MAY share one terminal handler address. Each handler MUST be a dedicated assembly entry path that uses no FP/SIMD/vector instructions, does not depend on a Rust/C function prologue, does not call firmware, and terminates safely (for example, a local CLI/HLT loop). If a handler calls another routine in a future profile revision, that revision MUST define exact register preservation, error-code normalization, stack alignment, and language ABI rules. The initial handlers MUST NOT perform port I/O because the initial TSS intentionally has no I/O bitmap.
+
+In IA-32e mode, the processor aligns RSP to a 16-byte boundary before pushing the interrupt frame; the frame is aligned at handler entry. The hardware pushes SS:RSP unconditionally in 64-bit mode. The handler MUST treat the frame as hardware-owned and MUST NOT assume that SS is non-null. A fatal handler that does not return need not decode the differing hardware error-code frames.
 
 NMI is delivered through vector 2. A machine-check exception is delivered through vector 18 only when the processor's machine-check mechanism is supported and enabled; this profile therefore requires CPUID.01H:EDX.MCE=1 and CR4.MCE=1. IF=0 does not mask NMI or machine-check exceptions. This does not guarantee that any particular hardware error source is enabled for reporting. The producer MUST NOT claim that asynchronous non-maskable events cannot occur. A platform-specific route outside the local architectural delivery path requires a selected platform contract and explicit resource/lifetime authority.
 
+CR4.FRED MUST be zero, including on processors that enumerate FRED support. The initial profile uses IDT-based event delivery only. This is necessary because enabling FRED changes event delivery semantics and makes the IDT contract insufficient for those events.
+
 Both initial profiles MUST also enter with DR0-DR3=0 and DR7=0. DR6.B0-B3, BD, BS, and BT MUST be clear while architecturally fixed/reserved bits retain their required values. IA32_U_CET and IA32_S_CET MUST be zero where implemented; PKRU and PKRS MUST be zero where implemented. These hidden execution/protection states are not additional wire fields: they are mandatory profile invariants.
 
-The early handlers MUST NOT call UEFI Boot Services or depend on firmware state. A minimal handler that records no state and halts is valid if it is mapped, executable, and safe for the event classes it receives.
+The early handlers MUST NOT call UEFI Boot Services or depend on firmware state.
 
 ## 9. Stack and control-transfer convention
 
@@ -248,7 +293,10 @@ The first UEFI x86_64 producer may claim this profile only if all are true:
 - [ ] No active encryption/KeyID address encoding is present unless a registered platform binding and handoff representation fully describe it.
 - [ ] Every active page-table page is represented in the complete translation-resource set.
 - [ ] The root, kernel entry, stack, GDT, IDT, handlers, and all required metadata are mapped with compatible permissions and lifetimes.
-- [ ] All 32 early exception gates are valid, present, executable, and use IST=0.
+- [ ] The normalized GDT uses CS=0x08, null SS/data selectors, and a present busy 64-bit TSS descriptor at TR=0x10 after successful LTR.
+- [ ] The 104-byte TSS is mapped and covered by a critical RDR; RSP0 and IST1..IST4 point to valid 16-byte-aligned stack tops with correct lifetimes.
+- [ ] All 32 early exception gates are valid 64-bit interrupt gates; #DF, NMI, #MC, and #PF use IST1..IST4 respectively.
+- [ ] CR4.FRED is clear; early handlers are terminal assembly paths and do not depend on firmware or port I/O.
 - [ ] Segment selectors, descriptor tables, FS/GS bases, CET, protection keys, and debug state satisfy the baseline.
 - [ ] BPIR identifies the executing processor using the supported APIC-ID mechanism and matches the actual boot processor.
 - [ ] ExitBootServices succeeded using the current memory-map key, and no Boot Services dependency remains.
@@ -258,7 +306,8 @@ Passing this checklist is implementation evidence for this profile. It does not 
 
 ## 12. Normative references
 
-- Intel, *Intel 64 and IA-32 Architectures Software Developer's Manual*, especially Volume 3A Chapters 2, 4, and 5 and Volume 4 model-specific registers: https://www.intel.com/content/www/us/en/developer/articles/technical/intel-sdm.html
+- Intel, *Intel 64 and IA-32 Architectures Software Developer's Manual*, especially Volume 3A Sections 2.1.3.1, 7.14, and 9.7 (IA-32e TSS, IDT gates, interrupt stack frames), and the current combined manuals: https://www.intel.com/content/www/us/en/developer/articles/technical/intel-sdm.html
+- Intel, *Flexible Return and Event Delivery Specification*, for the explicit CR4.FRED exclusion: https://cdrdv2-public.intel.com/678938/346446-flexible-return-and-event-delivery.pdf
 - AMD, *AMD64 Architecture Programmer's Manual, Volume 2: System Programming*, Publication 24593, especially Sections 3.1.1, 3.1.3, 3.1.7, and 5.3: https://www.amd.com/content/dam/amd/en/documents/processor-tech-docs/programmer-references/24593.pdf
 - UEFI Forum, *UEFI Specification 2.11*, Sections 2.3.4 (x64 Platforms), 2.3.5 (Detailed Calling Convention), and Boot Services / ExitBootServices: https://uefi.org/specs/UEFI/2.11/
 
