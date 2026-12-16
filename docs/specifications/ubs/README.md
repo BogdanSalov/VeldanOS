@@ -19,4 +19,4 @@ This directory contains the design documents that elaborate the [Unified Boot Sp
 
 ## Design status
 
-These documents are design proposals until explicitly promoted to a normative specification. They do not define a frozen binary ABI unless stated otherwise.
+The Core Handoff Profile and CHP Mandatory Semantic Schema define the normative semantic baseline for CHP. The referenced model documents define normative requirements for the concepts they govern, including optional data when present. The feasibility and quality reviews are non-normative. None of these documents freezes the binary ABI; numeric tags, wire layouts, primitive widths, reference encoding, parser limits, and exact architecture register conventions remain separate ABI work.
