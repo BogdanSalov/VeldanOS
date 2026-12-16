@@ -588,7 +588,7 @@ The policy MUST NOT be used to infer that an unreported range is RAM, accessible
 1. Each coverage entry MUST identify exactly one registered address space.
 2. Entries for the same address space MUST NOT overlap. A FULL_ADDRESS_SPACE entry MUST be the only entry for that address space.
 3. Multiple BOUNDED_RANGE entries for one address space MAY describe disjoint scopes. They MUST NOT be merged implicitly by the consumer.
-4. A range-based RDR MUST be wholly contained in exactly one coverage entry for its address space. A resource MUST NOT straddle two entries, even if their ranges are adjacent; the producer must use one encompassing scope or split the resource into separately identified resources where semantically valid.
+4. An RDR using locator_kind ADDRESS_RANGE MUST be wholly contained in exactly one coverage entry for its address space. IDENTIFIER_RANGE and OPAQUE_ID locators do not denote address-space ranges and are not matched to these coverage entries; their namespace enumeration/completeness requirements, when needed, MUST be defined by the applicable profile or extension. A resource MUST NOT straddle two entries, even if their ranges are adjacent; the producer must use one encompassing scope or split the resource into separately identified resources where semantically valid.
 5. Coverage entries describe the scope in which the producer makes inventory claims; they do not assert that every byte in the scope is RAM or a usable resource.
 6. Every range offered as allocatable MUST have a complete RDR description, regardless of whether the enclosing coverage entry is COMPLETE or PARTIAL.
 7. PARTIAL, UNKNOWN, and FILTERED scopes MAY still contain explicitly described allocatable ranges, but only those exact RDR extents that independently satisfy all RDR allocation conditions may be used. Omitted or unclassified ranges remain unavailable.
@@ -624,7 +624,7 @@ A consumer MUST validate at least:
 7. Every coverage entry uses a supported address space, coverage kind, completeness value, and provenance kind.
 8. FULL_ADDRESS_SPACE and BOUNDED_RANGE field constraints are satisfied.
 9. Entries are canonically sorted, unique, and non-overlapping.
-10. Every range-based RDR is contained by exactly one matching scope.
+10. Every RDR using locator_kind ADDRESS_RANGE is contained by exactly one matching scope.
 11. No completeness state is promoted by the consumer; COMPLETE is limited to the encoded scope.
 12. No absent RDR or unreported range is interpreted as free, allocatable, or accessible by default.
 
