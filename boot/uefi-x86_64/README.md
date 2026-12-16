@@ -11,7 +11,7 @@ This crate is the native UEFI application and initial UBS producer for x86_64.
 - Versioned x86_64 entry ABI baseline documented in `docs/specifications/ubs/x86_64-entry-abi.md`.
 - Explicit rejection of malformed and unsupported executable images.
 
-The firmware entry point now locates and reads `\\EFI\\VeldanOS\\AUREN.ELF` from the same filesystem as BOOTX64.EFI and validates its ELF64 headers and program headers. It still returns EFI_UNSUPPORTED after successful validation: segment placement, relocations, mappings, CHP handoff construction, ExitBootServices, and the final x86_64 transition are not implemented. A bootloader must not report success until all of those steps are complete.
+The firmware entry point now locates and reads `\EFI\VeldanOS\AUREN.ELF` from the same filesystem as BOOTX64.EFI and validates its ELF64 headers and program headers. It still returns EFI_UNSUPPORTED after successful validation: segment placement, relocations, mappings, CHP handoff construction, ExitBootServices, and the final x86_64 transition are not implemented. A bootloader must not report success until all of those steps are complete.
 
 ## Implementation sequence
 
