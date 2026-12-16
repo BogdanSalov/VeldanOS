@@ -180,7 +180,7 @@ fn classify(ty: MemoryType) -> MemoryRegionKind {
     else if ty == MemoryType::ACPI_RECLAIM { MemoryRegionKind::AcpiReclaim }
     else if ty == MemoryType::ACPI_NON_VOLATILE { MemoryRegionKind::AcpiNvs }
     else if ty == MemoryType::MMIO { MemoryRegionKind::Mmio }
-    else if ty == MemoryType::MEMORY_MAPPED_IO_PORT_SPACE { MemoryRegionKind::MmioPortSpace }
+    else if ty == MemoryType::MMIO_PORT_SPACE { MemoryRegionKind::MmioPortSpace }
     else if ty == MemoryType::PAL_CODE { MemoryRegionKind::PalCode }
     else if ty == MemoryType::PERSISTENT_MEMORY { MemoryRegionKind::Persistent }
     else if ty == MemoryType::UNACCEPTED { MemoryRegionKind::Unaccepted }
@@ -276,8 +276,9 @@ impl TransitionMemoryPlan {
 
     /// Adds a live loader reservation. The complete range must be contained in
     /// one loader-owned or boot-services descriptor from the supplied snapshot.
-    /// This rejects accidental reservations of MMIO, runtime, firmware-owned,
-    /// or unaccepted ranges.
+    /// Explicitly identified boot-services extents are allowed for live resources
+    /// such as the active firmware-provided stack. Runtime, MMIO, conventional,
+    /// and unaccepted ranges are not accepted as reservations.
     pub fn reserve(
         &mut self,
         map: &MemoryMapSnapshot,
@@ -383,7 +384,7 @@ mod transition_plan_tests {
     }
 
     #[test]
-    fn rejects_firmware_owned_and_mmio_ranges() {
+    fn rejects_runtime_and_mmio_ranges() {
         let firmware_map = map(MemoryRegionKind::RuntimeServicesData);
         let mut plan = TransitionMemoryPlan::new();
         assert_eq!(
