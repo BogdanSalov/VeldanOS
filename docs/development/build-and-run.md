@@ -1,0 +1,59 @@
+# Build, disk image, and QEMU
+
+## Requirements
+
+- Rust stable and rustup
+- QEMU x86_64
+- OVMF UEFI firmware (CODE and VARS images)
+- For disk-image creation: `sgdisk` (gdisk), `mtools`, and `dosfstools` is not required because mtools formats the partition directly.
+- `readelf` from binutils
+
+## Incremental build
+
+From the repository root:
+
+```sh
+./scripts/veldan.sh build
+# or: make build
+```
+
+Cargo's normal fingerprinting is enabled: only changed crates and dependent artifacts are rebuilt. This builds the UEFI application for `x86_64-unknown-uefi` and checks Auren for `x86_64-unknown-none`. Outputs are placed in `build/uefi/BOOTX64.EFI`.
+
+**Kernel status:** `kernel/auren` is currently a `no_std` library scaffold. It has no executable entry point or linker script, so this build does not produce `AUREN.ELF`. The tooling deliberately refuses to manufacture a fake kernel image.
+
+## Create a UEFI disk image
+
+Once a real x86_64 ELF kernel has been linked:
+
+```sh
+AUREN_ELF=path/to/AUREN.ELF ./scripts/veldan.sh image
+```
+
+The script creates a 512 MiB raw disk image with:
+- GPT partition table;
+- one 1 MiB-aligned EFI System Partition (GPT type GUID code `EF00`);
+- FAT32 filesystem;
+- fallback boot path `/EFI/BOOT/BOOTX64.EFI`;
+- kernel at `/EFI/VeldanOS/AUREN.ELF`.
+
+The image is created without mounting a loop device and does not require root privileges. Override the output with `DISK_IMAGE=/path/to/disk.img`.
+
+## Run with QEMU and OVMF
+
+```sh
+./scripts/veldan.sh run
+```
+
+The script copies the OVMF variable store to a writable per-run file, uses OVMF CODE as read-only pflash, attaches the GPT disk through virtio-blk, and starts a Q35 machine. If firmware is not in a standard distribution path, set:
+
+```sh
+OVMF_CODE=/path/to/OVMF_CODE.fd \
+OVMF_VARS=/path/to/OVMF_VARS.fd \
+./scripts/veldan.sh run
+```
+
+The default accelerator is TCG for reproducibility; set `QEMU_ACCEL=kvm` where supported.
+
+## Current boot limitation
+
+The current UEFI loader validates and places ELF segments but still returns `EFI_UNSUPPORTED`. It does not yet build the final page tables, emit the complete mandatory UBS handoff, call `ExitBootServices`, establish the final GDT/TSS/IDT entry state, or jump to Auren. Consequently, the image and QEMU commands are development infrastructure, not a claim that the OS boots yet. The next boot milestone is the page-table and transition implementation.
