@@ -6,7 +6,10 @@
 
 use crate::paging::{PagePermissions, PAGE_SIZE};
 
-pub const MAX_TRANSITION_MAPPINGS: usize = 64;
+// 96 PE sections + up to 32 kernel PT_LOAD segments + transition stacks,
+// descriptor tables, and handoff/page-table resources must fit without
+// turning a valid, bounded loader image into an artificial capacity failure.
+pub const MAX_TRANSITION_MAPPINGS: usize = 256;
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub enum MappingKind {
@@ -195,6 +198,20 @@ mod tests {
             PagePermissions::READ_ONLY, MappingKind::LoaderData),
             Err(MappingPlanError::UnalignedRange));
     }
+    #[test]
+    fn accepts_the_full_bounded_mapping_inventory_and_rejects_overflow() {
+        let mut plan = TransitionMappingPlan::new();
+        for index in 0..MAX_TRANSITION_MAPPINGS {
+            let address = 0x1000_0000 + (index as u64) * PAGE_SIZE;
+            plan.add_identity(address, PAGE_SIZE, PagePermissions::READ_ONLY,
+                MappingKind::LoaderData).unwrap();
+        }
+        assert_eq!(plan.len(), MAX_TRANSITION_MAPPINGS);
+        let next = 0x1000_0000 + (MAX_TRANSITION_MAPPINGS as u64) * PAGE_SIZE;
+        assert_eq!(plan.add_identity(next, PAGE_SIZE, PagePermissions::READ_ONLY,
+            MappingKind::LoaderData), Err(MappingPlanError::TooManyMappings));
+    }
+
     #[test]
     fn computes_safe_table_arena_upper_bound() {
         let mut plan = TransitionMappingPlan::new();
