@@ -98,7 +98,7 @@ The binding must describe the active translation context sufficiently for the ke
 
 ### 5.2. Privilege and control state
 
-The initial profile should require entry at CPL 0. Entry at another privilege level is not part of the initial x86_64 UBS profile and requires a separate profile with explicit transition semantics.
+The initial profile requires entry at CPL 0 with RFLAGS.IF, TF, DF, NT, RF, VM, IOPL, and AC clear (bit 1 retains its architectural fixed value). DF=0 is mandatory for the compiler/runtime calling convention. Entry at another privilege level is not part of the initial x86_64 UBS profile and requires a separate profile with explicit transition semantics.
 
 The binding must describe or guarantee relevant state including:
 
