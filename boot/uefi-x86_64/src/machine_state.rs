@@ -103,7 +103,7 @@ pub struct MachineStateSnapshot {
     /// long-mode CPL0 profile. Optional SMEP/SMAP/PCID state is validated by
     /// the profile encoder separately; this routine never changes registers.
     pub fn validate_four_level_entry_baseline(&self) -> Result<(), EntryStateError> {
-        const CR0_REQUIRED: u64 = (1 << 0) | (1 << 1) | (1 << 5) | (1 << 16) | (1 << 31);
+        const CR0_REQUIRED: u64 = (1 << 0) | (1 << 1) | (1 << 4) | (1 << 5) | (1 << 16) | (1 << 31);
         const CR0_FORBIDDEN: u64 = (1 << 2) | (1 << 3) | (1 << 18) | (1 << 29) | (1 << 30);
         const CR4_REQUIRED: u64 = (1 << 5) | (1 << 6); // PAE and MCE
         const CR4_FORBIDDEN: u64 = (1 << 12) | (1 << 17) | (1 << 22) | (1 << 24) | (1 << 25);
@@ -112,10 +112,10 @@ pub struct MachineStateSnapshot {
         if self.cr0 & CR0_REQUIRED != CR0_REQUIRED || self.cr0 & CR0_FORBIDDEN != 0 {
             return Err(EntryStateError::InvalidCr0);
         }
-        if self.cr4 & CR4_REQUIRED != CR4_REQUIRED || self.cr4 & CR4_FORBIDDEN != 0 {
+        if self.cr4 & CR4_REQUIRED != CR4_REQUIRED || self.cr4 & !CR4_ALLOWED != 0 {
             return Err(EntryStateError::InvalidCr4);
         }
-        if self.efer & EFER_REQUIRED != EFER_REQUIRED || self.efer & EFER_FORBIDDEN != 0 {
+        if self.efer & EFER_REQUIRED != EFER_REQUIRED || self.efer & !EFER_ALLOWED != 0 {
             return Err(EntryStateError::InvalidEfer);
         }
         if self.rflags != 0x2 { return Err(EntryStateError::InvalidRflags); }
@@ -152,7 +152,7 @@ mod tests {
     fn decoded_helpers_use_architectural_bits() {
         let state = MachineStateSnapshot {
             cr0: (1 << 31) | (1 << 16), cr2: 0, cr3: 0,
-            cr4: 1 << 12, efer: (1 << 10) | (1 << 11), rflags: 2,
+            cr4: 1 << 12, efer: (1 << 8) | (1 << 10) | (1 << 11), rflags: 2,
             gdtr: DescriptorTableRegister { limit: 0, base: 0 },
             idtr: DescriptorTableRegister { limit: 0, base: 0 },
             cs: 8, ss: 0, ds: 0, es: 0, fs: 0, gs: 0, tr: 16, ldtr: 0,
