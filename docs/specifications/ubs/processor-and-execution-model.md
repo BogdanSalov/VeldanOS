@@ -1,6 +1,6 @@
 # UBS Processor and Execution Model
 
-**Status:** Design proposal  
+**Status:** Normative semantic model for CHP-referenced concepts; binary ABI deferred
 **Scope:** Processor inventory, topology, boot-processor identity, initial execution state, and secondary-processor readiness  
 **Parent specification:** [Unified Boot Specification](../ubs.md)  
 **Related documents:** [Handoff Data Model](handoff-data-model.md), [Memory and Resource Model](memory-and-resource-model.md)  
@@ -543,3 +543,19 @@ The UBS Processor and Execution Model separates processor identity, topology, av
 The common contract tells the kernel what processors are known, which processor entered the kernel, what state is guaranteed, and what startup options are contractually available. Architecture and platform bindings define how those guarantees are implemented.
 
 This separation allows one UBS consumer model to work across different processor architectures, firmware environments, bootloaders, hypervisors, and operating-system startup strategies without pretending that their low-level mechanisms are identical.
+
+## 19. Normative CHP processor and entry requirements
+
+The mandatory boot-processor and entry schemas are defined in [CHP Mandatory Semantic Schema](chp-mandatory-semantic-schema.md).
+
+- **UBS-CPU-001:** Every CHP handoff MUST identify exactly one boot processor executing the CHP consumer entry.
+- **UBS-CPU-002:** Its identifier MUST use an architecture-defined namespace/scope and MUST NOT be assumed to be a dense logical index.
+- **UBS-CPU-003:** If an inventory is supplied, exactly one entry MUST match the boot identity; a full processor inventory is not mandatory in baseline CHP.
+- **UBS-CPU-004:** Actual entry state MUST satisfy the selected architecture profile; descriptive processor data cannot substitute for the machine-state transition.
+- **UBS-CPU-005:** Presence, enablement, availability, execution state, startup readiness, and ownership MUST remain independent dimensions.
+- **UBS-CPU-006:** Presence MUST NOT imply startability. Secondary startup requires a defined startup contract or an unknown/unavailable state.
+- **UBS-CPU-007:** A partial inventory MUST NOT be interpreted as exhaustive; omitted processors are not thereby absent or disabled.
+- **UBS-CPU-008:** Topology MUST use explicit identities and relationship types; universal package/core/thread hierarchy MUST NOT be inferred.
+- **UBS-CPU-009:** Heterogeneous capabilities MUST be scoped to the processor/class where observed and MUST NOT be generalized to all processors.
+- **UBS-CPU-010:** No universal register snapshot is implied; initial state is defined by the architecture binding.
+- **UBS-CPU-011:** If secondary processors are advertised as kernel-startable, startup mechanism, entry state, resources, ownership, and failure semantics MUST be specified.
