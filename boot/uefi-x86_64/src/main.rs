@@ -135,6 +135,26 @@ fn main() -> Status {
         ).is_err() { return Status::LOAD_ERROR; }
     }
 
+    // Discover the currently executing PE/COFF image through the standard
+    // EFI_LOADED_IMAGE_PROTOCOL. The image must remain mapped after the CR3
+    // transition because this code contains the final transition and fault stubs.
+    let loaded_image_protocol = match uefi::boot::open_protocol_exclusive::<uefi::proto::loaded_image::LoadedImage>(
+        uefi::boot::image_handle(),
+    ) {
+        Ok(protocol) => protocol,
+        Err(_) => return Status::LOAD_ERROR,
+    };
+    let (loader_image_base, loader_image_size) = loaded_image_protocol.info();
+    drop(loaded_image_protocol);
+    let loader_image = match unsafe {
+        veldan_uefi_x86_64::loader_image::LoaderImageLayout::parse(
+            loader_image_base.cast::<u8>(), loader_image_size,
+        )
+    } {
+        Ok(layout) => layout,
+        Err(_) => return Status::LOAD_ERROR,
+    };
+
     // Build the currently-known identity mapping inventory. This remains
     // deliberately separate from PageTableBuilder until every live firmware
     // dependency and the final handoff buffers have explicit extents.
@@ -182,6 +202,22 @@ fn main() -> Status {
         if transition_mappings.add_identity(
             allocation.physical_start(), allocation.length(),
             PagePermissions::READ_WRITE, MappingKind::ExceptionStack,
+        ).is_err() {
+            return Status::LOAD_ERROR;
+        }
+    }
+
+    // Map every page of the executing UEFI image using permissions derived
+    // from its in-memory PE section table. The parser rejects shared-page
+    // ambiguity and writable-executable sections rather than weakening W^X.
+    if loader_image.add_to_transition_plan(&mut transition_mappings).is_err() {
+        return Status::LOAD_ERROR;
+    }
+    for index in 0..loader_image.len() {
+        let Some(section) = loader_image.section(index) else { return Status::LOAD_ERROR; };
+        if transition_plan.reserve(
+            &memory_snapshot, ReservationKind::LoaderImage,
+            section.virtual_start, section.length,
         ).is_err() {
             return Status::LOAD_ERROR;
         }
