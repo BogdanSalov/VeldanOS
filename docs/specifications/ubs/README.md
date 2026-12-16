@@ -5,6 +5,7 @@ This directory contains the design documents that elaborate the [Unified Boot Sp
 ## Documents
 
 - [Handoff Data Model](handoff-data-model.md) — logical organization of the handoff root, typed records, references, criticality, provenance, snapshot consistency, and validation.
+- [Memory and Resource Model](memory-and-resource-model.md) — physical memory inventory, resource identity and extent, ownership, access rights, sharing, lifetime, reclamation, boot allocations, and non-memory resources.
 
 ## Design status
 
