@@ -1,0 +1,186 @@
+//! Validated, allocation-free snapshot of the UEFI physical memory map.
+//!
+//! This module deliberately does not decide that firmware-owned memory is
+//! available to the kernel. Only CONVENTIONAL memory is reported as a
+//! pre-handoff allocation candidate. Boot-services memory remains classified
+//! separately until ExitBootServices has succeeded and the producer has
+//! explicitly applied the UBS lifetime/reclamation rules.
+
+use core::mem::size_of;
+use uefi::{
+    boot::MemoryType,
+    mem::memory_map::{MemoryMap, MemoryMapOwned},
+};
+
+pub const PAGE_SIZE: u64 = 4096;
+pub const MAX_MEMORY_REGIONS: usize = 256;
+
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub enum MemoryRegionKind {
+    Reserved,
+    LoaderCode,
+    LoaderData,
+    BootServicesCode,
+    BootServicesData,
+    RuntimeServicesCode,
+    RuntimeServicesData,
+    Conventional,
+    Unusable,
+    AcpiReclaim,
+    AcpiNvs,
+    Mmio,
+    MmioPortSpace,
+    PalCode,
+    Persistent,
+}
+
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub struct MemoryRegion {
+    pub physical_start: u64,
+    pub length: u64,
+    pub kind: MemoryRegionKind,
+}
+
+impl MemoryRegion {
+    pub fn physical_end(self) -> Option<u64> {
+        self.physical_start.checked_add(self.length)
+    }
+}
+
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub enum MemoryMapError {
+    UnsupportedDescriptorVersion,
+    InvalidDescriptorSize,
+    TooManyRegions,
+    ZeroPageRegion,
+    UnalignedRegion,
+    AddressOverflow,
+    OverlappingDescriptors,
+}
+
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub struct MemoryMapSnapshot {
+    regions: [Option<MemoryRegion>; MAX_MEMORY_REGIONS],
+    count: usize,
+    pub descriptor_size: usize,
+    pub descriptor_version: u32,
+}
+
+impl MemoryMapSnapshot {
+    /// Copies descriptors out of the UEFI-owned map into a bounded value.
+    /// No heap allocation occurs here. The returned snapshot is observational:
+    /// a subsequent allocation or protocol call may invalidate its map key.
+    pub fn capture(map: &MemoryMapOwned) -> Result<Self, MemoryMapError> {
+        let meta = map.meta();
+        if meta.desc_version != 1 {
+            return Err(MemoryMapError::UnsupportedDescriptorVersion);
+        }
+        if meta.desc_size < size_of::<uefi::boot::MemoryDescriptor>()
+            || meta.desc_size == 0
+            || meta.map_size % meta.desc_size != 0
+            || meta.map_size / meta.desc_size != map.len()
+        {
+            return Err(MemoryMapError::InvalidDescriptorSize);
+        }
+
+        let mut snapshot = Self {
+            regions: [None; MAX_MEMORY_REGIONS],
+            count: 0,
+            descriptor_size: meta.desc_size,
+            descriptor_version: meta.desc_version,
+        };
+
+        for descriptor in map.entries() {
+            if snapshot.count == MAX_MEMORY_REGIONS {
+                return Err(MemoryMapError::TooManyRegions);
+            }
+            if descriptor.page_count == 0 {
+                return Err(MemoryMapError::ZeroPageRegion);
+            }
+            if descriptor.phys_start % PAGE_SIZE != 0 {
+                return Err(MemoryMapError::UnalignedRegion);
+            }
+            let length = descriptor.page_count
+                .checked_mul(PAGE_SIZE)
+                .ok_or(MemoryMapError::AddressOverflow)?;
+            let region = MemoryRegion {
+                physical_start: descriptor.phys_start,
+                length,
+                kind: classify(descriptor.ty),
+            };
+            let end = region.physical_end().ok_or(MemoryMapError::AddressOverflow)?;
+
+            // UEFI maps should describe disjoint physical ranges. Reject
+            // malformed overlaps rather than silently merging ownership.
+            for prior in snapshot.regions[..snapshot.count].iter().flatten() {
+                let prior_end = prior.physical_end()
+                    .ok_or(MemoryMapError::AddressOverflow)?;
+                if region.physical_start < prior_end
+                    && prior.physical_start < end
+                {
+                    return Err(MemoryMapError::OverlappingDescriptors);
+                }
+            }
+            snapshot.regions[snapshot.count] = Some(region);
+            snapshot.count += 1;
+        }
+
+        // Stable insertion sort: descriptors are not assumed to be ordered.
+        for i in 1..snapshot.count {
+            let value = snapshot.regions[i].expect("populated region");
+            let mut j = i;
+            while j > 0 {
+                let previous = snapshot.regions[j - 1].expect("populated region");
+                if previous.physical_start <= value.physical_start {
+                    break;
+                }
+                snapshot.regions[j] = Some(previous);
+                j -= 1;
+            }
+            snapshot.regions[j] = Some(value);
+        }
+
+        Ok(snapshot)
+    }
+
+    pub const fn len(&self) -> usize { self.count }
+    pub const fn is_empty(&self) -> bool { self.count == 0 }
+
+    pub fn region(&self, index: usize) -> Option<MemoryRegion> {
+        self.regions.get(index).copied().flatten()
+    }
+
+    /// Returns true only for ranges wholly covered by a single conventional
+    /// descriptor. This is not a reservation check; callers must subtract
+    /// every loader-owned resource before allocating from the range.
+    pub fn is_conventional_range(&self, start: u64, length: u64) -> bool {
+        if length == 0 || start % PAGE_SIZE != 0 || length % PAGE_SIZE != 0 {
+            return false;
+        }
+        let Some(end) = start.checked_add(length) else { return false };
+        self.regions[..self.count].iter().flatten().any(|region| {
+            region.kind == MemoryRegionKind::Conventional
+                && start >= region.physical_start
+                && region.physical_end().is_some_and(|region_end| end <= region_end)
+        })
+    }
+}
+
+fn classify(ty: MemoryType) -> MemoryRegionKind {
+    if ty == MemoryType::RESERVED { MemoryRegionKind::Reserved }
+    else if ty == MemoryType::LOADER_CODE { MemoryRegionKind::LoaderCode }
+    else if ty == MemoryType::LOADER_DATA { MemoryRegionKind::LoaderData }
+    else if ty == MemoryType::BOOT_SERVICES_CODE { MemoryRegionKind::BootServicesCode }
+    else if ty == MemoryType::BOOT_SERVICES_DATA { MemoryRegionKind::BootServicesData }
+    else if ty == MemoryType::RUNTIME_SERVICES_CODE { MemoryRegionKind::RuntimeServicesCode }
+    else if ty == MemoryType::RUNTIME_SERVICES_DATA { MemoryRegionKind::RuntimeServicesData }
+    else if ty == MemoryType::CONVENTIONAL { MemoryRegionKind::Conventional }
+    else if ty == MemoryType::UNUSABLE { MemoryRegionKind::Unusable }
+    else if ty == MemoryType::ACPI_RECLAIM { MemoryRegionKind::AcpiReclaim }
+    else if ty == MemoryType::ACPI_NON_VOLATILE { MemoryRegionKind::AcpiNvs }
+    else if ty == MemoryType::MEMORY_MAPPED_IO { MemoryRegionKind::Mmio }
+    else if ty == MemoryType::MEMORY_MAPPED_IO_PORT_SPACE { MemoryRegionKind::MmioPortSpace }
+    else if ty == MemoryType::PAL_CODE { MemoryRegionKind::PalCode }
+    else if ty == MemoryType::PERSISTENT_MEMORY { MemoryRegionKind::Persistent }
+    else { MemoryRegionKind::Reserved }
+}
