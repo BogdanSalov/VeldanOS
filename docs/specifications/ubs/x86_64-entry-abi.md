@@ -1,0 +1,231 @@
+# UBS x86_64 Entry ABI Supplement
+
+**Document version:** 0.1  
+**Status:** Implementation baseline; not yet an independently interoperable frozen ABI  
+**Parent ABI:** UBS Binary ABI Design, draft 0.6  
+**Architecture binding:** x86_64, binding revision candidate 1  
+**Initial implementation target:** `X86_64_LONG_MODE_CPL0_BARE_METAL`
+
+## 1. Purpose and scope
+
+This supplement closes the x86_64 wire representation and first-kernel-instruction contract needed by the initial UEFI producer. It supplements the common UBS root, record framing, seven core record schemas, and semantic rules; it does not redefine them.
+
+The initial UEFI loader implements only the bare-metal profile. The guest profile shares the register-block layout but additionally requires a virtual-platform contract for guest-physical width, guest-visible address spaces, APIC identity, and any virtualized NMI/platform routing. A bare-metal producer MUST NOT emit the guest profile, and a guest producer MUST NOT claim the bare-metal profile.
+
+This supplement is versioned separately because the parent ABI remains draft 0.6. It is not a claim that all x86-64 implementations or platforms are interoperable.
+
+## 2. Common wire prerequisites
+
+The common wire format remains little-endian. The root header is 72 bytes, each common record header is 24 bytes, and every record begins at an 8-byte-aligned root-relative offset. No native Rust/C layout or implicit padding is part of the wire contract.
+
+The mandatory Entry Profile Descriptor (EPD) has:
+- common payload: record offsets [24,160), 136 bytes;
+- architecture-state block: record offsets [160,288), exactly 128 bytes;
+- minimum record size: 288 bytes.
+
+For x86_64, `architecture_state_kind = 1` and `architecture_state_size = 128`. The architecture-state block is encoded as the following fixed byte layout. All multi-byte values are little-endian.
+
+| Block offset | Record offset | Size | Field | Encoding |
+|---:|---:|---:|---|---|
+| 0 | 160 | 8 | CR0 | Raw value read from CR0 at entry |
+| 8 | 168 | 8 | CR3 | Raw value read from CR3 at entry |
+| 16 | 176 | 8 | CR4 | Raw value read from CR4 at entry |
+| 24 | 184 | 8 | EFER | Raw IA32_EFER value at entry |
+| 32 | 192 | 8 | RFLAGS | RFLAGS value at entry |
+| 40 | 200 | 8 | GDTR_BASE | Base loaded in GDTR |
+| 48 | 208 | 8 | IDTR_BASE | Base loaded in IDTR |
+| 56 | 216 | 2 | GDTR_LIMIT | Limit loaded in GDTR |
+| 58 | 218 | 2 | IDTR_LIMIT | Limit loaded in IDTR |
+| 60 | 220 | 2 | CS_SELECTOR | Visible CS selector |
+| 62 | 222 | 2 | SS_SELECTOR | Visible SS selector |
+| 64 | 224 | 2 | DS_SELECTOR | Visible DS selector |
+| 66 | 226 | 2 | ES_SELECTOR | Visible ES selector |
+| 68 | 228 | 2 | FS_SELECTOR | Visible FS selector |
+| 70 | 230 | 2 | GS_SELECTOR | Visible GS selector |
+| 72 | 232 | 2 | TR_SELECTOR | Visible task-register selector |
+| 74 | 234 | 2 | PAGING_MODE | 1 = four-level; 2 = five-level |
+| 76 | 236 | 1 | PHYSICAL_ADDRESS_BITS | Effective physical/guest-physical width |
+| 77 | 237 | 1 | LINEAR_ADDRESS_BITS | Effective linear-address width |
+| 78 | 238 | 2 | NX_STATE | 1 = unavailable or disabled; 2 = enabled |
+| 80 | 240 | 2 | SMEP_STATE | 1 = unavailable or disabled; 2 = enabled |
+| 82 | 242 | 2 | SMAP_STATE | 1 = unavailable or disabled; 2 = enabled |
+| 84 | 244 | 2 | PCID_STATE | 1 = disabled; 2 = enabled |
+| 86 | 246 | 2 | MTRR_STATE | 1 = disabled; 2 = enabled; 3 = not applicable |
+| 88 | 248 | 2 | NMI_ROUTING_STATE | 1 = architectural local delivery; 2 = registered platform route |
+| 90 | 250 | 8 | PAT_MSR | Raw IA32_PAT value |
+| 98 | 258 | 30 | RESERVED | All bytes MUST be zero |
+
+A producer MUST write every field above, including fields whose state is represented by an enum. Reserved bytes MUST be zero. A consumer MUST reject non-zero reserved bytes, invalid enum values, and contradictions between raw registers and decoded state fields.
+
+The EPD common fields and architecture block MUST describe the state at the first instruction at KAD.entry_address, not an earlier state observed while the loader was executing.
+
+## 3. Profile identity and common EPD fields
+
+The initial profile identifiers remain:
+- `0x00010001`: `X86_64_LONG_MODE_CPL0_BARE_METAL`;
+- `0x00010002`: `X86_64_LONG_MODE_CPL0_GUEST`.
+
+Both require:
+- `architecture_id = X86_64` (candidate value 1);
+- architecture-binding revision 1;
+- `execution_mode = IA32E_LONG_MODE`;
+- `privilege_level = 0`;
+- `translation_state = ENABLED`;
+- little-endian execution;
+- common `address_width_bits = LINEAR_ADDRESS_BITS`;
+- `interrupt_state = PROFILE_MASKED_SOURCES`;
+- `exception_state = PROFILE_DEFINED_EARLY_EXCEPTION_STATE`;
+- `fp_state = NOT_READY_KERNEL_MUST_INITIALIZE`;
+- `vector_state = NOT_READY_KERNEL_MUST_INITIALIZE`.
+
+Profile 0x00010001 requires BCR execution_environment BARE_METAL. Profile 0x00010002 requires GUEST. The producer MUST NOT choose a profile based solely on firmware type or a CPUID hypervisor-present bit; it must establish the execution environment from its boot/platform contract.
+
+## 4. Control-register and flags invariants
+
+### 4.1 CR0
+
+At entry:
+- PE (bit 0) MUST be 1;
+- MP (bit 1) MUST be 1;
+- EM (bit 2) MUST be 0;
+- TS (bit 3) MUST be 0;
+- ET (bit 4) MUST retain its architectural fixed value 1;
+- NE (bit 5) MUST be 1;
+- WP (bit 16) MUST be 1;
+- AM (bit 18) MUST be 0;
+- NW (bit 29) and CD (bit 30) MUST be 0;
+- PG (bit 31) MUST be 1.
+
+All reserved bits MUST have their architecturally required values. These requirements describe the raw CR0 field in the EPD; they are not inferred from a loader's intended configuration.
+
+### 4.2 CR4
+
+PAE (bit 5) MUST be 1. LA57 (bit 12) MUST be 0 for four-level paging and 1 for five-level paging. PCIDE (bit 17) MUST agree with PCID_STATE. SMEP (bit 20) and SMAP (bit 21) MUST agree with their respective state fields. CET (bit 23), PKE (bit 22), and PKS (bit 24) MUST be 0 for both initial profiles.
+
+Other CR4 bits MUST be architecturally valid and MUST NOT enable an unrepresented facility whose active state changes the initial kernel execution or memory-access contract. In particular, the producer MUST document and validate any platform-specific control state not covered by this baseline before claiming the profile.
+
+### 4.3 EFER and NX
+
+EFER.LME (bit 8) and EFER.LMA (bit 10) MUST be 1. NX_STATE MUST be 2 exactly when EFER.NXE (bit 11) is 1; otherwise NX_STATE MUST be 1. Unsupported or reserved EFER bits MUST have their architecturally required values. EFER is reported as an actual register value, not as a list of processor capabilities.
+
+### 4.4 RFLAGS
+
+RFLAGS MUST equal `0x0000000000000002` at the first kernel instruction. Thus IF, TF, DF, NT, RF, VM, IOPL, AC, arithmetic status flags, and all other modifiable flags are clear; the architectural fixed bit 1 is set. This is stronger and less ambiguous than checking only a subset of flags.
+
+The producer MUST establish this value after its last operation that can modify flags and immediately before the non-returning transfer, except for the transfer instruction itself, which does not modify RFLAGS.
+
+## 5. Paging mode, CR3, and address widths
+
+PAGING_MODE MUST be 1 or 2:
+- 1 means four-level IA-32e paging, CR4.LA57=0, LINEAR_ADDRESS_BITS=48;
+- 2 means five-level IA-32e paging, CR4.LA57=1, LINEAR_ADDRESS_BITS=57.
+
+The processor/virtual CPU must support the selected mode. The producer MUST obtain the effective physical-address width from the executing CPU's architectural report (normally CPUID.80000008H:EAX[7:0], after checking the maximum extended CPUID leaf) or from an explicit virtual-platform contract. It MUST NOT substitute a host physical width for a guest-visible width. If the width cannot be established reliably, the producer MUST NOT claim the profile.
+
+For the bare-metal profile, PHYSICAL_ADDRESS_BITS is the system physical-address width. For the guest profile, it is the guest-physical width exposed to the guest. Every guest-visible physical resource and page-table extent MUST fit that width. Host physical addresses, host encryption metadata, and host page tables MUST NOT appear in a guest handoff.
+
+CR3 is the raw register value. The translation root base is decoded from the CR3 address field using the effective physical-address width and the selected paging mode. Low CR3 bits are control/PCID bits, not part of the root base. With PCIDE clear, the architecturally defined PWT/PCD bits are preserved in raw CR3 but excluded from the root base. With PCIDE set, the low 12 bits encode the PCID. The producer MUST validate reserved CR3 bits and MUST apply any registered platform encryption-bit rule before correlating the root with an RDR. A platform that uses an address encryption bit MUST define how that bit is represented in CR3 and RDR locators; the producer MUST NOT silently strip or expose it.
+
+The EPD translation_root_address MUST equal the decoded root base. translation_root_resource_id MUST identify the RDR covering the complete root table page. The translation_resources set MUST include every page-table page reachable from every active kernel-visible translation root, deduplicated by resource_id and sorted ascending as required by the common ABI. Every such table page MUST remain readable and mapped for the declared lifetime. The producer MUST NOT claim the profile if it cannot establish the complete active translation-resource set.
+
+## 6. Decoded state fields
+
+The following fields report active state, not capability:
+
+- NX_STATE: 1 means NX enforcement is unavailable or disabled; 2 means EFER.NXE is enabled.
+- SMEP_STATE: 1 means SMEP is unavailable or disabled; 2 means CR4.SMEP is enabled.
+- SMAP_STATE: 1 means SMAP is unavailable or disabled; 2 means CR4.SMAP is enabled.
+- PCID_STATE: 1 means CR4.PCIDE is clear; 2 means CR4.PCIDE is set.
+- MTRR_STATE: 1 means MTRRs are supported but disabled by IA32_MTRR_DEF_TYPE.E; 2 means MTRRs are enabled; 3 means MTRRs are not applicable because the processor/virtual CPU does not expose the facility.
+- NMI_ROUTING_STATE: 1 means an NMI accepted by the local processor is delivered through architectural vector 2; 2 means a selected registered platform contract defines additional or different source routing and its authority/lifetime.
+
+Initial profiles MUST NOT use an unknown NMI-routing state. Value 1 does not assert that every physical NMI source on a platform is enabled or routed; it identifies the local architectural exception delivery. Any platform route that remains relevant to the kernel MUST be covered by a selected platform contract.
+
+PAT_MSR is the actual IA32_PAT value. MTRR_STATE alone does not describe effective memory types. The producer MUST ensure that page-table PAT/PWT/PCD and platform MTRR configuration are mutually valid for all resources it exposes. RDR cache-policy attributes and any platform memory-encryption contract remain authoritative for resource interpretation.
+
+## 7. Segment registers and descriptor tables
+
+The processor MUST be in CPL 0. CS_SELECTOR MUST be non-zero and select a present DPL-0 64-bit code descriptor in the GDT, with L=1 and D=0. The selector's RPL MUST be zero and its index MUST be within GDTR_LIMIT.
+
+SS_SELECTOR MUST be either zero (null selector) or select a present writable DPL-0 data descriptor with RPL=0 and an index within GDTR_LIMIT. DS_SELECTOR, ES_SELECTOR, FS_SELECTOR, and GS_SELECTOR MUST be zero in the baseline. IA32_FS_BASE, IA32_GS_BASE, and IA32_KERNEL_GS_BASE MUST all be zero. LDTR MUST be unusable (null selector).
+
+GDTR_BASE MUST be canonical under LINEAR_ADDRESS_BITS and 8-byte aligned. GDTR_LIMIT MUST cover every descriptor selected by CS_SELECTOR and any non-zero SS_SELECTOR or TR_SELECTOR. IDTR_BASE MUST be canonical and 16-byte aligned. IDTR_LIMIT MUST be at least 511 and IDTR_LIMIT+1 MUST be a multiple of 16.
+
+TR_SELECTOR MAY be zero. If non-zero, it MUST select a present available or busy 64-bit TSS descriptor fully contained in the GDT. The initial exception gates MUST NOT use IST, so the kernel MUST NOT rely on a firmware-provided TSS or IST stack.
+
+## 8. Early exception contract
+
+The IDT MUST contain all 32 architectural exception vectors (0 through 31) as present, structurally valid 64-bit interrupt or trap gates. Each gate MUST:
+- use a valid DPL-0 64-bit code selector matching CS_SELECTOR;
+- have reserved fields set to zero;
+- use IST index zero;
+- target a canonical, mapped, executable handler address;
+- target code covered by a critical MEMORY RDR with READ|EXECUTE access;
+- execute using the declared writable entry stack unless a separately registered platform contract explicitly defines another valid stack authority.
+
+The complete IDT storage MUST be mapped readable and covered by a critical MEMORY RDR. The GDT storage MUST likewise be mapped readable and covered by a critical MEMORY RDR. All these resources and handler code MUST remain valid until Auren installs its own descriptor and exception state.
+
+NMI is delivered through vector 2 and machine check through vector 18 at the architectural CPU interface. IF=0 does not mask NMI or machine-check events. The producer MUST NOT claim that asynchronous non-maskable events cannot occur. A platform-specific route outside the local architectural delivery path requires a selected platform contract and explicit resource/lifetime authority.
+
+The early handlers MUST NOT call UEFI Boot Services or depend on firmware state. A minimal handler that records no state and halts is valid if it is mapped, executable, and safe for the event classes it receives.
+
+## 9. Stack and control-transfer convention
+
+The transfer is a non-returning jump to KAD.entry_address. There is no return address, synthetic call frame, or implicit parameter block on the stack.
+
+At the first kernel instruction:
+- RDI MUST contain the root pointer, exactly equal to EPD.root_pointer;
+- RSP MUST equal EPD.stack_pointer;
+- RSP MUST be 16-byte aligned;
+- RSP MUST satisfy stack_base < RSP <= stack_base + stack_length;
+- the full declared stack range MUST be writable and mapped in the active address space;
+- the stack range and its one-past-end value MUST be canonical under LINEAR_ADDRESS_BITS;
+- RIP MUST equal KAD.entry_address and EPD.entry_address.
+
+RDI, RIP, and RSP are the only general-purpose execution inputs defined by this supplement. All other general-purpose registers are unspecified. The kernel entry symbol MUST be a dedicated architecture entry routine, not an ordinary Rust function expecting a platform C ABI return address. Kernel code built for this profile MUST disable the x86_64 red zone unless its entry/runtime contract explicitly provides equivalent protection for asynchronous exception frames.
+
+The transfer instruction MUST NOT return. The producer MUST establish RFLAGS=2 immediately before the jump and MUST NOT enable maskable interrupts during the transition.
+
+## 10. UEFI x64 producer requirements
+
+UEFI 2.11 specifies that x64 Boot Services execute in 64-bit long mode with paging enabled; memory-map regions are identity mapped, interrupts are enabled, and the direction flag is clear. These are firmware execution conditions, not the UBS kernel-entry profile.
+
+A conforming UEFI producer MUST:
+1. perform all required UEFI file, GOP, protocol, and memory-map operations before successful ExitBootServices;
+2. allocate and initialize the kernel image, handoff records, stack, early GDT/IDT, exception handlers, and page-table pages before obtaining the final memory map;
+3. obtain the current memory map and pass its matching MapKey to ExitBootServices;
+4. on successful ExitBootServices, make no further Boot Services calls;
+5. establish its own final page-table mappings and the complete translation-resource inventory, without assuming that firmware mappings outside the UEFI-defined identity-mapped memory-map regions remain valid;
+6. establish the final GDT, IDT, segment state, CR0/CR3/CR4/EFER state, FS/GS base state, and RFLAGS required by this supplement;
+7. disable maskable interrupts and establish the early exception path before transfer;
+8. validate the complete UBS handoff against the selected profile before the non-returning jump.
+
+The producer MUST NOT treat firmware's initial CR3, GDT, IDT, or interrupt state as the final kernel state. UEFI Runtime Services are not part of this baseline and MUST NOT be called after transfer unless a separately selected contract explicitly describes them.
+
+The UEFI loader's own PE/COFF entry ABI is separate from the UBS kernel-entry ABI. The loader MUST use the UEFI calling convention for firmware interfaces and MUST transition to this supplement's convention only after firmware services have been terminated.
+
+## 11. Initial implementation conformance checklist
+
+The first UEFI x86_64 producer may claim this profile only if all are true:
+
+- [ ] Root and all seven mandatory core record families satisfy the parent ABI draft's framing, schema, cardinality, reference, resource, ownership, and lifetime rules.
+- [ ] EPD is exactly the specified 288-byte minimum with a 128-byte x86_64 architecture-state block.
+- [ ] Root, EPD, BCR, and BCR execution environment identify the same x86_64 bare-metal profile.
+- [ ] CR0, CR3, CR4, EFER, RFLAGS, paging mode, and decoded state fields are mutually consistent.
+- [ ] The physical and linear address widths are reliably established.
+- [ ] Every active page-table page is represented in the complete translation-resource set.
+- [ ] The root, kernel entry, stack, GDT, IDT, handlers, and all required metadata are mapped with compatible permissions and lifetimes.
+- [ ] All 32 early exception gates are valid, present, executable, and use IST=0.
+- [ ] Segment selectors, descriptor tables, FS/GS bases, CET, protection keys, and debug state satisfy the baseline.
+- [ ] BPIR identifies the executing processor using the supported APIC-ID mechanism and matches the actual boot processor.
+- [ ] ExitBootServices succeeded using the current memory-map key, and no Boot Services dependency remains.
+- [ ] RDI, RSP, RFLAGS, and RIP satisfy the transfer convention at the first kernel instruction.
+
+Passing this checklist is implementation evidence for this profile. It does not by itself freeze the common ABI or establish independent interoperability.
+
+## 12. Normative references
+
+- Intel, *Intel 64 and IA-32 Architectures Software Developer's Manual*, especially Volume 3A chapters on system architecture, paging, protection, interrupt/exception handling, and Volume 4 model-specific registers: https://www.intel.com/content/www/us/en/developer/articles/technical/intel-sdm.html
+- UEFI Forum, *UEFI Specification 2.11*, Sections 2.3.4 (x64 Platforms), 2.3.5 (Detailed Calling Convention), and Boot Services / ExitBootServices: https://uefi.org/specs/UEFI/2.11/
+
+The parent ABI remains responsible for the common registries, core-record schemas, and cross-record invariants. This supplement is an x86_64 implementation baseline pending independent review against Intel and AMD architecture documentation and executable conformance tests.
