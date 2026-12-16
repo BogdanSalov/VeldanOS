@@ -56,3 +56,18 @@ In particular, the EFI image extents (including exception stubs), active
 firmware stack, page-table arena, handoff records, and final memory-map buffer
 still need explicit discovery and reservations. The loader therefore continues
 to return `UNSUPPORTED`; it does not switch CR3 or claim a working handoff.
+
+
+### Arena sizing and population API
+
+The transition inventory exposes `required_table_pages_upper_bound()`. It
+computes a conservative four-level hierarchy bound from each mapping's touched
+2 MiB, 1 GiB, and 512 GiB regions, plus the PML4 root. Ancestor tables shared
+between mappings may be counted more than once; this is deliberate safe
+over-allocation. The inventory also exposes `populate()` to pass its entries
+to `PageTableBuilder` without duplicating mapping policy in the UEFI entry
+point.
+
+These APIs are not yet activated by `main.rs`: enabling NX, proving the arena
+and all executing loader code/stack are mapped, and accounting for firmware
+runtime dependencies must precede any CR3 change.
