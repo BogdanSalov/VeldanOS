@@ -1,6 +1,6 @@
 # Unified Boot Specification (UBS)
 
-**Status:** Architectural draft  
+**Status:** Draft specification architecture; semantic models and Core Handoff Profile are not yet a frozen binary ABI  
 **Scope:** Loader-to-kernel handoff contract  
 **Intended consumer:** Auren and other kernels that choose to implement UBS
 
@@ -13,6 +13,8 @@ UBS specifies the information and guarantees that must exist at the handoff boun
 A UBS-compliant boot environment may be based on firmware, a boot manager, a hypervisor, a chain of loaders, or a purpose-built platform startup environment. These differences must not leak into the common kernel-facing contract.
 
 UBS is intended to be usable beyond Veldan OS. Auren is an initial consumer, not the definition of the standard.
+
+The component that produces the UBS handoff need not be the upstream bootloader. A native loader, UEFI application/kernel stub, second-stage loader, hypervisor entry stage, or kernel-linked early entry shim may act as the producer. A kernel-linked shim must run under the source protocol before the canonical UBS consumer entry and must establish the selected architecture entry contract; ordinary post-entry kernel code cannot retroactively repair the source entry state.
 
 ## 2. Design goals
 
@@ -245,7 +247,7 @@ Architecture-specific entry code belongs with the relevant platform support. The
 
 This separation is intended to let Veldan OS change bootloaders, firmware environments, and supported processor architectures without redesigning the common kernel subsystems.
 
-The mandatory baseline is defined by the [UBS Core Handoff Profile](ubs/core-handoff-profile.md), which specifies minimum producer and consumer obligations while deliberately deferring binary encoding and exact register conventions to later ABI documents. The cross-document feasibility assessment and recommended adapter strategy are documented in the [UBS Implementation and Compatibility Review](ubs/implementation-and-compatibility-review.md). UBS is implementable, but the current documents remain design proposals until the binary ABI, architecture entry conventions, normative limits, and conformance tests are specified. The semantic baseline is now drafted in the Core Handoff Profile; it still requires review and stabilization before the wire ABI is frozen.
+The mandatory baseline is defined by the [UBS Core Handoff Profile](ubs/core-handoff-profile.md), which specifies minimum producer and consumer obligations while deliberately deferring binary encoding and exact register conventions to later ABI documents. The cross-document feasibility assessment and recommended adapter strategy are documented in the [UBS Implementation and Compatibility Review](ubs/implementation-and-compatibility-review.md). The editorial and engineering audit, including adapter-only integration criteria and remaining specification-quality blockers, is recorded in the [UBS Specification Quality and Feasibility Review](ubs/specification-quality-review.md). UBS is implementable, but the current documents remain design proposals until the binary ABI, architecture entry conventions, normative limits, and conformance tests are specified. The semantic baseline is now drafted in the Core Handoff Profile; it still requires review and stabilization before the wire ABI is frozen.
 
 ## 20. Open design areas
 
