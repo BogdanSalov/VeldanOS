@@ -738,8 +738,8 @@ For every segment:
 - The RDR resource MUST have ownership, access, and lifetime semantics compatible with the kernel image remaining resident and executing. Ownership MUST be TRANSFERRED_TO_KERNEL or SHARED under a sharing policy that prevents every other participant from modifying the executable bytes or revoking the kernel's required access for the image's lifetime; lifetime MUST be PERMANENT or KERNEL_LIFETIME. The resource MUST NOT grant ALLOCATE or RECLAIM rights while the image is resident. RDR EXECUTE, READ, and WRITE rights MUST cover the corresponding KAD EXECUTABLE, READABLE, and WRITABLE segment flags; KAD flags do not grant rights absent from RDR.
 - ZERO_FILL_TAIL MUST be set if content_length < memory_length; when set, the producer MUST establish that the entire tail is zero before entry. If content_length equals memory_length, ZERO_FILL_TAIL MUST be clear.
 - If content_length is zero, ZERO_FILL_TAIL MUST be set and the image format MUST permit a pure zero-initialized segment.
-- Segment entries MUST be sorted by ascending logical_offset. Logical occupied intervals [logical_offset, logical_offset + memory_length) MUST NOT overlap unless a supported image-format rule explicitly permits the overlap and the relationship is unambiguous.
-- Runtime intervals in the same address space MUST NOT overlap unless the image format and architecture binding explicitly define a compatible alias. Different address spaces are not assumed to alias or translate identically.
+- Segment entries MUST be sorted by ascending logical_offset. Logical occupied intervals [logical_offset, logical_offset + memory_length) MUST NOT overlap.
+- Runtime intervals in the same address space MUST NOT overlap. ABI draft 0.1 has no segment-level alias descriptor; formats requiring overlapping/aliased runtime mappings need a future schema revision or a supported extension. Different address spaces are not assumed to alias or translate identically.
 
 The resource_id and resource_offset identify backing storage through the RDR. They do not assert that the resource's base address equals runtime_base. This distinction permits a physical backing extent to be mapped at a different kernel virtual address. A segment whose runtime address space is physical may use the same numeric value for runtime_base and the resource's physical location only when that equality is actually true and validated.
 
@@ -871,7 +871,6 @@ Candidate representation_kind values:
 | 4 | METADATA_ONLY | No payload bytes; descriptor carries metadata/relationship only |
 | 5 | EMPTY_PAYLOAD | Present payload whose defined logical and stored lengths are both zero |
 | 6-0x7FFF | Reserved | MUST be rejected |
-
 | 0x8000-0xFFFF | Extension | Extension-defined |
 
 ABI draft 0.1 does not encode inline/embedded payload bytes inside the metadata blob. A producer MUST NOT treat RAD variable-data fields, padding, or neighboring records as embedded payload storage. Payload bytes MUST use a supported RDR-backed representation or a registered extension that defines its own bounded payload location and access contract. This is an ABI limitation, not a claim that the semantic artifact model forbids embedded representations.
@@ -895,7 +894,7 @@ Each payload extent descriptor is 32 bytes:
 
 For CONTIGUOUS_MEMORY, segment_count MUST equal one, logical_offset MUST be zero, length MUST equal stored_size, and resource_id MUST resolve to exactly one RDR of kind MEMORY with locator_kind ADDRESS_RANGE in SYSTEM_PHYSICAL or GUEST_PHYSICAL address space.
 
-For SEGMENTED_MEMORY, segment_count MUST be at least two and MUST NOT exceed 4,096. Entries MUST be sorted by ascending logical_offset and define an exact, gap-free, non-overlapping partition of [0, stored_size). The checked sum of entry lengths MUST equal stored_size. Every resource_id MUST resolve to exactly one memory RDR with an ADDRESS_RANGE locator in SYSTEM_PHYSICAL or GUEST_PHYSICAL space. Different segments MAY refer to the same RDR only when their resource intervals are non-overlapping or an explicit compatible alias rule applies.
+For SEGMENTED_MEMORY, segment_count MUST be at least two and MUST NOT exceed 4,096. Entries MUST be sorted by ascending logical_offset and define an exact, gap-free, non-overlapping partition of [0, stored_size). The checked sum of entry lengths MUST equal stored_size. Every resource_id MUST resolve to exactly one memory RDR with an ADDRESS_RANGE locator in SYSTEM_PHYSICAL or GUEST_PHYSICAL space. Different segments MAY refer to the same RDR only when their resource intervals are non-overlapping. Overlapping backing intervals require a future segment-alias definition or a supported extension.
 
 For REFERENCED_RESOURCE, segment_count MUST equal one, logical_offset and resource_offset MUST be zero, and length MUST equal stored_size. resource_id MUST resolve to exactly one RDR whose locator_kind is OPAQUE_ID or a supported extension locator that defines byte retrieval. Because the common OPAQUE_ID locator carries no byte length or CPU address, the resource-kind contract or selected profile MUST define how the consumer obtains a bounded byte sequence and MUST guarantee that at least stored_size bytes are available and stable for the declared lifetime. If no such retrieval/extent contract is available, REFERENCED_RESOURCE is not usable and a required artifact invalidates CHP. The RAD does not turn an opaque identifier into a CPU pointer or imply that the payload is directly dereferenceable.
 
