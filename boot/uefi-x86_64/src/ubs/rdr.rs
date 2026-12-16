@@ -70,6 +70,38 @@ impl ResourceDescription<'_> {
     }
 }
 
+/// x86_64 supplement: requires one CRITICAL effective CACHE_POLICY
+/// attribute for RAM and memory-mapped DEVICE_MEMORY extents.
+pub fn validate_x86_memory_cache_policy(
+    resource: &ResourceDescription<'_>,
+) -> Result<(), RdrError> {
+    let needs_policy = resource.resource_kind == 1
+        || resource.locator_kind == 1 && resource.classification == 6;
+    if !needs_policy { return Ok(()); }
+    let mut offset = 0usize;
+    let mut found = 0usize;
+    while offset < resource.attributes.len() {
+        if resource.attributes.len() - offset < 8 { return Err(RdrError::InvalidAttributes); }
+        let kind = g16(resource.attributes, offset);
+        let flags = g16(resource.attributes, offset + 2);
+        let len = g32(resource.attributes, offset + 4) as usize;
+        let raw = 8usize.checked_add(len).ok_or(RdrError::SizeOverflow)?;
+        let extent = align8(raw).ok_or(RdrError::SizeOverflow)?;
+        let end = offset.checked_add(extent).ok_or(RdrError::SizeOverflow)?;
+        if end > resource.attributes.len() { return Err(RdrError::InvalidAttributes); }
+        if kind == 1 {
+            found += 1;
+            if len != 2 || flags & 1 == 0 {
+                return Err(RdrError::InvalidAttributes);
+            }
+            let policy = g16(resource.attributes, offset + 8);
+            if !(1..=6).contains(&policy) { return Err(RdrError::InvalidAttributes); }
+        }
+        offset = end;
+    }
+    if found == 1 { Ok(()) } else { Err(RdrError::InvalidAttributes) }
+}
+
 /// Verifies that an ADDRESS_RANGE RDR is contained in exactly one MRID scope.
 /// Identifier and opaque locators are intentionally not matched to coverage.
 pub fn validate_coverage(
