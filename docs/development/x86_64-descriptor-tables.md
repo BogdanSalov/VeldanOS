@@ -15,4 +15,8 @@ The builder checks four-level canonical addresses, TSS alignment and extent, sta
 
 This module does not allocate backing pages, discover handler addresses, establish mappings, issue LGDT/LTR/LIDT, mask interrupts, or transfer control. It is a pure data-construction primitive. The caller must reserve and map the complete GDT, TSS, IDT, handlers, entry stack, and four IST stacks with the permissions and lifetimes required by the UBS x86_64 supplement.
 
-The UEFI entry point does not use this builder yet. No handoff or bootability claim follows from this milestone. Next integration work must allocate the backing resources, provide real assembly exception entry symbols, populate the reservation ledger, and validate the final mappings before privileged descriptor activation.
+`exception_stubs.S` now defines 32 distinct assembly entry symbols. Each handler executes CLI followed by a local HLT loop; it does not inspect the hardware frame, touch the stack, call another routine, execute port I/O, or return. `exception_handlers.rs` exposes their addresses in vector order. These symbols currently reside in the EFI image, so that image's code pages must remain mapped executable for as long as the early IDT references them.
+
+The descriptor storage now uses 16-byte-aligned TSS storage, ensuring that GDT, TSS, and IDT bases can all satisfy the ABI alignment requirements. Compile-time offset assertions guard the TSS and IDT placement.
+
+The UEFI entry point still does not allocate or activate these structures. No handoff or bootability claim follows from this milestone. Integration must allocate stable backing resources, build the TSS descriptor using the final TSS address, populate the reservation ledger, and validate final mappings before privileged descriptor activation.
