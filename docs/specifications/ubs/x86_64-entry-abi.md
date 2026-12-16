@@ -272,7 +272,7 @@ Both initial profiles MUST also enter with DR0-DR3=0 and DR7=0. DR6.B0-B3, BD, B
 
 The early handlers MUST NOT call UEFI Boot Services or depend on firmware state.
 
-## 9. Stack and control-transfer convention
+## 10. Stack and control-transfer convention
 
 The transfer is a non-returning jump to KAD.entry_address. There is no return address, synthetic call frame, or implicit parameter block on the stack.
 
@@ -289,7 +289,7 @@ RDI, RIP, and RSP are the only general-purpose execution inputs defined by this 
 
 The transfer instruction MUST NOT return. The producer MUST establish RFLAGS=2 immediately before the jump and MUST NOT enable maskable interrupts during the transition.
 
-## 10. UEFI x64 producer requirements
+## 11. UEFI x64 producer requirements
 
 UEFI 2.11 specifies that x64 Boot Services execute in 64-bit long mode with paging enabled; memory-map regions are identity mapped, interrupts are enabled, and the direction flag is clear. These are firmware execution conditions, not the UBS kernel-entry profile.
 
@@ -307,7 +307,7 @@ The producer MUST NOT treat firmware's initial CR3, GDT, IDT, or interrupt state
 
 The UEFI loader's own PE/COFF entry ABI is separate from the UBS kernel-entry ABI. The loader MUST use the UEFI calling convention for firmware interfaces and MUST transition to this supplement's convention only after firmware services have been terminated.
 
-## 11. Initial implementation conformance checklist
+## 12. Initial implementation conformance checklist
 
 The first UEFI x86_64 producer may claim this profile only if all are true:
 
@@ -331,11 +331,11 @@ The first UEFI x86_64 producer may claim this profile only if all are true:
 
 Passing this checklist is implementation evidence for this profile. It does not by itself freeze the common ABI or establish independent interoperability.
 
-## 12. Normative references
+## 13. Normative references
 
 - Intel, *Intel 64 and IA-32 Architectures Software Developer's Manual*, especially Volume 3A Sections 2.1.3.1, 7.14, and 9.7 (IA-32e TSS, IDT gates, interrupt stack frames), and the current combined manuals: https://www.intel.com/content/www/us/en/developer/articles/technical/intel-sdm.html
 - Intel, *Flexible Return and Event Delivery Specification*, for the explicit CR4.FRED exclusion: https://cdrdv2-public.intel.com/678938/346446-flexible-return-and-event-delivery.pdf
-- AMD, *AMD64 Architecture Programmer's Manual, Volume 2: System Programming*, Publication 24593, especially Sections 3.1.1, 3.1.3, 3.1.7, and 5.3: https://www.amd.com/content/dam/amd/en/documents/processor-tech-docs/programmer-references/24593.pdf
+- AMD, *AMD64 Architecture Programmer's Manual, Volume 2: System Programming*, Publication 24593, especially Sections 8.9 and 12 (long-mode interrupt delivery, IST, and TSS): https://www.amd.com/content/dam/amd/en/documents/processor-tech-docs/programmer-references/24593.pdf
 - UEFI Forum, *UEFI Specification 2.11*, Sections 2.3.4 (x64 Platforms), 2.3.5 (Detailed Calling Convention), and Boot Services / ExitBootServices: https://uefi.org/specs/UEFI/2.11/
 
 The parent ABI remains responsible for the common registries, core-record schemas, and cross-record invariants. This supplement is an x86_64 implementation baseline pending independent review against Intel and AMD architecture documentation and executable conformance tests.
