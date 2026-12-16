@@ -70,6 +70,68 @@ impl ResourceDescription<'_> {
     }
 }
 
+/// Decodes one bounded RDR record without copying its TLVs or relationships.
+pub fn decode_record<'a>(
+    record: super::record::RecordView<'a>,
+) -> Result<ResourceDescription<'a>, RdrError> {
+    let b=record.record;
+    if record.type_id!=RDR_TYPE_ID || record.schema_major!=1 || record.schema_minor!=0
+        || b.len()<RDR_FIXED_RECORD_SIZE {
+        return Err(RdrError::InvalidIdentity);
+    }
+    let attr_offset=usize::try_from(g64(b,104)).map_err(|_|RdrError::SizeOverflow)?;
+    let attr_length=usize::try_from(g64(b,112)).map_err(|_|RdrError::SizeOverflow)?;
+    let rel_offset=usize::try_from(g64(b,120)).map_err(|_|RdrError::SizeOverflow)?;
+    let rel_count=g32(b,128) as usize;
+    let rel_entry_size=g16(b,132) as usize;
+    if g16(b,134)!=0 || rel_count>RDR_MAX_VARIABLE_ENTRIES {
+        return Err(RdrError::InvalidRelationships);
+    }
+    let attributes=if attr_length==0 {
+        if attr_offset!=0 { return Err(RdrError::InvalidAttributes); }
+        &b[0..0]
+    } else {
+        if attr_offset!=RDR_FIXED_RECORD_SIZE { return Err(RdrError::InvalidAttributes); }
+        let end=attr_offset.checked_add(attr_length).ok_or(RdrError::SizeOverflow)?;
+        if end>b.len() { return Err(RdrError::InvalidAttributes); }
+        &b[attr_offset..end]
+    };
+    let relationships=if rel_count==0 {
+        if rel_offset!=0 || rel_entry_size!=0 { return Err(RdrError::InvalidRelationships); }
+        &b[0..0]
+    } else {
+        if rel_entry_size!=RDR_RELATIONSHIP_SIZE { return Err(RdrError::InvalidRelationships); }
+        let rel_length=rel_count.checked_mul(RDR_RELATIONSHIP_SIZE).ok_or(RdrError::SizeOverflow)?;
+        let expected_offset=if attr_length==0 { RDR_FIXED_RECORD_SIZE }
+            else { align8(RDR_FIXED_RECORD_SIZE.checked_add(attr_length).ok_or(RdrError::SizeOverflow)?).ok_or(RdrError::SizeOverflow)? };
+        if rel_offset!=expected_offset { return Err(RdrError::InvalidRelationships); }
+        let end=rel_offset.checked_add(rel_length).ok_or(RdrError::SizeOverflow)?;
+        if end!=b.len() { return Err(RdrError::InvalidRelationships); }
+        if attr_length!=0 && b[RDR_FIXED_RECORD_SIZE+attr_length..rel_offset].iter().any(|v|*v!=0) {
+            return Err(RdrError::InvalidRelationships);
+        }
+        &b[rel_offset..end]
+    };
+    if rel_count==0 {
+        let expected_end=if attr_length==0 { RDR_FIXED_RECORD_SIZE }
+            else { RDR_FIXED_RECORD_SIZE.checked_add(attr_length).ok_or(RdrError::SizeOverflow)? };
+        if expected_end!=b.len() { return Err(RdrError::InvalidAttributes); }
+    }
+    let decoded=ResourceDescription {
+        instance_id:record.instance_id,
+        critical:record.flags & RECORD_FLAG_CRITICAL!=0,
+        resource_id:g64(b,24), resource_kind:g16(b,32), locator_kind:g16(b,34),
+        address_space_id:g16(b,36), unit_id:g16(b,38), locator_base:g64(b,40),
+        locator_length:g64(b,48), classification:g16(b,56), ownership_state:g16(b,58),
+        access_flags:g32(b,60), sharing_policy:g16(b,64), lifetime_class:g16(b,66),
+        release_event:g16(b,68), owner_kind:g16(b,70), owner_id:g64(b,72),
+        consumer_scope_id:g32(b,80), resource_flags:g32(b,84), alignment:g64(b,88),
+        granularity:g64(b,96), attributes, relationships,
+    };
+    validate(&decoded)?;
+    Ok(decoded)
+}
+
 /// x86_64 supplement: requires one CRITICAL effective CACHE_POLICY
 /// attribute for RAM and memory-mapped DEVICE_MEMORY extents.
 pub fn validate_x86_memory_cache_policy(
@@ -825,5 +887,14 @@ mod tests{
   let resources=[a,b];assert_eq!(validate_resource_set(&resources,&mut[0;2],&mut[0;2],&mut[0;2]),Err(RdrError::InvalidRelationships));
   b.locator_base=a.locator_base;b.address_space_id=2;
   let resources=[a,b];assert_eq!(validate_resource_set(&resources,&mut[0;2],&mut[0;2],&mut[0;2]),Err(RdrError::InvalidRelationships));
+ }
+ #[test]fn decodes_valid_wire_record_without_copying_variable_data(){
+  let value=sample();let mut bytes=[0u8;256];let size=value.encode(&mut bytes).unwrap();
+  let view=super::super::record::RecordView{type_id:5,schema_major:1,schema_minor:0,
+   flags:RECORD_FLAG_CRITICAL,instance_id:value.instance_id,record:&bytes[..size]};
+  let decoded=decode_record(view).unwrap();
+  assert_eq!(decoded.resource_id,value.resource_id);
+  assert_eq!(decoded.locator_base,value.locator_base);
+  assert_eq!(decoded.locator_length,value.locator_length);
  }
 }
