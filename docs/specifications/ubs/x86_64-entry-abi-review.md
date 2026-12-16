@@ -105,7 +105,33 @@ Implementation consequence:
 
 Source: UEFI Specification 2.11, Boot Services / ExitBootServices: https://uefi.org/specs/UEFI/2.11/07_Services_Boot_Services.html
 
-## 8. Remaining mandatory review
+## 8. GDT, IDT, TSS, and early exception review
+
+**Severity:** Critical; the previous baseline contained a normative error.
+
+The previous revision allowed TR_SELECTOR=0 and explicitly prohibited IST use. This is not a valid general IA-32e baseline: Intel requires at least one 64-bit TSS after activating IA-32e mode and requires LTR to load TR. Hardware task switching is disabled, but the TSS remains architecturally required and supplies RSPn, ISTn, and the I/O-map base. AMD documents the same long-mode TSS and IST mechanisms.
+
+Supplement 0.5 corrects this and defines a deterministic producer contract:
+- normalized GDT layout: null descriptor at 0, flat accessed 64-bit code descriptor at selector 0x08, 16-byte TSS descriptor at selector 0x10;
+- LTR must execute successfully, and the TSS descriptor must be busy (type 0xB) at handoff;
+- fixed null SS/DS/ES/FS/GS and null LDTR; FS/GS bases remain zero;
+- exact 104-byte TSS layout, exact 0x67 limit, I/O map base 0x68, RSP0 set to the entry stack top;
+- dedicated IST stacks for #DF, NMI, #MC, and #PF, with gate IST assignments 1, 2, 3, and 4 respectively;
+- all 32 architectural exception entries are 16-byte present DPL0 64-bit interrupt gates (TYPE=0xE), with canonical mapped executable targets;
+- handlers are terminal assembly stubs, do not return, do not inspect error-code-dependent frames, do not use FP/SIMD, and do not call firmware or perform port I/O;
+- CR4.FRED must remain clear, because FRED changes event-delivery semantics and makes the IDT-only contract incomplete.
+
+The 64-bit interrupt frame is aligned by hardware to 16 bytes in IA-32e mode; SS:RSP is pushed unconditionally. The fatal non-returning handler design deliberately avoids depending on the vector-specific error-code frame layout. The no-I/O-bitmap TSS is a fail-closed initial state: with IOPL=0, port I/O is denied until Auren installs its own TSS/I/O permission policy.
+
+The GDT and IDT must be readable and mapped; the TSS must be readable; the entry and IST stacks must be writable. Each object and stack has explicit RDR coverage and lifetime through replacement by Auren. The busy TSS descriptor and actual TR selector are checked, so merely writing a descriptor without executing LTR is insufficient.
+
+Sources:
+- Intel SDM Vol. 3A, current combined manuals, IA-32e TSS requirement and format: https://cdrdv2-public.intel.com/874248/325384-090-sdm-vol-3abcd.pdf
+- Intel SDM, 64-bit IDT gate layout and frame alignment: https://cdrdv2-public.intel.com/835781/325462-sdm-vol-1-2abcd-3abcd.pdf
+- AMD64 APM Vol. 2, long-mode IDT, IST, TSS, and interrupt frames: https://www.amd.com/content/dam/amd/en/documents/processor-tech-docs/programmer-references/24593.pdf
+- Intel FRED Specification, CR4.FRED enabling and IDT semantic replacement: https://cdrdv2-public.intel.com/678938/346446-flexible-return-and-event-delivery.pdf
+
+## 9. Remaining mandatory review
 
 The following items have not yet received a complete register-by-register and vendor-by-vendor sign-off. They remain ABI freeze blockers:
 
@@ -115,11 +141,11 @@ The following items have not yet received a complete register-by-register and ve
 4. Verify the full current AMD EFER field inventory and Intel EFER model-specific extensions against supported processor generations; future vendor-defined bits remain excluded unless explicitly added to a new profile revision.
 5. CPUID topology leaf validity and the legacy/x2APIC identity fallback under all supported APIC modes.
 6. Validate the CACHE_POLICY registry values and vendor-specific effective-type calculation against Intel and AMD MTRR/PAT combination tables, including all supported generations and virtualized cases.
-7. Descriptor-table, null-SS, TR, IDT gate, and exception-delivery corner cases.
+7. Independently verify the normalized GDT/TSS/IDT descriptor byte encodings and the selected IST stack policy against additional Intel/AMD generations and errata.
 8. Debug-register, CET, PKRU/PKRS, and other hidden-state requirements.
 9. UEFI x64 calling convention and post-ExitBootServices transition sequence on real firmware.
 10. Actual first-instruction verification of RDI, RSP, RFLAGS, CR state, descriptor state, and #MC/NMI gates in QEMU/OVMF and hardware.
 
-## 9. Decision
+## 10. Decision
 
-The CR4.MCE contradiction is corrected in supplement 0.2. Supplement 0.4 closes the semantic gap between raw PAT/MTRR state and per-resource effective cache policy, and defines a fail-closed boundary for encrypted-address metadata. These corrections do not approve ABI freeze or prove hardware conformance. The next gate is a complete manual review followed by compile-time assertions, negative/positive conformance fixtures, and emulator execution tests.
+The CR4.MCE contradiction is corrected in supplement 0.2. Supplement 0.4 closes the semantic gap between raw PAT/MTRR state and per-resource effective cache policy, and defines a fail-closed boundary for encrypted-address metadata. Supplement 0.5 corrects the missing mandatory long-mode TSS/LTR requirement and defines exact GDT, TSS, IDT, IST, and FRED-disabled entry semantics. These corrections do not approve ABI freeze or prove hardware conformance. The next gate is a complete manual review followed by compile-time assertions, negative/positive conformance fixtures, and emulator execution tests.
