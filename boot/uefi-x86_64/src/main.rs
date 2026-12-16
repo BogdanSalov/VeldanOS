@@ -298,8 +298,17 @@ fn main() -> Status {
     // arena. NX must already be supported and enabled by firmware; this stage
     // deliberately refuses to modify EFER or CR3 while firmware dependencies
     // and the final UBS handoff are still being closed.
-    if !veldan_uefi_x86_64::paging::nx_is_enabled() {
+    if !veldan_uefi_x86_64::paging::four_level_paging_is_active()
+        || !veldan_uefi_x86_64::paging::nx_is_enabled()
+    {
         return Status::UNSUPPORTED;
+    }
+    let physical_address_bits = match veldan_uefi_x86_64::paging::physical_address_bits() {
+        Some(bits) => bits,
+        None => return Status::UNSUPPORTED,
+    };
+    if transition_mappings.validate_physical_address_bits(physical_address_bits).is_err() {
+        return Status::LOAD_ERROR;
     }
     let arena_words = match page_table_pages.checked_mul(512) {
         Some(words) => words,
