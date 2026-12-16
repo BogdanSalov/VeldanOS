@@ -1,6 +1,6 @@
 # UBS Core Handoff Profile (CHP)
 
-**Status:** Design proposal; normative profile semantics are being defined, binary encoding is deferred  
+**Status:** Draft semantic specification; not yet a frozen interoperable ABI  
 **Profile identifier:** `ubs.core` (provisional symbolic identifier; no numeric wire identifier assigned)  
 **Applies to:** x86_64, AArch64, and RISC-V64 architecture bindings  
 **Purpose:** Minimum interoperable loader-to-kernel handoff
@@ -9,11 +9,11 @@
 
 The Core Handoff Profile (CHP) defines the minimum information and guarantees required for a boot environment to transfer control to a UBS-aware kernel. It narrows the general UBS data models into a baseline that can be implemented by simple firmware loaders, adapters for existing boot protocols, hypervisors, kernel-to-kernel loaders, and embedded startup code.
 
-CHP is a semantic conformance profile, not a binary ABI. It does not assign byte offsets, field widths, record tags, register numbers, magic values, or serialization layouts. Those decisions belong to a later ABI specification and architecture ABI supplements. The symbolic profile identifier above is provisional and must not be treated as a wire constant.
+CHP is a semantic conformance profile, not a binary ABI. It does not assign byte offsets, field widths, record tags, register numbers, magic values, or serialization layouts. Those decisions belong to a later ABI specification and architecture ABI supplements. The symbolic profile identifier above is provisional and MUST NOT be treated as a wire constant. This document is therefore sufficient to review semantic conformance, but not to implement two independently interoperable binary endpoints.
 
 The terms **MUST**, **MUST NOT**, **REQUIRED**, **SHOULD**, **SHOULD NOT**, and **MAY** express normative requirements within this proposal.
 
-A producer is the component that constructs the handoff and transfers control. A consumer is the kernel or kernel entry shim that receives it. An adapter translates an existing boot protocol or platform contract into CHP semantics.
+A **source loader** loads the kernel and transfers control under a native boot protocol. A **CHP producer** constructs the CHP handoff and establishes the selected CHP entry contract. A **CHP consumer** validates and consumes that handoff. A **compatibility adapter** translates a source protocol into CHP. These are contractual roles, not necessarily separate executables: an adapter may be linked into the kernel image and execute as its first-stage entry shim. In that arrangement, the shim is the CHP producer and the later kernel initialization code is the CHP consumer.
 
 ## 2. Scope and design principles
 
@@ -93,7 +93,7 @@ The producer MUST provide a memory/resource description sufficient for the consu
 - determine which ranges are owned by the producer, transferred to the kernel, shared, or externally managed;
 - determine access permissions and the conditions under which resources may be reclaimed.
 
-At minimum, the description MUST account for:
+At minimum, the description MUST account for the following resources when present or used by the producer/consumer at the handoff boundary:
 - the loaded kernel image and any separately allocated segments or runtime image regions;
 - the active kernel entry stack and any other stack whose lifetime extends beyond entry;
 - the handoff root, records, and referenced handoff storage;
@@ -102,7 +102,7 @@ At minimum, the description MUST account for:
 - memory ranges reserved by firmware, a hypervisor, the platform, or another owner when their location and reservation are known;
 - memory-mapped device or non-RAM ranges that intersect or constrain the described physical address map, when known and relevant to safe allocation.
 
-The producer MUST describe the full extent of every range it allocates or references for the handoff, kernel image, required artifacts, active stack, and active translation structures. It MUST NOT omit such allocations from the resource accounting.
+The producer MUST describe the full extent of every range it allocates or references for the handoff, kernel image, required artifacts, active stack, and active translation structures. It MUST NOT omit such allocations from the resource accounting. A single resource record MAY describe a contiguous backing extent containing several handoff records; the producer need not create one memory record per metadata record.
 
 The producer is not required to provide a complete map of every physical address in the machine if the source environment cannot establish one. In that case, it MUST declare the inventory's completeness as partial or unknown and MUST NOT classify unreported address ranges as usable RAM. A consumer MUST treat unclassified ranges as unavailable for general allocation until independently established by a trusted platform mechanism.
 
@@ -116,7 +116,7 @@ Each range MUST have a defined address-space kind. At minimum, the model MUST di
 
 These address spaces MUST NOT be interchangeable. In particular, a guest-physical address is the guest's physical view and MUST NOT be treated as a host physical address. A DMA address MUST NOT be assumed to equal a CPU physical address. An address-space kind that cannot be determined MUST be marked unknown and MUST NOT be used as a physical memory address.
 
-Each resource range MUST have a meaningful extent, resource kind, ownership disposition, access rights, and lifetime/reclamation rule. If any of these are unknown for a range required by the kernel's initial operation, the producer MUST mark the relevant guarantee unavailable; the consumer MUST NOT assume ownership or permission.
+Each resource range used to satisfy a mandatory CHP requirement MUST have a meaningful extent, resource kind, ownership disposition, access rights, and lifetime/reclamation rule. For other reported resources, the producer MUST provide each property that is known and applicable, and explicitly mark a safety-relevant property that cannot be established as unknown or unavailable. A consumer MUST NOT infer ownership, permission, or reclaimability from an omitted or unknown property. A range MUST NOT be offered as generally allocatable memory unless the producer can guarantee the required extent, memory classification, ownership transfer, access rights, and lifetime.
 
 Overlapping descriptions MUST be either explicitly compatible under the common resource model or rejected as contradictory. The producer MUST NOT report the same physical bytes as both generally allocatable RAM and an active, reserved, or producer-retained resource without an explicit and valid sharing/aliasing relationship.
 
@@ -211,6 +211,26 @@ A conforming producer MUST:
 
 A producer adapter MUST preserve the semantics of the source protocol. If the source protocol lacks a fact, the adapter MUST use the appropriate unknown/unavailable state or omit an optional fact. It MUST NOT synthesize a stronger guarantee merely to fit the profile.
 
+
+### 7.1. Producer placement and compatibility-adapter boundary
+
+A CHP producer MUST execute in a context that gives it sufficient authority and time to construct the handoff, establish the selected CHP entry state, and preserve all resources described by the handoff. The producer MAY be:
+
+- a native UBS-aware bootloader;
+- a UEFI application or kernel EFI stub;
+- a second-stage loader;
+- a hypervisor or platform startup component;
+- a compatibility shim linked into the kernel image and executed before the CHP consumer;
+- fixed platform startup code in an embedded system.
+
+A compatibility shim linked into the kernel is a producer only while it is still executing under the source protocol's entry contract. It MUST translate the source inputs, construct and validate the CHP snapshot, establish the CHP entry state, and then transfer control to a distinct CHP consumer entry point. The consumer MUST NOT treat an already-entered ordinary kernel function as if it could retroactively establish the entry conditions that were required at transfer.
+
+A shim MAY establish guarantees that were not supplied directly by the source loader when it can establish them by its own actions. Examples include allocating and owning a new stack, allocating bounded handoff storage, recording its own image and allocations, identifying the currently executing processor using the architecture-defined mechanism, installing temporary mappings, and switching to the selected CHP entry state. Such actions MUST be completed before the CHP transfer, and every resulting allocation or state dependency MUST be described.
+
+A shim MUST NOT claim guarantees that require unavailable information or authority. In particular, it cannot reconstruct an omitted firmware memory reservation, infer a complete physical memory map from a partial map, recover a security measurement that was never made, or regain firmware services after they have been terminated. If a mandatory CHP guarantee cannot be established, the adapter MUST reject that boot path as non-conforming rather than emit a fabricated handoff.
+
+The source loader MUST be modified only when no adapter or subsequent stage can obtain the mandatory source information, preserve the required resources, or establish the required entry state. A kernel-integrated shim or second-stage loader is sufficient when it can do all three without violating the source protocol. CHP conformance applies to the complete producer-to-consumer path; it does not imply that the source loader itself implements UBS.
+
 ## 8. Consumer obligations
 
 A conforming consumer MUST:
@@ -293,13 +313,13 @@ A hypervisor adapter MUST describe only the resources and guarantees visible to 
 
 ## 13. Mapping to existing boot environments
 
-CHP is designed as a common target for adapters; it does not assert that existing protocols already satisfy it.
+CHP is designed as a common target for adapters; it does not assert that existing protocols already satisfy it. In the table, an adapter may be part of the kernel image, a separate second-stage program, or the source loader. The listed source loader does not need modification when a pre-consumer shim can obtain the required data and establish the CHP entry state.
 
 | Source environment | Plausible adapter path | Important limitation |
 |---|---|---|
-| UEFI | EFI application or kernel-side entry shim constructs CHP before ExitBootServices/transfer | Firmware memory map and runtime-service semantics must be captured at the correct lifecycle point; no firmware callback is implied after handoff. |
-| GRUB2 / Multiboot2 | Loader patch/module or a small transition shim translates available tags and allocations | Source tags may not provide every required ownership, lifetime, or entry guarantee; missing facts cannot be fabricated. |
-| Limine | Limine-aware adapter or kernel entry shim translates responses and tracked allocations | Limine-specific response semantics must be mapped explicitly; native protocol remains outside the common ABI. |
+| UEFI | A kernel EFI stub or separate EFI application constructs CHP while Boot Services are available, obtains the final memory map, then performs the successful ExitBootServices transition and CHP entry transfer. | The final memory-map key and descriptor buffer must correspond to the successful ExitBootServices call. No Boot Services call is available to the CHP consumer afterward. A stub can avoid modifying firmware or another loader, but it must own the final transition. |
+| GRUB2 / Multiboot2 | A kernel-linked Multiboot2 entry shim or a second-stage loader translates the information tags, establishes a new CHP stack/root, and transfers to the CHP consumer. | Stock GRUB need not be patched if the Multiboot2 inputs and entry state are sufficient for the shim to establish every CHP requirement. Legacy Multiboot2 and EFI amd64 entry states differ; the shim must implement the applicable source-entry bridge. Missing memory reservations or other mandatory facts cannot be fabricated. |
+| Limine | A kernel-linked early entry shim translates requested Limine responses into CHP and transfers to the CHP consumer. | A loader change is unnecessary when the required Limine responses and their lifetimes are available. The shim must honor the selected Limine base revision, pointer address-space rules, and reclaimable-memory semantics. |
 | Linux x86 boot protocol | Dedicated adapter translates the supported boot parameters and setup state | Linux boot protocol is not itself UBS; only facts actually guaranteed by the selected protocol version may be mapped. |
 | AArch64 Image boot | Firmware/boot-stage adapter builds CHP and satisfies the selected AArch64 entry profile | Device Tree and platform boot conventions may be optional inputs, but exact entry state and reserved-memory accounting remain essential. |
 | RISC-V boot conventions | SBI/OpenSBI, firmware, or machine-mode adapter builds CHP | SBI availability and hart state are platform/profile-specific; a generic assumption of SBI services is forbidden. |
@@ -309,7 +329,7 @@ CHP is designed as a common target for adapters; it does not assert that existin
 | kexec / kernel-to-kernel | Source-kernel handoff adapter constructs a fresh snapshot for the target kernel | Source-kernel state is not automatically a valid target entry state; resources, page tables, and ownership must be re-established explicitly. |
 | Embedded / ROM / fixed-layout | Platform startup code or ROM-stage adapter emits the minimum root and resource inventory | Fixed addresses do not remove the requirements for address-space identity, extents, ownership, and entry-state guarantees. |
 
-An adapter may need to reject a source environment or a particular boot instance when it cannot establish mandatory CHP semantics. This is an expected compatibility outcome, not a reason to weaken the profile.
+An adapter may need to reject a source environment or a particular boot instance when it cannot establish mandatory CHP semantics. This is an expected compatibility outcome, not a reason to weaken the profile. Compatibility is therefore a property of a particular source-protocol revision, platform configuration, and adapter implementation—not of a loader's name alone.
 
 ## 14. Relationship to other UBS documents
 
