@@ -275,7 +275,7 @@ impl TransitionMemoryPlan {
     }
 
     /// Adds a live loader reservation. The complete range must be contained in
-    /// one LOADER_CODE or LOADER_DATA descriptor from the supplied snapshot.
+    /// one loader-owned or boot-services descriptor from the supplied snapshot.
     /// This rejects accidental reservations of MMIO, runtime, firmware-owned,
     /// or unaccepted ranges.
     pub fn reserve(
@@ -295,7 +295,7 @@ impl TransitionMemoryPlan {
             .ok_or(TransitionPlanError::AddressOverflow)?;
 
         let owned_by_loader = map.regions[..map.count].iter().flatten().any(|region| {
-            matches!(region.kind, MemoryRegionKind::LoaderCode | MemoryRegionKind::LoaderData)
+            matches!(region.kind, MemoryRegionKind::LoaderCode | MemoryRegionKind::LoaderData | MemoryRegionKind::BootServicesCode | MemoryRegionKind::BootServicesData)
                 && physical_start >= region.physical_start
                 && region.physical_end().is_some_and(|region_end| end <= region_end)
         });
@@ -384,7 +384,7 @@ mod transition_plan_tests {
 
     #[test]
     fn rejects_firmware_owned_and_mmio_ranges() {
-        let firmware_map = map(MemoryRegionKind::BootServicesData);
+        let firmware_map = map(MemoryRegionKind::RuntimeServicesData);
         let mut plan = TransitionMemoryPlan::new();
         assert_eq!(
             plan.reserve(&firmware_map, ReservationKind::Other, 0x10_0000, 0x1000),
