@@ -1033,4 +1033,4 @@ The design is constrained by the CHP Mandatory Semantic Schema, Core Handoff Pro
 For UEFI producers, the adapter must capture the final memory map before successful ExitBootServices, use the matching current map key, preserve descriptor stride/size, and avoid post-transition dependencies on Boot Services. See the [UEFI 2.11 Boot Services specification](https://uefi.org/specs/UEFI/2.11/07_Services_Boot_Services.html).
 
 ---
-**Design status:** This draft contains a proposed common framing architecture and candidate field-level schemas for RDR and MRID. It is not a frozen ABI and MUST NOT be used as an interoperability guarantee until the open decisions in Section 12 are closed.
+**Design status:** This draft contains a proposed common framing architecture and candidate field-level schemas for RDR, MRID, KAD, and RAD. It is not a frozen ABI and MUST NOT be used as an interoperability guarantee until the open decisions in Section 12 are closed.
