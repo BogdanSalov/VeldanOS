@@ -13,7 +13,7 @@ The preferred integration is a **kernel-linked early entry shim** or a separate 
 
 An upstream loader change is required only when no later stage can obtain a mandatory fact, preserve a required resource, or establish the required entry state. A shim cannot reconstruct information that was never exposed or regain authority that the source environment has already withdrawn.
 
-The documents remain a draft specification set, not a binary interoperability standard. The CHP now defines a normative semantic baseline, but independent implementations still cannot interoperate until the binary ABI, exact record schemas, architecture entry ABI supplements, limits, and test vectors are published.
+The documents now define a normative semantic CHP baseline and mandatory logical object schemas. They are not yet a binary interoperability standard: independent implementations still need the binary ABI, exact architecture entry ABI supplements, numeric identifiers, finite limits, canonical errors, and conformance vectors.
 
 ## 2. Findings and dispositions
 
@@ -85,7 +85,7 @@ The corpus contains normative statements, design rationale, examples, recommenda
 - Every record/profile definition states requiredness, multiplicity, valid values, reference rules, validation, and failure behavior.
 - Open decisions are listed explicitly and cannot be relied upon by conforming implementations.
 
-**Disposition:** CHP explicitly states its normative keyword convention and draft status. The broader document set still needs a clause-by-clause editorial pass when its individual models are promoted to normative specifications.
+**Disposition:** CHP explicitly states its normative keyword convention and draft status. The semantic closure pass has reconciled the model-level requirements and their status. A separate ABI editorial pass must still ensure that every wire field has requiredness, multiplicity, valid values, reference rules, validation, and failure behavior.
 
 ### F-07 — “Unknown” and “unavailable” cannot satisfy mandatory requirements by default
 
