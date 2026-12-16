@@ -1,7 +1,8 @@
 //! Strict ELF64 image planning for the first x86_64 kernel loader.
 //!
-//! This module intentionally does not perform UEFI page allocation or create
-//! page tables. It produces a bounded, relocation-free ET_EXEC load plan.
+//! This module builds a bounded, relocation-free ET_EXEC load plan and
+//! allocates/copies identity-linked PT_LOAD ranges through UEFI Boot Services.
+//! It does not create the final page tables or transfer control.
 //! The initial loader accepts identity-linked segments only; high-half and
 //! position-independent kernels require a later explicit mapping/relocation
 //! contract and are rejected here.
@@ -14,8 +15,6 @@ pub const MAX_LOAD_SEGMENTS: usize = 32;
 pub const MAX_IMAGE_SPAN: u64 = 64 * 1024 * 1024;
 pub const PAGE_SIZE: u64 = 4096;
 
-const PT_INTERP: u32 = 3;
-const PT_DYNAMIC: u32 = 2;
 const PF_W: u32 = 2;
 const PF_R: u32 = 4;
 const KNOWN_P_FLAGS: u32 = PF_R | PF_W | 1;
@@ -174,6 +173,7 @@ impl ElfLoadPlan {
             let rounded = (segment.memory_size as u64)
                 .checked_add(PAGE_SIZE - 1)
                 .ok_or(Status::LOAD_ERROR)? & !(PAGE_SIZE - 1);
+            segment.physical_address.checked_add(rounded).ok_or(Status::LOAD_ERROR)?;
             let pages = usize::try_from(rounded / PAGE_SIZE)
                 .map_err(|_| Status::LOAD_ERROR)?;
             let allocation_len = pages.checked_mul(PAGE_SIZE as usize)
@@ -215,7 +215,6 @@ impl ElfLoadPlan {
             let source_bytes = source.get(segment.file_offset..source_end)
                 .ok_or(Status::LOAD_ERROR)?;
             destination[..segment.file_size].copy_from_slice(source_bytes);
-
         }
 
         Ok(loaded)
