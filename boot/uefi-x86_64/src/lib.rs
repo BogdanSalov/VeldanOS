@@ -11,3 +11,4 @@ pub mod kernel_file;
 pub mod memory_map;
 pub mod paging;
 pub mod ubs;
+pub mod transition_resources;
