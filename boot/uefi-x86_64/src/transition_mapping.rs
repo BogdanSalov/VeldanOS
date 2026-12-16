@@ -46,6 +46,8 @@ pub enum MappingPlanError {
     VirtualOverlap,
     PhysicalOverlap,
     TooManyMappings,
+    InvalidPhysicalAddressWidth,
+    PhysicalAddressOutOfRange,
 }
 
 pub struct TransitionMappingPlan {
@@ -98,6 +100,25 @@ impl TransitionMappingPlan {
             kind,
         });
         self.count += 1;
+        Ok(())
+    }
+
+    /// Verifies every identity-mapped extent against the effective physical
+    /// address width reported by the executing processor.
+    pub fn validate_physical_address_bits(&self, bits: u8)
+        -> Result<(), MappingPlanError>
+    {
+        if !(32..=52).contains(&bits) {
+            return Err(MappingPlanError::InvalidPhysicalAddressWidth);
+        }
+        let maximum = (1u64 << bits) - 1;
+        for mapping in self.entries[..self.count].iter().flatten() {
+            let end = mapping.physical_start.checked_add(mapping.length)
+                .ok_or(MappingPlanError::AddressOverflow)?;
+            if end == 0 || end - 1 > maximum {
+                return Err(MappingPlanError::PhysicalAddressOutOfRange);
+            }
+        }
         Ok(())
     }
 
@@ -243,6 +264,21 @@ mod tests {
         let next = 0x1000_0000 + (MAX_TRANSITION_MAPPINGS as u64) * PAGE_SIZE;
         assert_eq!(plan.add_identity(next, PAGE_SIZE, PagePermissions::READ_ONLY,
             MappingKind::LoaderData), Err(MappingPlanError::TooManyMappings));
+    }
+
+    #[test]
+    fn validates_physical_width_for_every_mapping() {
+        let mut plan = TransitionMappingPlan::new();
+        plan.add_identity(0x20_0000, PAGE_SIZE, PagePermissions::READ_ONLY,
+            MappingKind::KernelReadOnly).unwrap();
+        assert_eq!(plan.validate_physical_address_bits(36), Ok(()));
+        assert_eq!(plan.validate_physical_address_bits(31),
+            Err(MappingPlanError::InvalidPhysicalAddressWidth));
+        let mut high = TransitionMappingPlan::new();
+        high.add_identity(0x1_0000_0000, PAGE_SIZE, PagePermissions::READ_ONLY,
+            MappingKind::KernelReadOnly).unwrap();
+        assert_eq!(high.validate_physical_address_bits(32),
+            Err(MappingPlanError::PhysicalAddressOutOfRange));
     }
 
     #[test]
