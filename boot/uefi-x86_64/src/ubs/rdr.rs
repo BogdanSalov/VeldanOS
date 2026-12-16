@@ -346,6 +346,104 @@ fn validate_attributes(r: &ResourceDescription<'_>) -> Result<(), RdrError> {
     }
     Ok(())
 }
+
+/// Validates references and graph invariants across a complete RDR set.
+/// Caller-provided scratch keeps the no-allocation producer path bounded.
+/// The three scratch slices must each have at least `resources.len()` entries.
+pub fn validate_resource_set(
+    resources: &[ResourceDescription<'_>],
+    states: &mut [u8],
+    stack_nodes: &mut [usize],
+    stack_edges: &mut [usize],
+) -> Result<(), RdrError> {
+    let n = resources.len();
+    if n == 0 || n > RDR_MAX_VARIABLE_ENTRIES
+        || states.len() < n || stack_nodes.len() < n || stack_edges.len() < n {
+        return Err(RdrError::InvalidRelationships);
+    }
+    for i in 0..n {
+        for j in 0..i {
+            if resources[i].resource_id == resources[j].resource_id {
+                return Err(RdrError::InvalidIdentity);
+            }
+        }
+        for rel in resources[i].relationships.chunks_exact(RDR_RELATIONSHIP_SIZE) {
+            let target = g64(rel, 0);
+            let mut target_index = None;
+            for (index, candidate) in resources.iter().enumerate() {
+                if candidate.resource_id == target {
+                    if target_index.is_some() { return Err(RdrError::InvalidIdentity); }
+                    target_index = Some(index);
+                }
+            }
+            let target_index = target_index.ok_or(RdrError::InvalidRelationships)?;
+            let kind = g16(rel, 8);
+            if kind == 3 {
+                let reverse = resources[target_index].relationships
+                    .chunks_exact(RDR_RELATIONSHIP_SIZE)
+                    .any(|entry| g16(entry, 8) == 3 && g64(entry, 0) == resources[i].resource_id);
+                if !reverse || !alias_compatible(&resources[i], &resources[target_index]) {
+                    return Err(RdrError::InvalidRelationships);
+                }
+            }
+        }
+    }
+    // Detect cycles in CONTAINS, PARTITION_OF, DEPENDS_ON and BACKING_RESOURCE.
+    for kind in [1u16, 2, 4, 7] {
+        states[..n].fill(0);
+        for root in 0..n {
+            if states[root] != 0 { continue; }
+            let mut depth = 1usize;
+            stack_nodes[0] = root;
+            stack_edges[0] = 0;
+            states[root] = 1;
+            while depth != 0 {
+                let frame = depth - 1;
+                let node = stack_nodes[frame];
+                let rels = resources[node].relationships;
+                let mut next = None;
+                while stack_edges[frame] < rels.len() / RDR_RELATIONSHIP_SIZE {
+                    let offset = stack_edges[frame] * RDR_RELATIONSHIP_SIZE;
+                    stack_edges[frame] += 1;
+                    if g16(rels, offset + 8) == kind {
+                        let id = g64(rels, offset);
+                        next = resources.iter().position(|r| r.resource_id == id);
+                        break;
+                    }
+                }
+                if let Some(target) = next {
+                    match states[target] {
+                        1 => return Err(RdrError::InvalidRelationships),
+                        0 => {
+                            if depth == n { return Err(RdrError::InvalidRelationships); }
+                            states[target] = 1;
+                            stack_nodes[depth] = target;
+                            stack_edges[depth] = 0;
+                            depth += 1;
+                        }
+                        _ => {}
+                    }
+                } else {
+                    states[node] = 2;
+                    depth -= 1;
+                }
+            }
+        }
+    }
+    Ok(())
+}
+
+fn alias_compatible(a: &ResourceDescription<'_>, b: &ResourceDescription<'_>) -> bool {
+    a.resource_kind == b.resource_kind
+        && a.classification == b.classification
+        && a.ownership_state == b.ownership_state
+        && a.owner_kind == b.owner_kind
+        && a.owner_id == b.owner_id
+        && a.access_flags == b.access_flags
+        && a.sharing_policy == b.sharing_policy
+        && a.lifetime_class == b.lifetime_class
+        && a.release_event == b.release_event
+}
 fn validate_relationships(b:&[u8], resource_id:u64)->Result<(),RdrError>{
     if b.len()%24!=0 || b.len()/24>4096{return Err(RdrError::InvalidRelationships);}
     for (i,e) in b.chunks_exact(24).enumerate(){
@@ -505,6 +603,32 @@ mod tests{
   assert!(x.encode(&mut[0;256]).is_ok());
   attr[30..32].copy_from_slice(&1u16.to_le_bytes());
   assert_eq!(x.encode(&mut[0;256]),Err(RdrError::InvalidAttributes));
+ }
+
+ #[test]fn validates_complete_resource_reference_graph(){
+  let mut a_rel=[0u8;24];a_rel[..8].copy_from_slice(&0x200u64.to_le_bytes());
+  a_rel[8..10].copy_from_slice(&4u16.to_le_bytes());
+  let mut a=sample();a.relationships=&a_rel;
+  let mut b=sample();b.resource_id=0x200;
+  let resources=[a,b];let mut states=[0u8;2];let mut nodes=[0usize;2];let mut edges=[0usize;2];
+  assert_eq!(validate_resource_set(&resources,&mut states,&mut nodes,&mut edges),Ok(()));
+  a_rel[..8].copy_from_slice(&0x300u64.to_le_bytes());
+  a.relationships=&a_rel;
+  let resources=[a,b];
+  assert_eq!(validate_resource_set(&resources,&mut states,&mut nodes,&mut edges),Err(RdrError::InvalidRelationships));
+ }
+ #[test]fn rejects_dependency_cycles_across_resources(){
+  let mut ar=[0u8;24];ar[..8].copy_from_slice(&0x200u64.to_le_bytes());ar[8..10].copy_from_slice(&4u16.to_le_bytes());
+  let mut br=[0u8;24];br[..8].copy_from_slice(&0x100u64.to_le_bytes());br[8..10].copy_from_slice(&4u16.to_le_bytes());
+  let mut a=sample();a.relationships=&ar;let mut b=sample();b.resource_id=0x200;b.relationships=&br;
+  let resources=[a,b];let mut states=[0u8;2];let mut nodes=[0usize;2];let mut edges=[0usize;2];
+  assert_eq!(validate_resource_set(&resources,&mut states,&mut nodes,&mut edges),Err(RdrError::InvalidRelationships));
+ }
+ #[test]fn rejects_asymmetric_alias_relationships(){
+  let mut ar=[0u8;24];ar[..8].copy_from_slice(&0x200u64.to_le_bytes());ar[8..10].copy_from_slice(&3u16.to_le_bytes());
+  let mut a=sample();a.relationships=&ar;let mut b=sample();b.resource_id=0x200;
+  let resources=[a,b];let mut states=[0u8;2];let mut nodes=[0usize;2];let mut edges=[0usize;2];
+  assert_eq!(validate_resource_set(&resources,&mut states,&mut nodes,&mut edges),Err(RdrError::InvalidRelationships));
  }
 
 }
