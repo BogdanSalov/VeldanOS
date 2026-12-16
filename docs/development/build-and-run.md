@@ -2,20 +2,19 @@
 
 ## Requirements
 
-- Rust stable toolchain with `rustc`, `cargo`, and target `core` libraries for `x86_64-unknown-uefi` and `x86_64-unknown-none` (`rustup` is optional)
+- Rust stable toolchain managed by rustup
 - QEMU x86_64
 - OVMF UEFI firmware (CODE and VARS images)
 - For disk-image creation: `sgdisk` (gdisk), `mtools`, and `readelf` (binutils)
 
-## Rust target libraries (Fedora)
+## Rust targets
 
-The host Rust compiler package does not necessarily include libraries for freestanding/cross targets. On Fedora, install the matching target packages for the exact installed Rust version:
+The build script installs the required targets into the active rustup toolchain automatically:
 
-```sh
-sudo dnf install rust-std-static-x86_64-unknown-uefi rust-std-static-x86_64-unknown-none
-```
+- `x86_64-unknown-uefi` for the UEFI loader;
+- `x86_64-unknown-none` for the freestanding Auren crate.
 
-These distribution packages provide the target libraries without requiring rustup. Keep the Fedora `rust` and `rust-std-static-*` package versions aligned. The build script checks for each target's `libcore` before invoking Cargo and prints the corresponding Fedora package command if one is missing.
+No separate Fedora `rust-std-static-*` packages are needed. Ensure the active compiler is managed by rustup and that the rustup toolchain is selected in the shell running the build.
 
 ## Incremental build
 
