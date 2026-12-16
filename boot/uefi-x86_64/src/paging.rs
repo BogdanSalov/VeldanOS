@@ -1,0 +1,333 @@
+//! Conservative x86_64 four-level page-table builder.
+//!
+//! This module is deliberately not wired into the firmware entry path yet.
+//! The caller must provide a physically contiguous, page-aligned arena whose
+//! identity mapping and lifetime are guaranteed by the active UEFI tables.
+//! Only 4 KiB leaves are emitted; huge pages and LA57 are not modeled.
+//! The builder never changes CR3.
+
+use core::convert::TryFrom;
+
+pub const PAGE_SIZE: u64 = 4096;
+pub const ENTRIES_PER_TABLE: usize = 512;
+const PRESENT: u64 = 1 << 0;
+const WRITABLE: u64 = 1 << 1;
+const NO_EXECUTE: u64 = 1 << 63;
+const ADDRESS_MASK: u64 = 0x000f_ffff_ffff_f000;
+const MAX_PHYSICAL_ADDRESS: u64 = (1 << 52) - 1;
+
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub struct PagePermissions {
+    pub writable: bool,
+    pub executable: bool,
+}
+
+impl PagePermissions {
+    pub const READ_ONLY: Self = Self { writable: false, executable: false };
+    pub const READ_WRITE: Self = Self { writable: true, executable: false };
+    pub const READ_EXECUTE: Self = Self { writable: false, executable: true };
+}
+
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub enum PagingError {
+    EmptyArena,
+    ArenaNotPageAligned,
+    ArenaTooSmall,
+    PhysicalBaseNotAligned,
+    PhysicalAddressOutOfRange,
+    ArenaAddressOverflow,
+    ArenaNotMappedByCaller,
+    NxRequired,
+    UnsupportedAddressWidth,
+    UnalignedMapping,
+    EmptyMapping,
+    NonCanonicalVirtualAddress,
+    VirtualAddressOverflow,
+    PhysicalRangeOverflow,
+    WritableExecutableMapping,
+    MappingConflict,
+    OutOfPageTableMemory,
+    InvalidPageTableEntry,
+}
+
+pub struct PageTableBuilder<'a> {
+    arena: &'a mut [u64],
+    arena_physical_base: u64,
+    allocated_pages: usize,
+}
+
+impl<'a> PageTableBuilder<'a> {
+    /// Creates a four-level hierarchy in caller-owned memory.
+    ///
+    /// The arena must be backed by a contiguous physical allocation beginning
+    /// at arena_physical_base, and the complete arena must be writable and
+    /// identity-mapped while this builder runs. NX must be enabled in EFER.
+    /// Page zero is reserved as the PML4 root.
+    pub fn new(
+        arena: &'a mut [u64],
+        arena_physical_base: u64,
+        nx_enabled: bool,
+    ) -> Result<Self, PagingError> {
+        if !nx_enabled {
+            return Err(PagingError::NxRequired);
+        }
+        if arena.is_empty() {
+            return Err(PagingError::EmptyArena);
+        }
+        if arena.len() % ENTRIES_PER_TABLE != 0 {
+            return Err(PagingError::ArenaNotPageAligned);
+        }
+        if arena.as_ptr() as usize % PAGE_SIZE as usize != 0
+            || arena_physical_base % PAGE_SIZE != 0
+        {
+            return Err(PagingError::ArenaNotPageAligned);
+        }
+        let pages = arena.len() / ENTRIES_PER_TABLE;
+        if pages < 4 {
+            return Err(PagingError::ArenaTooSmall);
+        }
+        let arena_bytes = u64::try_from(arena.len())
+            .map_err(|_| PagingError::ArenaAddressOverflow)?
+            .checked_mul(8)
+            .ok_or(PagingError::ArenaAddressOverflow)?;
+        let arena_end = arena_physical_base
+            .checked_add(arena_bytes)
+            .ok_or(PagingError::ArenaAddressOverflow)?;
+        if arena_end - 1 > MAX_PHYSICAL_ADDRESS {
+            return Err(PagingError::PhysicalAddressOutOfRange);
+        }
+
+        arena.fill(0);
+        Ok(Self {
+            arena,
+            arena_physical_base,
+            allocated_pages: 1,
+        })
+    }
+
+    /// Physical address to load into CR3 only after mappings are complete.
+    pub const fn root_physical_address(&self) -> u64 {
+        self.arena_physical_base
+    }
+
+    pub const fn allocated_table_pages(&self) -> usize {
+        self.allocated_pages
+    }
+
+    pub const fn arena_page_capacity(&self) -> usize {
+        self.arena.len() / ENTRIES_PER_TABLE
+    }
+
+    /// Maps an aligned physical range at an aligned virtual address.
+    /// Existing leaf mappings are never silently replaced.
+    pub fn map_range(
+        &mut self,
+        virtual_start: u64,
+        physical_start: u64,
+        length: u64,
+        permissions: PagePermissions,
+    ) -> Result<(), PagingError> {
+        if length == 0 {
+            return Err(PagingError::EmptyMapping);
+        }
+        if virtual_start % PAGE_SIZE != 0
+            || physical_start % PAGE_SIZE != 0
+            || length % PAGE_SIZE != 0
+        {
+            return Err(PagingError::UnalignedMapping);
+        }
+        if permissions.writable && permissions.executable {
+            return Err(PagingError::WritableExecutableMapping);
+        }
+        let virtual_end = virtual_start
+            .checked_add(length)
+            .ok_or(PagingError::VirtualAddressOverflow)?;
+        let physical_end = physical_start
+            .checked_add(length)
+            .ok_or(PagingError::PhysicalRangeOverflow)?;
+        let virtual_last = virtual_end - 1;
+        if !is_canonical_48(virtual_start)
+            || !is_canonical_48(virtual_last)
+            || ((virtual_start >> 47) & 1) != ((virtual_last >> 47) & 1)
+        {
+            return Err(PagingError::NonCanonicalVirtualAddress);
+        }
+        if physical_end - 1 > MAX_PHYSICAL_ADDRESS {
+            return Err(PagingError::PhysicalAddressOutOfRange);
+        }
+
+        let mut offset = 0;
+        while offset < length {
+            self.map_page(
+                virtual_start + offset,
+                physical_start + offset,
+                permissions,
+            )?;
+            offset += PAGE_SIZE;
+        }
+        Ok(())
+    }
+
+    fn map_page(
+        &mut self,
+        virtual_address: u64,
+        physical_address: u64,
+        permissions: PagePermissions,
+    ) -> Result<(), PagingError> {
+        let pml4_index = ((virtual_address >> 39) & 0x1ff) as usize;
+        let pdpt_index = ((virtual_address >> 30) & 0x1ff) as usize;
+        let pd_index = ((virtual_address >> 21) & 0x1ff) as usize;
+        let pt_index = ((virtual_address >> 12) & 0x1ff) as usize;
+
+        let pdpt = self.ensure_child_table(0, pml4_index)?;
+        let pd = self.ensure_child_table(pdpt, pdpt_index)?;
+        let pt = self.ensure_child_table(pd, pd_index)?;
+
+        let leaf = self.entry_index(pt, pt_index);
+        if self.arena[leaf] & PRESENT != 0 {
+            return Err(PagingError::MappingConflict);
+        }
+
+        let mut flags = PRESENT;
+        if permissions.writable {
+            flags |= WRITABLE;
+        }
+        if !permissions.executable {
+            flags |= NO_EXECUTE;
+        }
+        self.arena[leaf] = (physical_address & ADDRESS_MASK) | flags;
+        Ok(())
+    }
+
+    fn ensure_child_table(
+        &mut self,
+        parent_page: usize,
+        index: usize,
+    ) -> Result<usize, PagingError> {
+        let parent_entry_index = self.entry_index(parent_page, index);
+        let existing = self.arena[parent_entry_index];
+        if existing & PRESENT != 0 {
+            if existing & (1 << 7) != 0 {
+                return Err(PagingError::InvalidPageTableEntry);
+            }
+            let child_address = existing & ADDRESS_MASK;
+            let offset = child_address
+                .checked_sub(self.arena_physical_base)
+                .ok_or(PagingError::InvalidPageTableEntry)?;
+            if offset % PAGE_SIZE != 0 {
+                return Err(PagingError::InvalidPageTableEntry);
+            }
+            let child = usize::try_from(offset / PAGE_SIZE)
+                .map_err(|_| PagingError::InvalidPageTableEntry)?;
+            if child >= self.allocated_pages {
+                return Err(PagingError::InvalidPageTableEntry);
+            }
+            self.arena[parent_entry_index] |= WRITABLE;
+            return Ok(child);
+        }
+
+        if self.allocated_pages >= self.arena_page_capacity() {
+            return Err(PagingError::OutOfPageTableMemory);
+        }
+        let child = self.allocated_pages;
+        self.allocated_pages += 1;
+        let child_address = self.arena_physical_base
+            .checked_add((child as u64) * PAGE_SIZE)
+            .ok_or(PagingError::ArenaAddressOverflow)?;
+        self.arena[parent_entry_index] = child_address | PRESENT | WRITABLE;
+        Ok(child)
+    }
+
+    #[inline]
+    fn entry_index(&self, table_page: usize, entry: usize) -> usize {
+        table_page * ENTRIES_PER_TABLE + entry
+    }
+}
+
+fn is_canonical_48(address: u64) -> bool {
+    let upper = address >> 48;
+    let sign = (address >> 47) & 1;
+    if sign == 0 { upper == 0 } else { upper == 0xffff }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[repr(align(4096))]
+    struct AlignedArena([u64; 4096]);
+
+    #[test]
+    fn maps_identity_pages_with_read_execute_permissions() {
+        let mut memory = AlignedArena([0; 4096]);
+        let mut builder = PageTableBuilder::new(&mut memory.0, 0x10_0000, true).unwrap();
+        builder.map_range(0x20_0000, 0x20_0000, PAGE_SIZE,
+            PagePermissions::READ_EXECUTE).unwrap();
+        assert_eq!(builder.root_physical_address(), 0x10_0000);
+        assert_eq!(builder.allocated_table_pages(), 4);
+        let root = &builder.arena[..512];
+        let pdpt_page = ((root[0] & ADDRESS_MASK) - 0x10_0000) as usize / 4096;
+        let pdpt = &builder.arena[pdpt_page * 512..(pdpt_page + 1) * 512];
+        let pd_page = ((pdpt[0] & ADDRESS_MASK) - 0x10_0000) as usize / 4096;
+        let pd = &builder.arena[pd_page * 512..(pd_page + 1) * 512];
+        let pt_page = ((pd[1] & ADDRESS_MASK) - 0x10_0000) as usize / 4096;
+        let pt = &builder.arena[pt_page * 512..(pt_page + 1) * 512];
+        assert_eq!(pt[0], 0x20_0000 | PRESENT);
+    }
+
+    #[test]
+    fn maps_writable_data_as_nx() {
+        let mut memory = AlignedArena([0; 4096]);
+        let mut builder = PageTableBuilder::new(&mut memory.0, 0x10_0000, true).unwrap();
+        let va = 0xffff_8000_0000_0000;
+        builder.map_range(va, 0x30_0000, PAGE_SIZE, PagePermissions::READ_WRITE).unwrap();
+        let pml4 = ((va >> 39) & 0x1ff) as usize;
+        let pdpt_page = ((builder.arena[pml4] & ADDRESS_MASK) - 0x10_0000) as usize / 4096;
+        let pdpt_index = ((va >> 30) & 0x1ff) as usize;
+        let pd_page = ((builder.arena[pdpt_page * 512 + pdpt_index] & ADDRESS_MASK) - 0x10_0000) as usize / 4096;
+        let pd_index = ((va >> 21) & 0x1ff) as usize;
+        let pt_page = ((builder.arena[pd_page * 512 + pd_index] & ADDRESS_MASK) - 0x10_0000) as usize / 4096;
+        let pt_index = ((va >> 12) & 0x1ff) as usize;
+        let leaf = builder.arena[pt_page * 512 + pt_index];
+        assert_eq!(leaf & ADDRESS_MASK, 0x30_0000);
+        assert_ne!(leaf & WRITABLE, 0);
+        assert_ne!(leaf & NO_EXECUTE, 0);
+    }
+
+    #[test]
+    fn rejects_writable_executable_mapping() {
+        let mut memory = AlignedArena([0; 4096]);
+        let mut builder = PageTableBuilder::new(&mut memory.0, 0x10_0000, true).unwrap();
+        assert_eq!(builder.map_range(0x20_0000, 0x20_0000, PAGE_SIZE,
+            PagePermissions { writable: true, executable: true }),
+            Err(PagingError::WritableExecutableMapping));
+    }
+
+    #[test]
+    fn rejects_noncanonical_and_unaligned_ranges() {
+        let mut memory = AlignedArena([0; 4096]);
+        let mut builder = PageTableBuilder::new(&mut memory.0, 0x10_0000, true).unwrap();
+        assert_eq!(builder.map_range(0x0001_0000_0000_0000, 0x20_0000, PAGE_SIZE,
+            PagePermissions::READ_ONLY), Err(PagingError::NonCanonicalVirtualAddress));
+        assert_eq!(builder.map_range(0x20_0001, 0x20_0000, PAGE_SIZE,
+            PagePermissions::READ_ONLY), Err(PagingError::UnalignedMapping));
+    }
+
+    #[test]
+    fn rejects_duplicate_leaf_mapping() {
+        let mut memory = AlignedArena([0; 4096]);
+        let mut builder = PageTableBuilder::new(&mut memory.0, 0x10_0000, true).unwrap();
+        builder.map_range(0x20_0000, 0x20_0000, PAGE_SIZE,
+            PagePermissions::READ_ONLY).unwrap();
+        assert_eq!(builder.map_range(0x20_0000, 0x30_0000, PAGE_SIZE,
+            PagePermissions::READ_ONLY), Err(PagingError::MappingConflict));
+    }
+
+    #[test]
+    fn rejects_ranges_crossing_the_canonical_hole() {
+        let mut memory = AlignedArena([0; 4096]);
+        let mut builder = PageTableBuilder::new(&mut memory.0, 0x10_0000, true).unwrap();
+        assert_eq!(builder.map_range(0x0000_7fff_ffff_f000, 0x20_0000, 0x2000,
+            PagePermissions::READ_ONLY), Err(PagingError::NonCanonicalVirtualAddress));
+    }
+}
