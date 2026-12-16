@@ -1,6 +1,6 @@
 # UBS Memory and Resource Model
 
-**Status:** Design proposal  
+**Status:** Normative semantic model for CHP-referenced concepts; binary ABI deferred
 **Scope:** Semantics of physical memory, boot-time allocations, resource ownership, access, and reclamation  
 **Parent specification:** [Unified Boot Specification](../ubs.md)  
 **Related document:** [Handoff Data Model](handoff-data-model.md)  
@@ -508,3 +508,22 @@ The UBS Memory and Resource Model is based on one rule: **a resource is usable o
 Memory classification alone is never sufficient to establish availability. A resource record is descriptive, not an authorization token. Reclamation is an explicit lifecycle transition, not an assumption based on loader convention.
 
 By standardizing these semantics while leaving discovery and allocation strategies implementation-defined, UBS can remain interoperable across firmware types, loaders, architectures, hypervisors, and operating-system boot models.
+
+## 19. Normative CHP resource requirements
+
+The mandatory subset is fixed by [CHP Mandatory Semantic Schema](chp-mandatory-semantic-schema.md).
+
+- **UBS-MEM-001:** Every resource satisfying a mandatory CHP guarantee MUST have a unique identity, kind, typed extent/locator, ownership, access rights, and lifetime/reclamation rule.
+- **UBS-MEM-002:** Every extent MUST identify its address space. Host-physical, guest-physical, CPU-virtual, device/DMA, I/O, and handoff-relative addresses MUST NOT be interchanged.
+- **UBS-MEM-003:** Memory extents use half-open semantic intervals [base, end); the ABI MUST encode this unambiguously and consumers MUST use checked arithmetic.
+- **UBS-MEM-004:** Inventory scope and completeness MUST be declared. Partial/unknown inventories MUST NOT be treated as exhaustive.
+- **UBS-MEM-005:** Unreported or unclassified physical ranges MUST be unavailable for general allocation unless another identified trusted contract establishes their status.
+- **UBS-MEM-006:** A range MUST NOT be offered as allocatable unless its full extent, RAM classification, address space, ownership transfer, access, and lifetime authorize allocation.
+- **UBS-MEM-007:** Producers MUST account for kernel, active stack, handoff storage, active translation structures, and required artifact extents.
+- **UBS-MEM-008:** Ownership, access, and lifetime are independent; absent/unknown permission MUST NOT mean permission.
+- **UBS-MEM-009:** Overlaps MUST have explicit compatible aliasing, containment, or sharing semantics; record order MUST NOT resolve conflicts.
+- **UBS-MEM-010:** A producer MUST NOT promise transfer or reclamation without authority to do so.
+- **UBS-MEM-011:** Reclamation MUST wait until every object/reference backed by an extent meets its release condition; reclamation does not imply sanitization.
+- **UBS-MEM-012:** Guest-physical ranges MUST NOT imply host placement, host ownership, or DMA reachability.
+- **UBS-MEM-013:** Non-memory resources MUST use typed resource-specific locators, not fabricated CPU physical ranges.
+- **UBS-MEM-014:** Consumers MUST validate extent, address space, ownership, access, lifetime, overlaps, and profile before adopting resources.
