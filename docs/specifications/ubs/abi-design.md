@@ -736,12 +736,12 @@ For every segment:
 - The RDR resource MUST have ownership, access, and lifetime semantics compatible with the kernel image remaining resident and executing.
 - ZERO_FILL_TAIL MUST be set if content_length < memory_length; when set, the producer MUST establish that the entire tail is zero before entry. If content_length equals memory_length, ZERO_FILL_TAIL MUST be clear.
 - If content_length is zero, ZERO_FILL_TAIL MUST be set and the image format MUST permit a pure zero-initialized segment.
-- Segment entries MUST be sorted by ascending logical_offset. Logical intervals MUST NOT overlap unless a supported image-format rule explicitly permits the overlap and the relationship is unambiguous.
+- Segment entries MUST be sorted by ascending logical_offset. Logical occupied intervals [logical_offset, logical_offset + memory_length) MUST NOT overlap unless a supported image-format rule explicitly permits the overlap and the relationship is unambiguous.
 - Runtime intervals in the same address space MUST NOT overlap unless the image format and architecture binding explicitly define a compatible alias. Different address spaces are not assumed to alias or translate identically.
 
 The resource_id and resource_offset identify backing storage through the RDR. They do not assert that the resource's base address equals runtime_base. This distinction permits a physical backing extent to be mapped at a different kernel virtual address. A segment whose runtime address space is physical may use the same numeric value for runtime_base and the resource's physical location only when that equality is actually true and validated.
 
-For CONTIGUOUS, the sole segment MUST have logical_offset zero and memory_length equal loaded_size. Its logical coverage and content_length MUST agree with the image format's loaded image semantics. For SEGMENTED, loaded_size MUST equal the checked sum of all segment memory_length values; logical_size MUST be at least the greatest logical_offset + content_length and MUST agree with the image format's logical image size. No sum or endpoint calculation may overflow.
+For CONTIGUOUS, the sole segment MUST have logical_offset zero and memory_length equal loaded_size. Its logical coverage and content_length MUST agree with the image format's loaded image semantics. For SEGMENTED, loaded_size MUST equal the checked sum of all segment memory_length values; logical_size MUST be at least the greatest logical_offset + memory_length and MUST agree with the image format's logical image span, including format-defined zero-fill regions. No sum or endpoint calculation may overflow.
 
 #### 7.10.3. Entry-point correlation
 
@@ -852,7 +852,7 @@ A checksum is not included in the initial root: it is not authentication and doe
 1. Freeze the seven core record payload layouts and all enumerations.
 2. Review and freeze the candidate address-space registry and permitted address-space kinds in Section 7.8.
 3. Review and freeze the candidate u64 handoff-local resource identity, ownership/access/lifetime enumerations, and overlap/alias rules in Section 7.8.
-4. Define artifact segment descriptors and the relationship between artifact and resource identities.
+4. Review and freeze KAD segment descriptors, image-format registry semantics, and the relationship between artifact and resource identities.
 5. Define exact architecture entry profiles and register/stack/control-state requirements for all three architectures.
 6. Verify little-endian-only operation against the supported platform scope and document unsupported big-endian environments.
 7. Define vendor/extension type-ID allocation and schema evolution rules.
