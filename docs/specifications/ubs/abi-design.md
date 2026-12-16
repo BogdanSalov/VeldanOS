@@ -954,6 +954,34 @@ For common relationships, extension_registry_id MUST be zero. For an extension r
 
 Before using an artifact, the consumer MUST validate the fixed payload, all offsets/counts, arrays, UTF-8 name, role and format registries, availability/requiredness/criticality agreement, representation-specific extent rules, checked arithmetic, every RDR reference, dependencies, and any required integrity policy. A malformed required RAD invalidates CHP. A malformed optional non-critical RAD may be discarded only when it is safely isolated from required references and invariants.
 
+### 7.12. Cross-record identity and closure rules
+
+The following identity namespaces are independent and MUST NOT be interchanged:
+
+| Identity | Width | Uniqueness scope | Used by |
+|---|---:|---|---|
+| record instance_id | u32 | All records in one handoff | Generic record references and record indexing |
+| resource_id | u64 | All RDR records in one handoff | RDR relationships and KAD/RAD resource references |
+| artifact_id | u64 | KAD and all RAD records together | Artifact dependencies and security-evidence subjects |
+
+Numeric equality between values from different namespaces is permitted and has no semantic relationship. A field MUST resolve only in the namespace explicitly named by that field. A resource reference MUST resolve to exactly one RDR resource_id; an artifact reference MUST resolve to exactly one KAD/RAD artifact_id; a generic record reference MUST resolve to exactly one record instance_id of its declared target type.
+
+The following cross-record requirements apply to every conforming CHP handoff:
+
+1. Exactly one critical record of each type 1, 2, 3, 4, and 6 MUST exist; at least one type-5 RDR MUST exist; type-7 RAD records are repeatable and may be absent only when no additional artifact is required or supplied.
+2. Every mandatory resource reference from the handoff, KAD, RAD, or another supported core/extension record MUST resolve to exactly one RDR. The referenced RDR MUST satisfy the referring record's resource-kind, locator, access, extent, ownership, sharing, and lifetime requirements.
+3. Every RDR with locator_kind ADDRESS_RANGE MUST be contained in exactly one MRID coverage entry with the same address_space_id. This includes non-memory address ranges; coverage is not limited to physical RAM.
+4. Every KAD segment backing resource and every RAD memory-backed payload extent MUST resolve to a MEMORY RDR with an ADDRESS_RANGE locator in SYSTEM_PHYSICAL or GUEST_PHYSICAL, and the referenced subrange MUST fit within that RDR locator.
+5. The KAD artifact_id and every RAD artifact_id MUST be unique in one shared artifact namespace. A RAD MUST NOT duplicate the kernel image described by KAD.
+6. Every required additional artifact selected by the CHP/profile MUST have exactly one REQUIRED, critical RAD. An optional artifact may be omitted; if described, it MUST be OPTIONAL and non-critical. A present empty artifact is distinct from an absent descriptor and from a metadata-only artifact.
+7. A resource whose lifetime is UNTIL_ARTIFACT_CONSUMED MUST identify every KAD/RAD artifact that directly references it through the required release-target attributes. Reclamation is permitted only after all such artifacts are consumed and RDR grants RECLAIM.
+8. Unknown non-critical records and safely discardable malformed optional records MUST NOT be referenced by mandatory records or be required to establish a mandatory guarantee. If discarding a record makes a required reference unresolved or makes resource ownership/lifetime ambiguous, the handoff MUST be rejected.
+9. No record order, numeric ID ordering, physical adjacency, or filename/name value carries semantic priority or resolves a conflict.
+
+Minimum valid record sizes in ABI draft 0.1, including mandatory variable arrays, are: RDR 136 bytes; MRID 104 bytes; KAD 168 bytes; RAD 120 bytes. The common 24-byte record header is included in each size. A type-specific minimum MUST be checked after generic framing and before reading that record's fields.
+
+The field-level schemas for Boot Context (type 1), Entry Profile Descriptor (type 2), and Boot Processor Identity (type 3) are not yet defined in this draft. Their semantic requirements and cardinalities are established by CHP, but a complete binary ABI cannot be implemented or frozen until their fixed payloads, variable data, enumerations, validation rules, and cross-record references are specified. Their absence is an explicit design-closure gap, not permission to invent private layouts.
+
 ## 8. Parser/resource limits
 
 Proposed ABI 1.0 hard maxima for the metadata blob:
