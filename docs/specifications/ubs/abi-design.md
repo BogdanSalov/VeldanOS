@@ -138,7 +138,7 @@ The ABI does not use pointers between records. Relationships use instance IDs wi
 | 0x00000006 | Kernel Artifact Descriptor | Exactly 1 |
 | 0x00000007 | Required Artifact Descriptor | Zero or more |
 
-These assignments are provisional. A registry MUST define allocation, deprecation, and vendor-extension rules before they are frozen.
+Candidate common architecture registry: 0 INVALID; 1 X86_64; 2 AARCH64; 3 RISCV64; 4-0x7FFF reserved; 0x8000-0xFFFF extension. Candidate architecture_binding_revision 1 identifies revision 1 of the corresponding architecture binding; zero is invalid. The architecture registry and binding-revision policy MUST be frozen before interoperability claims. These assignments are provisional.
 
 Candidate record schema revision 1.0 is defined for all seven core records (types 1 through 7). Record schema revisions are independent of the root ABI revision.
 
@@ -161,7 +161,7 @@ Strings are length-delimited UTF-8 byte sequences without an implicit NUL termin
 The first ABI increment MUST define the seven CHP record types above.
 
 - **Boot Context (1):** execution architecture/environment, boot-path class, source-protocol identity and revision (or explicit unknown/not-applicable state), producer class/provenance, and inventory observation scope. Source identity is provenance, not trust and not entry-ABI selection.
-- **Entry Profile Descriptor (2):** exact architecture binding and entry profile actually established at transfer. It carries the architecture-specific state summary. Its identity MUST agree with the root. Exact machine-state fields belong to architecture supplements.
+- **Entry Profile Descriptor (2):** exact architecture binding and entry profile actually established at transfer. It carries the common state summary and architecture-specific register block defined in Section 7.2. Its identity MUST agree with the root.
 - **Boot Processor Identity (3):** architecture/platform processor identifier, namespace, and scope. The value is opaque and MUST NOT be interpreted as a dense logical CPU index.
 - **Memory/Resource Inventory Descriptor (4):** address-space coverage, completeness (complete only for a named scope, partial, or unknown), classification vocabulary, unreported-range policy, and provenance. Unreported ranges MUST NOT become allocatable by inference.
 - **Resource Description (5):** unique resource identity, resource kind, address-space kind, bounded extent or typed non-range locator, classification/attributes, ownership, consumer access rights, sharing/alias semantics, lifetime/reclamation rule, and provenance where known. Resource identity is distinct from record instance identity.
@@ -213,7 +213,7 @@ The EPD is mandatory core type 2. Exactly one MUST exist and it MUST be critical
 
 #### 7.2.1. Common fixed payload
 
-The common payload occupies [24,160), followed by a mandatory 128-byte architecture-state block at [160,288). Minimum record_size is 288 bytes before an optional translation-resource ID array.
+The common payload occupies [24,160), followed by a mandatory 128-byte architecture-state block at [160,288). Minimum record_size is 288 bytes. The translation-resource ID array is mandatory when translation is enabled and absent when disabled.
 
 | Offset | Size | Field | Meaning |
 |---:|---:|---|---|
@@ -257,9 +257,9 @@ The common payload occupies [24,160), followed by a mandatory 128-byte architect
 | 154 | 2 | architecture_state_size | MUST equal 128 |
 | 156 | 4 | entry_flags | Zero in schema 1.0 |
 
-security_state: 1 NON_SECURE_OR_NORMAL_WORLD, 2 SECURE, 3 REALM, 4 UNKNOWN, 5 NOT_APPLICABLE; zero invalid and other common values reserved. UNKNOWN is allowed only if the selected profile explicitly permits it. execution_mode and translation_regime_id use architecture-specific registries; unsupported values MUST be rejected. All mandatory state categories MUST be known; no zero sentinel silently means a default.
+security_state: 1 NON_SECURE_OR_NORMAL_WORLD, 2 SECURE, 3 REALM, 4 UNKNOWN, 5 NOT_APPLICABLE; zero invalid and other common values reserved. UNKNOWN is allowed only if the selected profile explicitly permits it. execution_mode uses this candidate registry: x86_64 1 IA32E_LONG_MODE; AArch64 1 EL1, 2 EL2; RISC-V64 1 S_MODE, 2 M_MODE. translation_regime_id uses the architecture-specific registry below; unsupported values MUST be rejected. Candidate translation_regime_id values: x86_64 1 IA32E_4_LEVEL, 2 IA32E_5_LEVEL; AArch64 1 EL1_STAGE1, 2 EL2_STAGE1, 3 EL1_STAGE1_PLUS_EL2_STAGE2; RISC-V64 8 Sv39, 9 Sv48, 10 Sv57. For translation disabled, regime ID is zero. Candidate translation_granule_id values: 1 4_KIB, 2 16_KIB, 3 64_KIB; x86_64 and RISC-V64 initial profiles use 4_KIB. AArch64 TTBR0 and TTBR1, when both active, MUST use the same granule in candidate ABI 1.0. All mandatory state categories MUST be known; no zero sentinel silently means a default.
 
-When translation_state is DISABLED, all translation fields, count, entry size, and offset MUST be zero. When ENABLED, root address space, granule, root address, root resource ID, and a non-empty count are mandatory; count MUST be at most 4096, entry size 8, offset at least 288 and 8-byte aligned. The array MUST contain unique non-zero resource IDs in ascending order; translation_root_resource_id MUST be present in it. Each ID MUST resolve to a critical MEMORY RDR with ADDRESS_RANGE in SYSTEM_PHYSICAL or GUEST_PHYSICAL, READ access, and sufficient extent for the active translation structures. translation_root_address_space_id MUST be SYSTEM_PHYSICAL or GUEST_PHYSICAL. For AArch64 with both TTBR0 and TTBR1 active, the array MUST cover both root tables and every reachable table; translation_root_address/translation_root_resource_id identify the TTBR0 root when TTBR0 is active, otherwise the TTBR1 root. For any future RISC-V guest profile, all active stage-1 and stage-2 tables MUST be represented. The producer MUST enumerate every table required to interpret the active mappings; a root address alone does not describe the complete structure.
+When translation_state is DISABLED, all translation fields, count, entry size, and offset MUST be zero. When ENABLED, root address space, granule, root address, root resource ID, and a non-empty count are mandatory; count MUST be at most 4096, entry size 8, offset at least 288 and 8-byte aligned. The array MUST contain unique non-zero resource IDs in ascending order; translation_root_resource_id MUST be present in it. Each ID MUST resolve to a critical MEMORY RDR with ADDRESS_RANGE in SYSTEM_PHYSICAL or GUEST_PHYSICAL, READ access, and sufficient extent for the active translation structures. translation_root_address_space_id MUST be SYSTEM_PHYSICAL or GUEST_PHYSICAL. For AArch64 with both TTBR0 and TTBR1 active, the array MUST cover both root tables and every reachable table; translation_root_address/translation_root_resource_id identify the TTBR0 root when TTBR0 is active, otherwise the TTBR1 root. For any future RISC-V guest profile, all active stage-1 and stage-2 tables MUST be represented. The producer MUST enumerate every table required to interpret the active mappings; a root address alone does not describe the complete structure. For AArch64, translation_regime_id MUST reflect the actual EL/stage-2 configuration: EL1 stage-1 only = 1, EL2 stage-1 only = 2, and EL1 stage-1 plus EL2 stage-2 = 3. Stage-2 table resources MUST be included whenever stage-2 translation is active.
 
 The stack interval is [stack_base, stack_base + stack_length), checked for overflow. stack_pointer MUST satisfy stack_base < stack_pointer <= stack_base + stack_length. stack_resource_id MUST resolve to a critical MEMORY RDR ADDRESS_RANGE in stack_address_space_id, covering the complete interval and granting READ|WRITE. The stack MUST be mapped and writable at entry. Its ownership/lifetime MUST cover stack_usage_policy; SWITCH_IMMEDIATELY is valid only where the selected profile defines when the switch is complete.
 
@@ -298,7 +298,7 @@ architecture_state_kind = 1. Values are actual entry-state register values.
 | 88 | 2 | NMI_ROUTING_STATE |
 | 90 | 38 | RESERVED |
 
-CR0.PG, CR4.PAE, EFER.LME and EFER.LMA MUST be set; RFLAGS.IF MUST be clear. The initial profile requires CPL 0, IA-32e long mode, and paging enabled. translation_root_address MUST equal CR3 with architecture-defined control bits masked. The profile's paging mode and address-width fields MUST agree with CR4.LA57 and the implemented physical/linear widths. The RDR set MUST cover all active page-table pages. Width, paging mode, NX, SMEP, SMAP, PCID, MTRR, and NMI fields MUST match actual state. Descriptor selectors and GDTR/IDTR values are supplied for validation; the kernel MUST install its own IDT and descriptor state before enabling external interrupts or relying on privilege transitions.
+CR0.PG, CR4.PAE, EFER.LME and EFER.LMA MUST be set; RFLAGS.IF MUST be clear. The initial profile requires CPL 0, IA-32e long mode, and paging enabled. execution_mode MUST equal IA32E_LONG_MODE; translation_regime_id MUST agree with PAGING_MODE (1 maps to IA32E_4_LEVEL; 2 maps to IA32E_5_LEVEL). translation_root_address MUST equal CR3 with architecture-defined control bits masked. The profile's paging mode and address-width fields MUST agree with CR4.LA57 and the implemented physical/linear widths. The RDR set MUST cover all active page-table pages. Width, paging mode, NX, SMEP, SMAP, PCID, MTRR, and NMI fields MUST match actual state. Descriptor selectors and GDTR/IDTR values are supplied for validation; the kernel MUST install its own IDT and descriptor state before enabling external interrupts or relying on privilege transitions.
 
 #### 7.2.3. AArch64 architecture-state block
 
@@ -324,7 +324,7 @@ architecture_state_kind = 2. The active register bank is selected by privilege_l
 | 96 | 4 | CACHE_MAINTENANCE_STATE |
 | 100 | 28 | RESERVED |
 
-CURRENTEL is the raw architectural register value; bits [3:2] MUST equal 0b01 for EL1 and 0b10 for EL2. The EL1 profile requires EL1; the EL2 profile requires EL2. DAIF.I and DAIF.F MUST be set in both initial profiles. The common translation fields MUST match the active ELx translation registers. EL2-only fields MUST be zero for EL1. Security state and exception routing MUST be explicit. The kernel MUST install its own VBAR and exception stacks before unmasking exception classes.
+CURRENTEL is the raw architectural register value; bits [3:2] MUST equal 0b01 for EL1 and 0b10 for EL2. The EL1 profile requires EL1; the EL2 profile requires EL2. execution_mode MUST match the selected EL. DAIF.I and DAIF.F MUST be set in both initial profiles. The common translation fields MUST match the active ELx translation registers. EL2-only fields MUST be zero for EL1. Security state and exception routing MUST be explicit. The kernel MUST install its own VBAR and exception stacks before unmasking exception classes.
 
 #### 7.2.4. RISC-V64 architecture-state block
 
@@ -354,7 +354,7 @@ architecture_state_kind = 3. Register slots are interpreted by the selected S-mo
 | 110 | 2 | CACHE_COHERENCY_STATE |
 | 112 | 16 | RESERVED |
 
-For S-mode, privilege MUST equal 1, XLEN 64, and sstatus.SIE MUST be clear. For S-mode with translation enabled, translation_root_address MUST equal the SATP PPN field shifted by 12; translation_granule_id identifies the 4 KiB base page-table granule. For M-mode, privilege MUST equal 3, XLEN 64, translation MUST be disabled, and mstatus.MIE MUST be clear. In S-mode, SATP mode values are 0 (Bare), 8 (Sv39), 9 (Sv48), or 10 (Sv57); any other mode is rejected unless a registered profile extension defines it. Translation registers MUST match common translation fields. Delegation and virtualization fields MUST reflect actual routing. The kernel MUST establish its own trap vector and interrupt policy before enabling interrupts.
+For S-mode, privilege MUST equal 1, execution_mode MUST equal S_MODE, XLEN 64, and sstatus.SIE MUST be clear. For M-mode, execution_mode MUST equal M_MODE. For S-mode with translation enabled, translation_root_address MUST equal the SATP PPN field shifted by 12; translation_granule_id identifies the 4 KiB base page-table granule. For M-mode, privilege MUST equal 3, XLEN 64, translation MUST be disabled, and mstatus.MIE MUST be clear. In S-mode, SATP mode values are 0 (Bare), 8 (Sv39), 9 (Sv48), or 10 (Sv57); any other mode is rejected unless a registered profile extension defines it. When enabled, translation_regime_id MUST equal the SATP mode value; when Bare, translation_state MUST be DISABLED and translation_regime_id zero. Translation registers MUST match common translation fields. Delegation and virtualization fields MUST reflect actual routing. The kernel MUST establish its own trap vector and interrupt policy before enabling interrupts.
 
 #### 7.2.5. Initial entry-profile registry
 
