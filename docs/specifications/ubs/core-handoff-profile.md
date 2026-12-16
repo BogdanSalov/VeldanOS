@@ -119,6 +119,7 @@ At minimum, the description MUST account for the following resources when presen
 - the active kernel entry stack and any other stack whose lifetime extends beyond entry;
 - the handoff root, records, and referenced handoff storage;
 - active page tables and translation structures required by the entry contract, where applicable;
+- early exception vector tables and handler code that may be entered before the kernel installs its own exception handling;
 - every required boot artifact and any memory backing it;
 - memory ranges reserved by firmware, a hypervisor, the platform, or another owner when their location and reservation are known;
 - memory-mapped device or non-RAM ranges that intersect or constrain the described physical address map, when known and relevant to safe allocation.
