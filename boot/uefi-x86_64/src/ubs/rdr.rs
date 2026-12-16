@@ -97,9 +97,12 @@ fn validate(r: &ResourceDescription<'_>) -> Result<(), RdrError> {
         || r.granularity!=0 && (r.locator_base%r.granularity!=0 || r.locator_length%r.granularity!=0) {
         return Err(RdrError::InvalidAlignment);
     }
-    if (r.owner_kind==0)!=(r.owner_id==0) { return Err(RdrError::InvalidOwnership); }
+    if r.owner_kind==0 && r.owner_id!=0
+        || r.owner_id==0 && !(r.ownership_state==2 && r.owner_kind==5) && r.owner_kind!=0 {
+        return Err(RdrError::InvalidOwnership);
+    }
     match r.ownership_state {
-        0 if r.owner_kind!=0 => return Err(RdrError::InvalidOwnership),
+        0 if r.owner_kind!=0 || r.owner_id!=0 => return Err(RdrError::InvalidOwnership),
         1 if r.owner_kind==0 || r.owner_kind==5 => return Err(RdrError::InvalidOwnership),
         2 if r.owner_kind!=5 => return Err(RdrError::InvalidOwnership),
         3 if r.owner_kind==0 || r.sharing_policy==0 || r.sharing_policy==5 => return Err(RdrError::InvalidOwnership),
