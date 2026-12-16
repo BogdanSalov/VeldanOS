@@ -82,16 +82,13 @@ impl MemoryInventory {
                 }
             }
 
-            let base_class = classify_region(region.kind);
             // Never describe an entire descriptor as allocatable when any
             // portion is reserved. Until split-resource support exists, the
-            // whole descriptor is conservatively withheld.
-            let classification = if contains_reservation
-                && matches!(region.kind, MemoryRegionKind::Conventional)
-            {
-                CLASS_RESERVED_RAM
-            } else {
-                base_class
+            // whole conventional descriptor is conservatively withheld.
+            let classification = match (region.kind, contains_reservation) {
+                (MemoryRegionKind::Conventional, true) => CLASS_RESERVED_RAM,
+                (MemoryRegionKind::BootServicesCode | MemoryRegionKind::BootServicesData, true) => CLASS_BOOT_ALLOCATION,
+                (kind, _) => classify_region(kind),
             };
             let allocator_candidate = region.kind == MemoryRegionKind::Conventional
                 && !contains_reservation;
@@ -126,9 +123,9 @@ fn classify_region(kind: MemoryRegionKind) -> u16 {
     match kind {
         MemoryRegionKind::Conventional => CLASS_USABLE_RAM,
         MemoryRegionKind::LoaderCode
-        | MemoryRegionKind::LoaderData
-        | MemoryRegionKind::BootServicesCode
-        | MemoryRegionKind::BootServicesData => CLASS_BOOT_ALLOCATION,
+        | MemoryRegionKind::LoaderData => CLASS_BOOT_ALLOCATION,
+        MemoryRegionKind::BootServicesCode
+        | MemoryRegionKind::BootServicesData => CLASS_FIRMWARE_OWNED,
         MemoryRegionKind::RuntimeServicesCode
         | MemoryRegionKind::RuntimeServicesData => CLASS_FIRMWARE_OWNED,
         MemoryRegionKind::AcpiReclaim
@@ -207,7 +204,7 @@ mod tests {
             region(0x500000, 1, MemoryRegionKind::Persistent),
         ]);
         let inventory = MemoryInventory::build(&snapshot, &TransitionMemoryPlan::new()).unwrap();
-        assert_eq!(inventory.entry(0).unwrap().classification, CLASS_BOOT_ALLOCATION);
+        assert_eq!(inventory.entry(0).unwrap().classification, CLASS_FIRMWARE_OWNED);
         assert_eq!(inventory.entry(1).unwrap().classification, CLASS_FIRMWARE_OWNED);
         assert_eq!(inventory.entry(2).unwrap().classification, CLASS_DEVICE_MEMORY);
         assert_eq!(inventory.entry(3).unwrap().classification, CLASS_RESERVED_RAM);
