@@ -10,7 +10,7 @@ use veldan_uefi_x86_64::{
     descriptor_tables::{EarlyDescriptorTables, StackRange},
     exception_handlers,
     transition_resources::PageAllocation,
-    paging::PagePermissions,
+    paging::{PagePermissions, PageTableBuilder},
     transition_mapping::{MappingKind, TransitionMappingPlan},
 };
 
@@ -254,10 +254,84 @@ fn main() -> Status {
         }
     }
 
-    // The inventory above is intentionally partial. The active firmware
-    // stack, firmware/system-table dependencies, page-table arena, handoff
-    // records, and final memory-map buffer are not yet represented. Consequently
-    // no page tables are built and CR3 is not changed.
+    // Size the page-table arena to a fixed point that includes the tables
+    // required to identity-map the arena itself. This avoids an undersized
+    // arena caused by the self-hosting dependency.
+    let page_table_pages = match transition_mappings.required_table_pages_with_arena_upper_bound() {
+        Ok(pages) if pages > 0 => pages,
+        _ => return Status::LOAD_ERROR,
+    };
+    let mut page_table_allocation = match PageAllocation::allocate(page_table_pages) {
+        Ok(allocation) => allocation,
+        Err(_) => return Status::OUT_OF_RESOURCES,
+    };
+    if transition_mappings.add_identity(
+        page_table_allocation.physical_start(),
+        page_table_allocation.length(),
+        PagePermissions::READ_WRITE,
+        MappingKind::PageTableArena,
+    ).is_err() {
+        return Status::LOAD_ERROR;
+    }
+
+    // The earlier snapshot predates the arena allocation. Take a fresh
+    // observational snapshot so its new LoaderData extent is validated against
+    // the actual current firmware map before it enters the reservation ledger.
+    let arena_firmware_map = match uefi::boot::memory_map(uefi::boot::MemoryType::LOADER_DATA) {
+        Ok(map) => map,
+        Err(_) => return Status::OUT_OF_RESOURCES,
+    };
+    let arena_memory_snapshot = match MemoryMapSnapshot::capture(&arena_firmware_map) {
+        Ok(snapshot) => snapshot,
+        Err(_) => return Status::LOAD_ERROR,
+    };
+    if transition_plan.reserve(
+        &arena_memory_snapshot,
+        ReservationKind::PageTables,
+        page_table_allocation.physical_start(),
+        page_table_allocation.length(),
+    ).is_err() {
+        return Status::LOAD_ERROR;
+    }
+
+    // Build the complete currently-known four-level hierarchy in the retained
+    // arena. NX must already be supported and enabled by firmware; this stage
+    // deliberately refuses to modify EFER or CR3 while firmware dependencies
+    // and the final UBS handoff are still being closed.
+    if !veldan_uefi_x86_64::paging::nx_is_enabled() {
+        return Status::UNSUPPORTED;
+    }
+    let arena_words = match page_table_pages.checked_mul(512) {
+        Some(words) => words,
+        None => return Status::OUT_OF_RESOURCES,
+    };
+    // SAFETY: PageAllocation owns a contiguous, page-aligned allocation of
+    // page_table_pages pages and the mutable borrow is unique.
+    let arena_slice = unsafe {
+        core::slice::from_raw_parts_mut(
+            page_table_allocation.as_mut_ptr::<u64>(),
+            arena_words,
+        )
+    };
+    let mut page_table_builder = match PageTableBuilder::new(
+        arena_slice,
+        page_table_allocation.physical_start(),
+        true,
+    ) {
+        Ok(builder) => builder,
+        Err(_) => return Status::LOAD_ERROR,
+    };
+    if transition_mappings.populate(&mut page_table_builder).is_err() {
+        return Status::LOAD_ERROR;
+    }
+    if page_table_builder.allocated_table_pages() > page_table_pages {
+        return Status::LOAD_ERROR;
+    }
+
+    // Page tables now exist in a retained, identity-mapped arena, but are not
+    // activated. Firmware/system-table dependencies, handoff records, the
+    // final memory-map buffer, ExitBootServices retry handling, and the final
+    // x86_64 entry-state switch must be completed before loading CR3.
 
     Status::UNSUPPORTED
 }
