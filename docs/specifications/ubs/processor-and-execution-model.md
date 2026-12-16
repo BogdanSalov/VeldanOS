@@ -519,22 +519,19 @@ A malicious or defective producer could omit processors, duplicate IDs, claim un
 
 No architecture binding may silently change the common meaning of boot processor, availability, startup readiness, or inventory completeness.
 
-## 17. Open design decisions
+## 17. Semantic decisions closed for CHP
 
-The following decisions remain open until the logical model is reviewed:
+The processor model is closed at the logical-semantic level as follows:
 
-- exact common processor class and state identifiers;
-- canonical representation of topology domains and relationships;
-- formal definition of inventory scope and completeness;
-- exact correlation mechanism between the boot entry context and its Processor record;
-- whether the common core requires an explicit boot processor reference in every profile;
-- startup contract identifiers and how architecture bindings reference them;
-- common capability namespace versus architecture-owned feature namespaces;
-- representation of processor hotplug and runtime changes outside the immutable handoff;
-- semantics for profiles that permit multiple processors to enter before kernel initialization;
-- exact validation rules for topology graphs and heterogeneous domains.
+1. The executing boot processor is mandatory and is identified by an opaque architecture/platform-defined hardware identity namespace and value. It is not identified by a dense inventory index.
+2. A complete processor inventory and processor topology are optional. Any supplied inventory MUST declare its scope and completeness; omission MUST NOT imply that no other processors exist.
+3. Processor presence, discovery, online/running state, availability, capability, and startup readiness are independent dimensions.
+4. The initial execution contract describes only the processor that enters the canonical CHP consumer. It does not require a universal register snapshot.
+5. Secondary-processor startup is outside baseline CHP. It may be advertised only through a separately selected, versioned capability/profile that defines the mechanism, entry state, resources, ownership, synchronization, and failure behavior.
+6. Architecture-specific processor identifiers and execution state are defined by the applicable architecture binding. A producer MUST NOT substitute firmware enumeration order for the executing processor identity.
+7. Optional processor and topology records MUST NOT weaken or replace the mandatory boot-processor identity or the architecture entry profile.
 
-These decisions must be settled before defining the binary ABI. This document does not define register assignments or a serialized wire format.
+Exact field encodings, identifier widths, numeric capability tags, register assignments, and secondary-startup wire structures remain ABI or extension work.
 
 ## 18. Design summary
 
