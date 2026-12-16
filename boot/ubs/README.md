@@ -21,3 +21,6 @@ A UBS producer may be implemented in a native loader, a second-stage loader, a U
 The common UBS contract must remain independent of the bootloader, firmware environment, and processor architecture. Architecture-specific entry conditions belong to architecture bindings; platform-specific information may supplement the common model but must not redefine it.
 
 Auren is an intended consumer of UBS. The specification is designed so that other kernels and boot environments can implement it independently.
+
+
+The exact mandatory semantic objects expected by the kernel are specified in [CHP Mandatory Semantic Schema](../../docs/specifications/ubs/chp-mandatory-semantic-schema.md).
