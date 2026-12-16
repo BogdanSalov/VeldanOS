@@ -127,10 +127,16 @@ The ABI currently defines 12 candidate profile IDs:
 
 The profile inventory and candidate IDs are explicit, but the review does **not** certify every register mask, exception routing path, page-table format, cache operation, or platform handoff mechanism against all relevant architecture manuals. That is a separate mandatory freeze gate.
 
+### 3.9 x86_64 entry ABI supplement — IMPLEMENTATION BASELINE ADDED; FREEZE PENDING
+
+The new `x86_64-entry-abi.md` fixes the 128-byte x86_64 EPD architecture block offsets, profile IDs, first-instruction register convention, CR0/CR3/CR4/EFER/RFLAGS invariants, descriptor-table and early-IDT requirements, stack contract, APIC-ID selection fallback, and UEFI ExitBootServices transition constraints. It also corrects the IDTR limit interpretation: 32 16-byte gates require a 512-byte table and therefore an IDTR limit of at least 511, not 512.
+
+This closes the document-level ambiguities needed for the first UEFI bare-metal implementation, but it is explicitly an implementation baseline, not an independently interoperable frozen architecture ABI. Intel/AMD cross-review, machine-readable assertions, executable fixtures, and hardware/emulator conformance remain outstanding. The first loader target is the bare-metal profile only; the guest profile remains outside its implementation scope.
+
 ## 6. Remaining blockers before ABI freeze
 
 1. **Registry governance:** allocate and freeze all common IDs and define extension registration, collision handling, versioning, and retirement.
-2. **Architecture conformance audit:** verify all 12 profiles against the relevant architecture manuals and platform contracts, including edge cases and hidden state.
+2. **Architecture conformance audit:** verify all 12 profiles against the relevant architecture manuals and platform contracts, including edge cases and hidden state. The x86_64 supplement is a first implementation baseline; Intel/AMD review and executable conformance evidence remain pending.
 3. **Machine-readable schema:** publish field offsets, sizes, alignment, enum domains, cross-field constraints, and per-record validation in a language-neutral machine-readable form.
 4. **Reference parser:** implement strict explicit-little-endian parsing and semantic validation; add compile-time layout assertions for published Rust wire types.
 5. **Golden fixtures:** create positive fixtures for every profile and representative negative fixtures for malformed framing, offsets, references, overlaps, ownership, lifetime, and unsupported extensions.
