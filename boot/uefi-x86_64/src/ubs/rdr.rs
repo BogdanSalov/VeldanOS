@@ -205,8 +205,13 @@ fn validate_attributes(b:&[u8])->Result<(),RdrError>{
 fn validate_relationships(b:&[u8])->Result<(),RdrError>{
     if b.len()%24!=0 || b.len()/24>4096{return Err(RdrError::InvalidRelationships);}
     for (i,e) in b.chunks_exact(24).enumerate(){
-        if g64(e,0)==0 || !(1..=7).contains(&g16(e,8)) || g16(e,10)&!1!=0 || g64(e,16)!=0
-            || b.chunks_exact(24).take(i).any(|p|p==e){return Err(RdrError::InvalidRelationships);}
+        // ABI 1.0 common relationships use global scope (zero); extension
+        // scopes are not accepted until a corresponding contract is known.
+        if g64(e,0)==0 || !(1..=7).contains(&g16(e,8)) || g16(e,10)&!1!=0
+            || g32(e,12)!=0 || g64(e,16)!=0
+            || b.chunks_exact(24).take(i).any(|p|p==e){
+            return Err(RdrError::InvalidRelationships);
+        }
     }
     Ok(())
 }
@@ -256,6 +261,12 @@ mod tests{
   let adjacent=super::super::mrid::CoverageEntry{scope_base:0x20_0800,
    scope_length:0x1000,..bounded};
   assert_eq!(validate_coverage(&x,&[bounded,adjacent]),Err(RdrError::InvalidLocator));
+ }
+ #[test]fn rejects_unsupported_relationship_scope(){
+  let mut rel=[0u8;24];rel[..8].copy_from_slice(&0x200u64.to_le_bytes());
+  rel[8..10].copy_from_slice(&1u16.to_le_bytes());rel[12..16].copy_from_slice(&1u32.to_le_bytes());
+  let mut x=sample();x.relationships=&rel;
+  assert_eq!(x.encode(&mut[0;256]),Err(RdrError::InvalidRelationships));
  }
  #[test]fn validates_relationships(){let mut rel=[0u8;24];rel[..8].copy_from_slice(&0x200u64.to_le_bytes());
   rel[8..10].copy_from_slice(&1u16.to_le_bytes());let mut x=sample();x.relationships=&rel;
