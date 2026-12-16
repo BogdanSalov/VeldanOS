@@ -8,6 +8,7 @@ This directory contains the design documents that elaborate the [Unified Boot Sp
 - [Memory and Resource Model](memory-and-resource-model.md) — physical memory inventory, resource identity and extent, ownership, access rights, sharing, lifetime, reclamation, boot allocations, and non-memory resources.
 - [Processor and Execution Model](processor-and-execution-model.md) — processor identity and inventory, topology, boot-processor correlation, initial execution guarantees, secondary-processor readiness and startup contracts, and per-processor capabilities.
 - [Device and Platform Model](device-and-platform-model.md) — device identity and topology, discovery completeness, configuration and operational state, resource associations, platform facilities, native descriptions, and boot-model independence.
+- [Security and Trust Model](security-and-trust-model.md) — trust domains, producer authority, artifact verification, Secure Boot and Measured Boot semantics, handoff integrity, policy outcomes, and platform security evidence.
 - [Artifacts and Boot Modules Model](artifacts-and-boot-modules-model.md) — artifact identity and roles, payload representations, kernel images, modules, initial filesystems, configuration, dependencies, integrity, ownership, lifetime, and compatibility.
 
 ## Design status
