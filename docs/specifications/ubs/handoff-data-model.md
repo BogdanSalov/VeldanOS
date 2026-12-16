@@ -365,7 +365,7 @@ This semantic model is closed for the logical contract defined by its normative 
 
 The ABI MUST preserve the semantics in this document and the [CHP Mandatory Semantic Schema](chp-mandatory-semantic-schema.md). It MUST NOT introduce implicit identity, permissions, address-space conversions, ordering dependencies, or ownership transitions.
 
-## 17. Normative semantic requirements
+## 16. Normative semantic requirements
 
 The exact mandatory CHP object schemas are defined in [CHP Mandatory Semantic Schema](chp-mandatory-semantic-schema.md).
 
