@@ -1,0 +1,179 @@
+//! UBS 1.0 Resource Description Record wire encoder.
+use super::record::{RecordHeader, RECORD_FLAG_CRITICAL, RECORD_HEADER_SIZE};
+
+pub const RDR_TYPE_ID: u32 = 5;
+pub const RDR_FIXED_PAYLOAD_SIZE: usize = 112;
+pub const RDR_FIXED_RECORD_SIZE: usize = RECORD_HEADER_SIZE + RDR_FIXED_PAYLOAD_SIZE;
+pub const RDR_RELATIONSHIP_SIZE: usize = 24;
+pub const RDR_MAX_VARIABLE_ENTRIES: usize = 4096;
+
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub enum RdrError {
+    BufferTooSmall, InvalidIdentity, InvalidEnum, InvalidLocator, InvalidOwnership,
+    InvalidAccess, InvalidLifetime, InvalidAlignment, InvalidAttributes,
+    InvalidRelationships, SizeOverflow,
+}
+
+#[derive(Clone, Copy, Debug)]
+pub struct ResourceDescription<'a> {
+    pub instance_id: u32, pub critical: bool, pub resource_id: u64,
+    pub resource_kind: u16, pub locator_kind: u16, pub address_space_id: u16,
+    pub unit_id: u16, pub locator_base: u64, pub locator_length: u64,
+    pub classification: u16, pub ownership_state: u16, pub access_flags: u32,
+    pub sharing_policy: u16, pub lifetime_class: u16, pub release_event: u16,
+    pub owner_kind: u16, pub owner_id: u64, pub consumer_scope_id: u32,
+    pub resource_flags: u32, pub alignment: u64, pub granularity: u64,
+    pub attributes: &'a [u8], pub relationships: &'a [u8],
+}
+
+impl ResourceDescription<'_> {
+    pub fn encode(&self, out: &mut [u8]) -> Result<usize, RdrError> {
+        validate(self)?;
+        let attr_off = if self.attributes.is_empty() { 0 } else { RDR_FIXED_RECORD_SIZE };
+        let rel_off = if self.relationships.is_empty() { 0 } else {
+            align8(RDR_FIXED_RECORD_SIZE.checked_add(self.attributes.len()).ok_or(RdrError::SizeOverflow)?)
+                .ok_or(RdrError::SizeOverflow)?
+        };
+        let size = if self.relationships.is_empty() {
+            RDR_FIXED_RECORD_SIZE.checked_add(self.attributes.len()).ok_or(RdrError::SizeOverflow)?
+        } else {
+            rel_off.checked_add(self.relationships.len()).ok_or(RdrError::SizeOverflow)?
+        };
+        if size > u32::MAX as usize || out.len() < size { return Err(RdrError::BufferTooSmall); }
+        out[..size].fill(0);
+        let header = RecordHeader {
+            type_id: RDR_TYPE_ID, schema_major: 1, schema_minor: 0,
+            flags: if self.critical { RECORD_FLAG_CRITICAL } else { 0 },
+            record_size: size as u32, instance_id: self.instance_id,
+        }.encode().map_err(|_| RdrError::InvalidIdentity)?;
+        out[..RECORD_HEADER_SIZE].copy_from_slice(&header);
+        put64(out,24,self.resource_id); put16(out,32,self.resource_kind);
+        put16(out,34,self.locator_kind); put16(out,36,self.address_space_id);
+        put16(out,38,self.unit_id); put64(out,40,self.locator_base);
+        put64(out,48,self.locator_length); put16(out,56,self.classification);
+        put16(out,58,self.ownership_state); put32(out,60,self.access_flags);
+        put16(out,64,self.sharing_policy); put16(out,66,self.lifetime_class);
+        put16(out,68,self.release_event); put16(out,70,self.owner_kind);
+        put64(out,72,self.owner_id); put32(out,80,self.consumer_scope_id);
+        put32(out,84,self.resource_flags); put64(out,88,self.alignment);
+        put64(out,96,self.granularity); put64(out,104,attr_off as u64);
+        put64(out,112,self.attributes.len() as u64); put64(out,120,rel_off as u64);
+        put32(out,128,(self.relationships.len()/RDR_RELATIONSHIP_SIZE) as u32);
+        put16(out,132,if self.relationships.is_empty(){0}else{24});
+        if !self.attributes.is_empty() {
+            out[attr_off..attr_off+self.attributes.len()].copy_from_slice(self.attributes);
+        }
+        if !self.relationships.is_empty() {
+            out[rel_off..rel_off+self.relationships.len()].copy_from_slice(self.relationships);
+        }
+        Ok(size)
+    }
+}
+
+fn validate(r: &ResourceDescription<'_>) -> Result<(), RdrError> {
+    if r.instance_id==0 || r.resource_id==0 { return Err(RdrError::InvalidIdentity); }
+    if !(1..=6).contains(&r.resource_kind) || !(1..=2).contains(&r.locator_kind) && r.locator_kind!=4
+        || r.classification>8 || r.ownership_state>4 || r.sharing_policy>5
+        || r.lifetime_class>7 || r.release_event>5 || r.owner_kind>6
+        || r.consumer_scope_id!=0 { return Err(RdrError::InvalidEnum); }
+    if r.access_flags & !0x7f != 0 || r.resource_flags & !0xff != 0 {
+        return Err(RdrError::InvalidAccess);
+    }
+    match r.locator_kind {
+        1 | 2 => {
+            if (r.locator_kind==1 && r.address_space_id==0)
+                || (r.locator_kind==2 && r.address_space_id!=0)
+                || r.unit_id==0 || r.locator_length==0
+                || r.locator_base.checked_add(r.locator_length).is_none()
+                || r.resource_flags & 1 == 0 { return Err(RdrError::InvalidLocator); }
+        }
+        4 => if r.address_space_id!=0 || r.unit_id!=0 || r.locator_length!=0
+            || r.alignment!=0 || r.granularity!=0 || r.resource_flags&1!=0 {
+                return Err(RdrError::InvalidLocator);
+            },
+        _ => return Err(RdrError::InvalidLocator),
+    }
+    if r.alignment!=0 && r.locator_kind!=4 && r.locator_base%r.alignment!=0
+        || r.granularity!=0 && (r.locator_base%r.granularity!=0 || r.locator_length%r.granularity!=0) {
+        return Err(RdrError::InvalidAlignment);
+    }
+    if (r.owner_kind==0)!=(r.owner_id==0) { return Err(RdrError::InvalidOwnership); }
+    match r.ownership_state {
+        0 if r.owner_kind!=0 => return Err(RdrError::InvalidOwnership),
+        1 if r.owner_kind==0 || r.owner_kind==5 => return Err(RdrError::InvalidOwnership),
+        2 if r.owner_kind!=5 => return Err(RdrError::InvalidOwnership),
+        3 if r.owner_kind==0 || r.sharing_policy==0 || r.sharing_policy==5 => return Err(RdrError::InvalidOwnership),
+        4 if !matches!(r.owner_kind,2..=4|6) => return Err(RdrError::InvalidOwnership),
+        _ => {}
+    }
+    if r.sharing_policy==1 && r.access_flags&2!=0
+        || r.access_flags&4!=0 && r.resource_kind!=1
+        || r.access_flags&0x10!=0 && (r.resource_kind!=1 || r.ownership_state!=2)
+        || r.access_flags&0x20!=0 && !matches!(r.lifetime_class,2..=6) {
+        return Err(RdrError::InvalidAccess);
+    }
+    match r.lifetime_class {
+        0|1|7 if r.release_event!=0 || r.access_flags&0x20!=0 => return Err(RdrError::InvalidLifetime),
+        3 if r.release_event!=1 => return Err(RdrError::InvalidLifetime),
+        4 if r.release_event!=2 => return Err(RdrError::InvalidLifetime),
+        5 if r.release_event!=3 => return Err(RdrError::InvalidLifetime),
+        6 if !matches!(r.release_event,4|5) => return Err(RdrError::InvalidLifetime),
+        _ => {}
+    }
+    validate_attributes(r.attributes)?;
+    validate_relationships(r.relationships)?;
+    Ok(())
+}
+
+fn validate_attributes(b:&[u8])->Result<(),RdrError>{
+    let mut o=0usize; let mut prev=0u16; let mut count=0usize;
+    while o<b.len(){
+        count+=1; if count>4096 || b.len()-o<8{return Err(RdrError::InvalidAttributes);}
+        let k=g16(b,o); let f=g16(b,o+2); let n=g32(b,o+4) as usize;
+        if k==0 || k<prev || f&!1!=0 || k==prev && k!=11{return Err(RdrError::InvalidAttributes);}
+        let raw=8usize.checked_add(n).ok_or(RdrError::SizeOverflow)?;
+        let extent=align8(raw).ok_or(RdrError::SizeOverflow)?;
+        let end=o.checked_add(extent).ok_or(RdrError::SizeOverflow)?;
+        if end>b.len() || b[o+raw..end].iter().any(|v|*v!=0){return Err(RdrError::InvalidAttributes);}
+        let expected=match k{1|3|4|5|7|10=>Some(2),6=>Some(4),8|9|11=>Some(8),12=>Some(16),13=>Some(48),2=>return Err(RdrError::InvalidAttributes),_=>None};
+        if expected.is_some_and(|v|v!=n) || matches!(k,11|12|13)&&f&1==0{return Err(RdrError::InvalidAttributes);}
+        prev=k;o=end;
+    }
+    Ok(())
+}
+fn validate_relationships(b:&[u8])->Result<(),RdrError>{
+    if b.len()%24!=0 || b.len()/24>4096{return Err(RdrError::InvalidRelationships);}
+    for (i,e) in b.chunks_exact(24).enumerate(){
+        if g64(e,0)==0 || !(1..=7).contains(&g16(e,8)) || g16(e,10)&!1!=0 || g64(e,16)!=0
+            || b.chunks_exact(24).take(i).any(|p|p==e){return Err(RdrError::InvalidRelationships);}
+    }
+    Ok(())
+}
+fn align8(v:usize)->Option<usize>{v.checked_add(7).map(|x|x&!7)}
+fn g16(b:&[u8],o:usize)->u16{u16::from_le_bytes([b[o],b[o+1]])}
+fn g32(b:&[u8],o:usize)->u32{u32::from_le_bytes(b[o..o+4].try_into().unwrap())}
+fn g64(b:&[u8],o:usize)->u64{u64::from_le_bytes(b[o..o+8].try_into().unwrap())}
+fn put16(b:&mut[u8],o:usize,v:u16){b[o..o+2].copy_from_slice(&v.to_le_bytes());}
+fn put32(b:&mut[u8],o:usize,v:u32){b[o..o+4].copy_from_slice(&v.to_le_bytes());}
+fn put64(b:&mut[u8],o:usize,v:u64){b[o..o+8].copy_from_slice(&v.to_le_bytes());}
+
+#[cfg(test)]
+mod tests{
+ use super::*;
+ fn sample<'a>()->ResourceDescription<'a>{ResourceDescription{
+  instance_id:5,critical:true,resource_id:0x100,resource_kind:1,locator_kind:1,
+  address_space_id:1,unit_id:1,locator_base:0x20_0000,locator_length:0x4000,
+  classification:3,ownership_state:2,access_flags:0x0b,sharing_policy:0,
+  lifetime_class:2,release_event:0,owner_kind:5,owner_id:0,consumer_scope_id:0,
+  resource_flags:1,alignment:4096,granularity:4096,attributes:&[],relationships:&[]}}
+ #[test]fn exact_fixed_payload(){let mut b=[0u8;256];let n=sample().encode(&mut b).unwrap();
+  assert_eq!(n,136);assert_eq!(&b[..4],&5u32.to_le_bytes());
+  assert_eq!(&b[24..32],&0x100u64.to_le_bytes());assert_eq!(&b[134..136],&[0;2]);}
+ #[test]fn rejects_overflow_and_bad_owner(){let mut x=sample();x.locator_base=u64::MAX-2;
+  assert_eq!(x.encode(&mut[0;256]),Err(RdrError::InvalidLocator));
+  let mut x=sample();x.owner_kind=1;assert_eq!(x.encode(&mut[0;256]),Err(RdrError::InvalidOwnership));}
+ #[test]fn validates_relationships(){let mut rel=[0u8;24];rel[..8].copy_from_slice(&0x200u64.to_le_bytes());
+  rel[8..10].copy_from_slice(&1u16.to_le_bytes());let mut x=sample();x.relationships=&rel;
+  let mut b=[0u8;256];assert_eq!(x.encode(&mut b).unwrap(),160);rel[16]=1;
+  x.relationships=&rel;assert_eq!(x.encode(&mut b),Err(RdrError::InvalidRelationships));}
+}
