@@ -139,6 +139,8 @@ The ABI does not use pointers between records. Relationships use instance IDs wi
 
 These assignments are provisional. A registry MUST define allocation, deprecation, and vendor-extension rules before they are frozen.
 
+Candidate record schema revisions for the field-level drafts are 1.0 for MRID (type 4), RDR (type 5), KAD (type 6), and RAD (type 7). The binary schemas for Boot Context (type 1), Entry Profile Descriptor (type 2), and Boot Processor Identity (type 3) remain undefined, including their schema revisions. Record schema revisions are independent of the root ABI revision.
+
 ## 6. References and variable-length data
 
 ### 6.1. Record references
