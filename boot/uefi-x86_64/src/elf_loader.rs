@@ -62,6 +62,23 @@ pub struct LoadedKernelImage {
     pub entry: u64,
 }
 
+/// Non-freeing identity for PT_LOAD allocations retained after ExitBootServices.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub struct RetainedKernelImage {
+    segments: [Option<(u64, usize)>; MAX_LOAD_SEGMENTS],
+    count: usize,
+    pub entry: u64,
+}
+
+impl RetainedKernelImage {
+    pub const fn segment_count(&self) -> usize { self.count }
+
+    pub fn allocation_range(&self, index: usize) -> Option<(u64, u64)> {
+        let (base, pages) = self.segments.get(index).copied().flatten()?;
+        Some((base, (pages as u64).checked_mul(PAGE_SIZE)?))
+    }
+}
+
 #[derive(Clone, Copy)]
 struct AllocatedSegment {
     base: core::ptr::NonNull<u8>,
@@ -80,6 +97,18 @@ impl LoadedKernelImage {
 
     pub const fn segment_count(&self) -> usize {
         self.count
+    }
+
+    /// Transfers all PT_LOAD pages to permanent handoff ownership. Dropping
+    /// the returned identity never invokes UEFI Boot Services.
+    pub fn into_retained(self) -> RetainedKernelImage {
+        let mut segments = [None; MAX_LOAD_SEGMENTS];
+        for (index, segment) in self.segments[..self.count].iter().flatten().enumerate() {
+            segments[index] = Some((segment.base.as_ptr() as u64, segment.pages));
+        }
+        let retained = RetainedKernelImage { segments, count: self.count, entry: self.entry };
+        core::mem::forget(self);
+        retained
     }
 }
 
