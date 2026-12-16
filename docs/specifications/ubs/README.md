@@ -18,7 +18,7 @@ This directory contains the normative semantic documents, ABI design work, and e
 ## ABI design
 
 - [UBS Binary ABI Design](abi-design.md) — candidate common wire format, root/CHP revision identity, record framing, parser limits, all seven CHP core-record wire schemas (BCR, EPD, BPIR, MRID, RDR, KAD, RAD), resource ownership transitions, and x86_64/AArch64/RISC-V64 entry-state layouts. Design draft 0.6; not a frozen ABI.
-- [x86_64 Entry ABI Supplement](x86_64-entry-abi.md) — exact x86_64 EPD block layout, entry-register contract, UEFI producer transition, and implementation conformance checklist.\n- [ABI Closure Review](abi-closure-review.md) — normative closure decisions, resolved ambiguities, remaining freeze blockers, and implementation/conformance exit criteria.
+- [x86_64 Entry ABI Supplement](x86_64-entry-abi.md) — exact x86_64 EPD block layout, entry-register contract, UEFI producer transition, and implementation conformance checklist.\n- [x86_64 Entry ABI Review](x86_64-entry-abi-review.md) — Intel/AMD cross-review findings, corrected CR4.MCE/#MC invariant, and remaining manual-verification work.\n- [ABI Closure Review](abi-closure-review.md) — normative closure decisions, resolved ambiguities, remaining freeze blockers, and implementation/conformance exit criteria.
 
 ## Reviews
 
