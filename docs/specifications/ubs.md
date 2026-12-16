@@ -69,6 +69,8 @@ The common contract must not contain assumptions that are true only for one proc
 
 An architecture binding defines the minimum processor-specific conditions required to enter a kernel using UBS. It describes the execution privilege or exception level, register-based handoff convention, stack requirements, address-translation state, cache and coherency expectations, interrupt state, and other architecture-defined preconditions.
 
+The initial architecture-binding design for [x86_64, AArch64, and RISC-V64](ubs/architecture-bindings.md) defines the semantic entry contracts and identifies the register-level and platform-specific details that remain deferred to later ABI supplements.
+
 A binding must state which conditions are guaranteed, which are merely reported, and which remain the kernel's responsibility. It must not imply that all architectures share the same execution mode or translation configuration.
 
 Architecture bindings are deliberately narrow. They describe the mechanics and initial processor state at the entry boundary; they do not redefine the semantics of common UBS data.
@@ -251,7 +253,7 @@ This document establishes the intended architecture, not a finalized wire format
 - the formal memory-region taxonomy and attribute semantics;
 - the complete processor topology and secondary-processor state model;
 - device graph identity, resource relationships, and information provenance;
-- architecture-binding requirements for each supported instruction set;
+- architecture-specific ABI supplements, including exact register assignments, entry-state encodings, and secondary-processor startup protocols;
 - precise handoff-data lifetime and reclamation rules;
 - security evidence representation and trust semantics;
 - extension governance and compatibility policy;
