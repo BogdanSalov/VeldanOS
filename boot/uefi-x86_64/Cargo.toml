@@ -1,0 +1,12 @@
+[package]
+name = "veldan-uefi-x86_64"
+version = "0.1.0"
+edition = "2024"
+publish = false
+
+[[bin]]
+name = "BOOTX64"
+path = "src/main.rs"
+
+[dependencies]
+uefi = { version = "0.34", default-features = false, features = ["alloc", "global_allocator", "panic_handler"] }
