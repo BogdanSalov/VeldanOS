@@ -1293,8 +1293,8 @@ A checksum is not included in the initial root: it is not authentication and doe
 ## 13. Implementation staging
 
 1. Review and freeze common framing (root, record header, offsets, alignment, versioning, limits).
-2. Define exact CHP core record payload layouts.
-3. Define x86_64, AArch64, and RISC-V64 entry ABI supplements.
+2. Cross-review and freeze the seven candidate CHP core record payload layouts and their cross-record invariants.
+3. Validate and freeze the x86_64, AArch64, and RISC-V64 entry profiles and register-state encodings against the architecture manuals.
 4. Publish machine-readable constants and Rust repr(C) wire structs with compile-time size/offset assertions. Parsers MUST still decode little-endian fields explicitly rather than assume host layout.
 5. Build golden fixtures and a strict parser/validator.
 6. Implement a minimal producer/adapter and validate on x86_64, then AArch64 and RISC-V64.
@@ -1307,4 +1307,4 @@ The design is constrained by the CHP Mandatory Semantic Schema, Core Handoff Pro
 For UEFI producers, the adapter must capture the final memory map before successful ExitBootServices, use the matching current map key, preserve descriptor stride/size, and avoid post-transition dependencies on Boot Services. See the [UEFI 2.11 Boot Services specification](https://uefi.org/specs/UEFI/2.11/07_Services_Boot_Services.html).
 
 ---
-**Design status:** This draft contains a proposed common framing architecture and candidate field-level schemas for RDR, MRID, KAD, and RAD. It is not a frozen ABI and MUST NOT be used as an interoperability guarantee until the open decisions in Section 12 are closed.
+**Design status:** This draft contains a proposed common framing architecture and candidate field-level schemas for all seven CHP core records (BCR, EPD, BPIR, MRID, RDR, KAD, and RAD), including architecture-specific entry-state blocks and resource ownership transitions. It is not a frozen ABI and MUST NOT be used as an interoperability guarantee until the open decisions in Section 12 are closed.
