@@ -458,4 +458,52 @@ mod tests{
   rel[8..10].copy_from_slice(&1u16.to_le_bytes());let mut x=sample();x.relationships=&rel;
   let mut b=[0u8;256];assert_eq!(x.encode(&mut b).unwrap(),160);rel[16]=1;
   x.relationships=&rel;assert_eq!(x.encode(&mut b),Err(RdrError::InvalidRelationships));}
+ #[test]fn validates_artifact_release_targets_are_sorted_and_nonzero(){
+  let mut attr=[0u8;32];
+  for (i,id) in [7u64,9].iter().enumerate(){
+   let o=i*16;attr[o..o+2].copy_from_slice(&11u16.to_le_bytes());
+   attr[o+2..o+4].copy_from_slice(&1u16.to_le_bytes());
+   attr[o+4..o+8].copy_from_slice(&8u32.to_le_bytes());
+   attr[o+8..o+16].copy_from_slice(&id.to_le_bytes());
+  }
+  let mut x=sample();x.lifetime_class=4;x.release_event=2;x.attributes=&attr;
+  assert!(x.encode(&mut[0;256]).is_ok());
+  attr[24..32].copy_from_slice(&7u64.to_le_bytes());
+  assert_eq!(x.encode(&mut[0;256]),Err(RdrError::InvalidAttributes));
+  attr[24..32].copy_from_slice(&0u64.to_le_bytes());
+  assert_eq!(x.encode(&mut[0;256]),Err(RdrError::InvalidAttributes));
+ }
+ #[test]fn validates_subsystem_release_target_tuple(){
+  let mut attr=[0u8;24];attr[..2].copy_from_slice(&12u16.to_le_bytes());
+  attr[2..4].copy_from_slice(&1u16.to_le_bytes());attr[4..8].copy_from_slice(&16u32.to_le_bytes());
+  attr[8..12].copy_from_slice(&1u32.to_le_bytes());
+  attr[12..14].copy_from_slice(&1u16.to_le_bytes());
+  attr[16..24].copy_from_slice(&3u64.to_le_bytes());
+  let mut x=sample();x.lifetime_class=5;x.release_event=3;x.attributes=&attr;
+  assert!(x.encode(&mut[0;256]).is_ok());
+  attr[14..16].copy_from_slice(&1u16.to_le_bytes());
+  assert_eq!(x.encode(&mut[0;256]),Err(RdrError::InvalidAttributes));
+ }
+ #[test]fn explicit_external_release_requires_one_authority_relationship(){
+  let mut rel=[0u8;24];rel[..8].copy_from_slice(&0x200u64.to_le_bytes());
+  rel[8..10].copy_from_slice(&6u16.to_le_bytes());
+  let mut x=sample();x.lifetime_class=6;x.release_event=5;x.relationships=&rel;
+  assert!(x.encode(&mut[0;256]).is_ok());
+  x.relationships=&[];
+  assert_eq!(x.encode(&mut[0;256]),Err(RdrError::InvalidLifetime));
+ }
+ #[test]fn validates_future_owner_tuple_and_reserved_fields(){
+  let mut attr=[0u8;56];attr[..2].copy_from_slice(&13u16.to_le_bytes());
+  attr[2..4].copy_from_slice(&1u16.to_le_bytes());attr[4..8].copy_from_slice(&48u32.to_le_bytes());
+  attr[8..10].copy_from_slice(&2u16.to_le_bytes()); // TRANSFERRED_TO_KERNEL
+  attr[10..12].copy_from_slice(&5u16.to_le_bytes()); // KERNEL
+  attr[12..14].copy_from_slice(&1u16.to_le_bytes()); // HANDOFF_COMPLETE
+  attr[28..30].copy_from_slice(&2u16.to_le_bytes()); // authority kind
+  attr[32..40].copy_from_slice(&1u64.to_le_bytes()); // authority id
+  let mut x=sample();x.attributes=&attr;
+  assert!(x.encode(&mut[0;256]).is_ok());
+  attr[30..32].copy_from_slice(&1u16.to_le_bytes());
+  assert_eq!(x.encode(&mut[0;256]),Err(RdrError::InvalidAttributes));
+ }
+
 }
