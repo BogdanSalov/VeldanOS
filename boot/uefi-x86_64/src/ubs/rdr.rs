@@ -233,6 +233,16 @@ mod tests{
  #[test]fn rejects_overflow_and_bad_owner(){let mut x=sample();x.locator_base=u64::MAX-2;
   assert_eq!(x.encode(&mut[0;256]),Err(RdrError::InvalidLocator));
   let mut x=sample();x.owner_kind=1;assert_eq!(x.encode(&mut[0;256]),Err(RdrError::InvalidOwnership));}
+ #[test]fn x86_ram_requires_critical_effective_cache_policy(){
+  let mut attr=[0u8;16];attr[..2].copy_from_slice(&1u16.to_le_bytes());
+  attr[2..4].copy_from_slice(&1u16.to_le_bytes());attr[4..8].copy_from_slice(&2u32.to_le_bytes());
+  attr[8..10].copy_from_slice(&5u16.to_le_bytes());
+  let mut x=sample();x.attributes=&attr;
+  assert_eq!(validate_x86_memory_cache_policy(&x),Ok(()));
+  attr[2..4].copy_from_slice(&0u16.to_le_bytes());
+  assert_eq!(validate_x86_memory_cache_policy(&x),Err(RdrError::InvalidAttributes));
+  x.attributes=&[];assert_eq!(validate_x86_memory_cache_policy(&x),Err(RdrError::InvalidAttributes));
+ }
  #[test]fn requires_exactly_one_mrid_scope_for_address_ranges(){
   let full=super::super::mrid::CoverageEntry{address_space_id:1,coverage_kind:1,
    completeness:1,provenance_kind:2,scope_base:0,scope_length:0,provenance_source_id:0};
