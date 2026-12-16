@@ -664,10 +664,12 @@ All fields are little-endian. Offsets are relative to the beginning of the KAD r
 | 84 | 2 | segment_entry_size | MUST equal 56 |
 | 86 | 2 | segment_count | Number of loaded segment descriptors |
 | 88 | 8 | segments_offset | Record-relative offset to segment descriptor array |
-| 96 | 8 | source_copy_resource_id | RDR resource identity for a retained source/staging copy; zero if none remains |
-| 104 | 8 | reserved | MUST be zero |
+| 96 | 2 | source_copy_count | Number of retained source/staging-copy RDR references |
+| 98 | 2 | source_copy_entry_size | MUST equal 8 when count is non-zero; zero when count is zero |
+| 100 | 4 | reserved | MUST be zero |
+| 104 | 8 | source_copies_offset | Record-relative offset to the u64 resource_id array; zero when count is zero |
 
-The fixed payload occupies [24,112). ABI draft 0.1 requires segment_count to be non-zero and no greater than 4,096; segment_entry_size MUST equal 56. segments_offset MUST be at or after 112, MUST be 8-byte aligned, and the complete array MUST lie within record_size. The array contains exactly segment_count entries. It MUST NOT overlap any other variable-length KAD data. No unaccounted trailing data is permitted; gaps and padding MUST be zero.
+The fixed payload occupies [24,112). ABI draft 0.1 requires segment_count to be non-zero and no greater than 4,096; segment_entry_size MUST equal 56. segments_offset MUST be at or after 112, MUST be 8-byte aligned, and the complete array MUST lie within record_size. The array contains exactly segment_count entries. source_copy_count MUST NOT exceed 4,096. When source_copy_count is zero, source_copy_entry_size and source_copies_offset MUST both be zero. When non-zero, source_copy_entry_size MUST equal 8, source_copies_offset MUST be at or after 112 and 8-byte aligned, and the complete u64 resource_id array MUST lie within record_size. The segment and source-copy arrays MUST NOT overlap. No unaccounted trailing data is permitted; gaps and padding MUST be zero.
 
 artifact_id is unique across the shared KAD/RAD artifact identity namespace in the handoff and MUST be non-zero. It is distinct from RDR resource_id and record instance_id. The KAD artifact identity MUST be the identity used by any artifact relationships or integrity evidence that refers to the loaded kernel.
 
@@ -755,9 +757,9 @@ The entry address and its execution state MUST agree with the actual program cou
 
 #### 7.10.4. Retained source and staging copies
 
-source_copy_resource_id is zero when no source/staging copy remains allocated at handoff. If non-zero, it MUST resolve to exactly one RDR resource describing the retained copy. That RDR independently defines ownership, access, classification, and lifetime. The retained copy MUST NOT be confused with the loaded runtime extents and MUST NOT be included in loaded_size.
+Each source_copies array entry is a non-zero resource_id and MUST resolve to exactly one RDR resource describing one retained source/staging copy. Duplicate resource IDs in the array MUST be rejected. Each referenced RDR independently defines ownership, access, classification, and lifetime. Retained copies MUST NOT be confused with loaded runtime extents and MUST NOT be included in loaded_size. A source-copy resource MAY be the same RDR as a loaded segment backing resource only if the resource's single ownership/access/lifetime contract safely covers both uses; in that case it cannot be reclaimed while any loaded segment still depends on it.
 
-A producer MUST describe all retained source files, compressed images, relocation buffers, or staging copies that remain allocated and relevant to the handoff. If the original source copy was released before handoff, it need not be represented as a retained artifact resource.
+A producer MUST describe all retained source files, compressed images, relocation buffers, or staging copies that remain allocated and relevant to the handoff. If an original source copy was released before handoff, it need not be represented. A source-copy RDR using UNTIL_ARTIFACT_CONSUMED MUST identify the KAD artifact_id through RELEASE_AFTER_ARTIFACT_ID; the KAD image itself is considered consumed for this purpose only after the consumer has validated the loaded image and established that the retained source copy is no longer needed. This rule does not apply to segment backing resources, which MUST remain resident under the KAD segment lifetime requirements.
 
 #### 7.10.5. Cross-record invariants
 
@@ -778,7 +780,7 @@ A producer MUST describe all retained source files, compressed images, relocatio
 
 A consumer MUST validate KAD before using artifact metadata to initialize memory management or security policy. Validation MUST include:
 
-- fixed payload size, schema version, reserved fields, flags, and all array bounds;
+- fixed payload size, schema version, reserved fields, flags, and all array bounds, including source-copy array cardinality and non-overlap;
 - supported architecture and format registry identifiers;
 - representation/count/offset consistency;
 - unique non-zero artifact identity;
@@ -995,7 +997,7 @@ Proposed ABI 1.0 hard maxima for the metadata blob:
 
 A profile MAY impose lower limits but MUST NOT silently raise common hard maxima. Large kernel, initramfs, firmware, and other payload bytes MUST be outside the metadata blob and described by bounded resource/artifact records.
 
-The consumer MUST reject values exceeding limits before allocating memory or iterating over producer-controlled counts. Every variable-length array or TLV sequence in one record MUST contain no more than 4,096 entries, and the sum of all such entries in one record MUST also not exceed 4,096. This applies to MRID coverage entries, KAD segments, RAD payload extents and dependencies, RDR relationships, and RDR attribute TLVs. A profile MAY impose lower limits. The consumer MUST validate count, entry size, multiplication, offset, and end bounds before iterating. Parser work MUST be bounded by validated extent and count.
+The consumer MUST reject values exceeding limits before allocating memory or iterating over producer-controlled counts. Every variable-length array or TLV sequence in one record MUST contain no more than 4,096 entries, and the sum of all such entries in one record MUST also not exceed 4,096. This applies to MRID coverage entries, KAD segments and source-copy references, RAD payload extents and dependencies, RDR relationships, and RDR attribute TLVs. A profile MAY impose lower limits. The consumer MUST validate count, entry size, multiplication, offset, and end bounds before iterating. Parser work MUST be bounded by validated extent and count.
 
 ## 9. Common entry-register proposal
 
