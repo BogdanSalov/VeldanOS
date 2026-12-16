@@ -229,6 +229,7 @@ pub const MAX_TRANSITION_RESERVATIONS: usize = 64;
 pub enum ReservationKind {
     LoaderImage,
     ActiveStack,
+    KernelEntryStack,
     KernelImage,
     KernelFileBuffer,
     HandoffRecords,
