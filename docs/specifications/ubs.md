@@ -264,3 +264,6 @@ This document establishes the intended architecture, not a finalized wire format
 - additional capability profiles and a producer-consumer conformance test suite.
 
 These topics must be specified before implementation-specific ABI definitions are introduced. Until then, this document should be read as the architectural intent and boundary of UBS, not as a frozen binary interface.
+
+
+The mandatory CHP logical schemas and cross-object invariants are defined in [CHP Mandatory Semantic Schema](ubs/chp-mandatory-semantic-schema.md).
