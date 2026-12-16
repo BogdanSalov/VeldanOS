@@ -133,7 +133,7 @@ The initial interoperable profile requires maskable external interrupts disabled
 
 The producer must describe relevant pending-event or routing constraints when known.
 
-The kernel must install a valid IDT and establish its own exception handling before enabling maskable interrupts. It must not rely on firmware or bootloader interrupt handlers remaining usable.
+The producer must provide a valid early IDT covering the architectural exception vectors and mapped executable handlers until the kernel installs its own. The initial profile requires the first 32 IDT gates to be present and valid, with no inherited IST-stack dependency; any non-zero TR selector must identify a valid TSS descriptor. IF=0 does not mask NMI or machine-check events. The kernel must install its own IDT and descriptor/TSS state before enabling external interrupts or relying on privilege transitions.
 
 ### 5.6. Descriptor tables and segmentation
 
@@ -229,7 +229,7 @@ The binding must define the expected DAIF mask state and describe relevant excep
 
 The initial interoperable profile requires IRQ and FIQ to be masked at entry. DAIF masking does not disable synchronous exceptions, SError, or all debug events. The producer must document exception classes that may still be delivered or routed to another exception level; the kernel must establish safe vectors and stacks for the exceptions it may receive.
 
-The kernel must install its own vector table and exception stacks before enabling the corresponding exception classes. It must not depend on a firmware vector table remaining valid.
+The producer must provide a valid 2 KiB-aligned VBAR_ELx vector table with mapped executable handlers until the kernel installs its own vectors. DAIF masking does not prevent synchronous exceptions or all SError/debug events. The kernel must install its own vector table and exception stacks before unmasking exception classes; it must not depend on a firmware vector table remaining valid.
 
 ### 6.7. Cache, coherency, and barriers
 
@@ -308,7 +308,7 @@ The binding must describe relevant `sstatus`, `sie`, `sip`, `stvec`, delegation,
 
 The initial S-mode profile should require supervisor interrupts disabled at entry. The producer must document whether interrupts are delegated to S-mode or remain routed to M-mode or a hypervisor.
 
-The kernel must establish its own trap vector and interrupt policy before enabling interrupts. It must not depend on a firmware trap handler unless an explicit platform service profile requires it.
+The producer must provide a valid Direct-mode stvec/mtvec base with a mapped executable handler until the kernel installs its own trap vector. Global interrupt masking does not prevent synchronous exceptions or all platform-routed events. The kernel must establish its own trap vector and interrupt policy before enabling interrupts; it must not depend on a firmware trap handler unless an explicit platform service profile requires it.
 
 ### 7.7. Memory ordering and cache coherence
 
