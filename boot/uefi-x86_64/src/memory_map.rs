@@ -64,8 +64,8 @@ pub enum MemoryMapError {
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub struct MemoryMapSnapshot {
-    regions: [Option<MemoryRegion>; MAX_MEMORY_REGIONS],
-    count: usize,
+    pub(crate) regions: [Option<MemoryRegion>; MAX_MEMORY_REGIONS],
+    pub(crate) count: usize,
     pub descriptor_size: usize,
     pub descriptor_version: u32,
 }
