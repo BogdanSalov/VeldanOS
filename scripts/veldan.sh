@@ -45,10 +45,13 @@ need() {
 }
 
 build() {
+  need rustc
   need cargo
   mkdir -p "$BUILD_DIR/uefi" "$BUILD_DIR/kernel"
 
-  rustup target add "$UEFI_TARGET" "$KERNEL_TARGET"
+  echo "Using Rust compiler: $(rustc --version)"
+  echo "Using Cargo: $(cargo --version)"
+  echo "Rust targets must already be installed in the active toolchain; rustup is not required."
 
   # Cargo fingerprints dependencies and source files; unchanged crates are
   # reused automatically. Use --release for optimized artifacts.
