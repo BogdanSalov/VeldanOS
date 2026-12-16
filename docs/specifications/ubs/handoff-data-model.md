@@ -132,7 +132,7 @@ Duplicate singleton records are a structural or semantic error. Duplicate identi
 
 ## 5. Record categories
 
-The following categories form the proposed common UBS record taxonomy. They are semantic categories, not final numeric type identifiers. A category may eventually contain several distinct record types.
+The following categories form the common semantic UBS record taxonomy. They do not assign final numeric record identifiers or prescribe the binary representation. They are semantic categories, not final numeric type identifiers. A category may eventually contain several distinct record types.
 
 | Category | Purpose | Typical multiplicity |
 |---|---|---|
