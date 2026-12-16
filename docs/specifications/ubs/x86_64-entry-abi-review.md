@@ -74,7 +74,7 @@ The prior supplement reported IA32_PAT and a three-state MTRR flag, but that pai
 
 Supplement 0.4 now:
 - requires valid PAT encodings and PAT entry 0 = WB;
-- requires active page-table pages to be effectively WB;
+- requires active page-table pages to have a known effective type and records that result per resource;
 - requires one critical effective CACHE_POLICY per relevant memory/MMIO RDR, and requires RDR ranges to be split where effective type changes;
 - prohibits conflicting cacheability aliases;
 - makes clear that MTRR_STATE is status only, not an MTRR map;
