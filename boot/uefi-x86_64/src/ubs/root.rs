@@ -50,9 +50,12 @@ impl HandoffRoot {
         if self.entry_profile_id == 0 || self.entry_profile_major == 0 {
             return Err(RootEncodeError::InvalidEntryProfileIdentity);
         }
-        let total_size = ROOT_HEADER_SIZE.checked_add(records_size)
-            .ok_or(RootEncodeError::SizeOverflow)? as u64;
-        let records_size = u64::try_from(records_size).map_err(|_| RootEncodeError::SizeOverflow)?;
+        let total_size_usize = ROOT_HEADER_SIZE.checked_add(records_size)
+            .ok_or(RootEncodeError::SizeOverflow)?;
+        let total_size = u64::try_from(total_size_usize)
+            .map_err(|_| RootEncodeError::SizeOverflow)?;
+        let records_size = u64::try_from(records_size)
+            .map_err(|_| RootEncodeError::SizeOverflow)?;
         let mut out = [0u8; ROOT_HEADER_SIZE];
         out[0..8].copy_from_slice(&ROOT_MAGIC);
         put16(&mut out, 8, ABI_MAJOR);
