@@ -92,12 +92,9 @@ The producer must not transfer control in a state that contradicts the selected 
 
 The x86_64 binding targets 64-bit mode with the processor executing in IA-32e long mode. The binding must identify the active privilege level and relevant control-state properties.
 
-The initial design should support two explicit translation profiles:
+The initial interoperable profile requires IA-32e long mode with paging enabled. IA-32e mode is not a valid entry state with paging disabled; a transition that temporarily changes paging belongs to a separately specified pre-entry protocol and is not a UBS kernel-entry profile.
 
-- **Paging enabled** — the processor enters with paging active. The binding describes the active translation context sufficiently for the kernel to determine the mapping assumptions that apply to entry and handoff data.
-- **Paging disabled within long-mode transition profile** — reserved for a future precisely specified transition contract. It must not be treated as equivalent to an ordinary 64-bit long-mode entry. A producer cannot select this profile until its exact architectural preconditions are standardized.
-
-The initial interoperable profile should be Paging enabled. The exact relationship between the kernel image's link address, runtime virtual address, physical load address, and active mappings must be explicit.
+The binding must describe the active translation context sufficiently for the kernel to determine the mapping assumptions that apply to the entry point, stack, handoff root, and referenced data. The exact relationship between the kernel image's link address, runtime virtual address, physical load address, and active mappings must be explicit.
 
 ### 5.2. Privilege and control state
 
@@ -132,9 +129,9 @@ The stack resource must be described in the Memory and Resource Model. A kernel 
 
 ### 5.5. Interrupts and exceptions
 
-The initial interoperable profile should require maskable interrupts disabled at entry. The binding must separately define the expected state of NMI and other non-maskable events to the extent that the platform can guarantee it.
+The initial interoperable profile requires maskable external interrupts disabled at entry (the architectural IF state). This does not mask NMI, machine-check conditions, or other non-maskable events. A producer must not promise that NMI cannot occur; it must describe any platform-specific NMI routing or handling constraints that it can establish. The kernel must provide a safe early path for architecturally possible non-maskable events before relying on normal interrupt infrastructure.
 
-The producer must describe any exception or interrupt state that could make early execution unsafe, including relevant pending-event or routing constraints when known.
+The producer must describe relevant pending-event or routing constraints when known.
 
 The kernel must install a valid IDT and establish its own exception handling before enabling maskable interrupts. It must not rely on firmware or bootloader interrupt handlers remaining usable.
 
@@ -230,7 +227,7 @@ The kernel must not rely on a firmware exception stack or an undocumented stack 
 
 The binding must define the expected DAIF mask state and describe relevant exception routing and vector-base assumptions.
 
-The initial interoperable profile should require ordinary maskable exceptions to be masked at entry. The producer must document any exception classes that may still be delivered or routed to another exception level.
+The initial interoperable profile requires IRQ and FIQ to be masked at entry. DAIF masking does not disable synchronous exceptions, SError, or all debug events. The producer must document exception classes that may still be delivered or routed to another exception level; the kernel must establish safe vectors and stacks for the exceptions it may receive.
 
 The kernel must install its own vector table and exception stacks before enabling the corresponding exception classes. It must not depend on a firmware vector table remaining valid.
 
@@ -244,7 +241,7 @@ Where the platform has non-coherent DMA agents, the device and resource models m
 
 ### 6.8. Floating-point and SIMD state
 
-The binding must describe the availability and enablement of FP/SIMD facilities and relevant access-control state. The initial conservative profile should require the kernel to establish its own FP/SIMD policy before use.
+The binding must describe the availability and enablement of FP/SIMD facilities and relevant access-control state. The initial conservative profile requires the kernel to establish its own FP/SIMD policy before use. Capability, access permission, trap configuration, and validity of saved register state are separate properties.
 
 Optional extensions such as SVE and SME must be represented as capabilities with explicit vector-length or state-management constraints where applicable. Their presence must not be inferred from the base AArch64 identity.
 
@@ -323,7 +320,7 @@ The producer must ensure that the kernel image and handoff writes are visible to
 
 ### 7.8. Floating-point and vector state
 
-The binding must describe the implemented and enabled state of floating-point and vector extensions, including relevant status fields and context-management expectations.
+The binding must describe the implemented and enabled state of floating-point and vector extensions, including relevant status fields and context-management expectations. In particular, extension presence, current privilege-level access, and whether the initial register state is valid for use must be reported separately.
 
 The initial conservative profile should require the kernel to establish its own policy and initialize state before using optional floating-point or vector facilities. Vector length and state size must be represented as capabilities where the vector extension is available.
 
