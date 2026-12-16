@@ -295,12 +295,12 @@ UEFI 2.11 specifies that x64 Boot Services execute in 64-bit long mode with pagi
 
 A conforming UEFI producer MUST:
 1. perform all required UEFI file, GOP, protocol, and memory-map operations before successful ExitBootServices;
-2. allocate and initialize the kernel image, handoff records, stack, early GDT/IDT, exception handlers, and page-table pages before obtaining the final memory map;
+2. allocate and initialize the kernel image, handoff records, entry stack, four IST stacks, 104-byte TSS, early GDT/IDT, exception handlers, and page-table pages before obtaining the final memory map;
 3. obtain the current memory map and pass its matching MapKey to ExitBootServices;
 4. on successful ExitBootServices, make no further Boot Services calls;
 5. establish its own final page-table mappings and the complete translation-resource inventory, without assuming that firmware mappings outside the UEFI-defined identity-mapped memory-map regions remain valid;
-6. establish the final GDT, IDT, segment state, CR0/CR3/CR4/EFER state, FS/GS base state, and RFLAGS required by this supplement;
-7. disable maskable interrupts and establish the early exception path before transfer;
+6. establish the final GDT, load the 64-bit TSS with LTR, verify the busy TSS descriptor, establish the final IDT and segment state, and set the CR0/CR3/CR4/EFER state, FS/GS base state, and RFLAGS required by this supplement;
+7. disable maskable interrupts and establish the complete GDT/TSS/IST/IDT early exception path before transfer;
 8. validate the complete UBS handoff against the selected profile before the non-returning jump.
 
 The producer MUST NOT treat firmware's initial CR3, GDT, IDT, or interrupt state as the final kernel state. UEFI Runtime Services are not part of this baseline and MUST NOT be called after transfer unless a separately selected contract explicitly describes them.
