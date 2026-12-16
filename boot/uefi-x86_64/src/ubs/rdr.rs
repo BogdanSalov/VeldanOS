@@ -305,7 +305,7 @@ fn validate_attributes(r: &ResourceDescription<'_>) -> Result<(), RdrError> {
                         return Err(RdrError::InvalidAttributes),
                     2 if owner_kind != 5 =>
                         return Err(RdrError::InvalidAttributes),
-                    3 if owner_kind == 0 || sharing == 0 || sharing == 5 =>
+                    3 if owner_kind == 0 || owner_id == 0 || sharing == 0 || sharing == 5 =>
                         return Err(RdrError::InvalidAttributes),
                     4 if !matches!(owner_kind, 2..=4 | 6) || owner_id == 0 =>
                         return Err(RdrError::InvalidAttributes),
@@ -317,6 +317,7 @@ fn validate_attributes(r: &ResourceDescription<'_>) -> Result<(), RdrError> {
                         && (r.resource_kind != 1 || r.classification != 1 || state != 2)
                     || access & 0x20 != 0
                         && (state != 2 || !matches!(r.lifetime_class, 2..=6))
+                    || r.resource_flags & (1 << 3) != 0 && access & (1 << 3) == 0
                     || event == 0 || (7..=0x7fff).contains(&event) {
                     return Err(RdrError::InvalidAttributes);
                 }
