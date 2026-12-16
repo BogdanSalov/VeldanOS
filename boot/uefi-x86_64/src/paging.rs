@@ -149,6 +149,22 @@ pub enum PagingError {
     InvalidPageTableEntry,
 }
 
+/// Exact physical extent consumed by a completed page-table hierarchy.
+/// The arena may be larger than this extent; only used_pages are page-table
+/// pages reachable from the root constructed by this builder.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub struct PageTableLayout {
+    pub root_physical_address: u64,
+    pub used_pages: usize,
+    pub capacity_pages: usize,
+}
+
+impl PageTableLayout {
+    pub fn used_length(self) -> Option<u64> {
+        (self.used_pages as u64).checked_mul(PAGE_SIZE)
+    }
+}
+
 pub struct PageTableBuilder<'a> {
     arena: &'a mut [u64],
     arena_physical_base: u64,
@@ -216,6 +232,16 @@ impl<'a> PageTableBuilder<'a> {
 
     pub const fn arena_page_capacity(&self) -> usize {
         self.arena.len() / ENTRIES_PER_TABLE
+    }
+
+    /// Reports the root and exact used/capacity extents without exposing the
+    /// mutable arena. Capture this after the final mapping has been inserted.
+    pub const fn layout(&self) -> PageTableLayout {
+        PageTableLayout {
+            root_physical_address: self.arena_physical_base,
+            used_pages: self.allocated_pages,
+            capacity_pages: self.arena_page_capacity(),
+        }
     }
 
     /// Maps an aligned physical range at an aligned virtual address.
@@ -366,6 +392,20 @@ mod tests {
 
     #[repr(align(4096))]
     struct AlignedArena([u64; 4096]);
+
+    #[test]
+    fn reports_exact_used_page_table_extent_separately_from_arena_capacity() {
+        let mut memory = AlignedArena([0; 4096]);
+        let mut builder = PageTableBuilder::new(&mut memory.0, 0x10_0000, true).unwrap();
+        builder.map_range(0x20_0000, 0x20_0000, PAGE_SIZE,
+            PagePermissions::READ_EXECUTE).unwrap();
+        assert_eq!(builder.layout(), PageTableLayout {
+            root_physical_address: 0x10_0000,
+            used_pages: 4,
+            capacity_pages: 8,
+        });
+        assert_eq!(builder.layout().used_length(), Some(4 * PAGE_SIZE));
+    }
 
     #[test]
     fn maps_identity_pages_with_read_execute_permissions() {
