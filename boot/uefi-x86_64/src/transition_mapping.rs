@@ -195,4 +195,27 @@ mod tests {
             PagePermissions::READ_ONLY, MappingKind::LoaderData),
             Err(MappingPlanError::UnalignedRange));
     }
+    #[test]
+    fn computes_safe_table_arena_upper_bound() {
+        let mut plan = TransitionMappingPlan::new();
+        plan.add_identity(0x20_0000, 0x20_0000, PagePermissions::READ_EXECUTE,
+            MappingKind::KernelText).unwrap();
+        // PML4 + one PDPT + one PD + two PTs.
+        assert_eq!(plan.required_table_pages_upper_bound(), Ok(5));
+    }
+
+    #[test]
+    fn populates_low_level_page_table_builder() {
+        use crate::paging::{PageTableBuilder, ENTRIES_PER_TABLE};
+        #[repr(align(4096))]
+        struct Arena([u64; ENTRIES_PER_TABLE * 8]);
+        let mut memory = Arena([0; ENTRIES_PER_TABLE * 8]);
+        let mut plan = TransitionMappingPlan::new();
+        plan.add_identity(0x20_0000, PAGE_SIZE, PagePermissions::READ_EXECUTE,
+            MappingKind::KernelText).unwrap();
+        let mut builder = PageTableBuilder::new(&mut memory.0, 0x10_0000, true).unwrap();
+        plan.populate(&mut builder).unwrap();
+        assert_eq!(builder.allocated_table_pages(), 4);
+    }
+
 }
