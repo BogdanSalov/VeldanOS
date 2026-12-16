@@ -8,7 +8,7 @@
 
 UBS is technically implementable as a loader-to-kernel contract. None of its central concepts requires a new hardware feature: typed handoff records, normalized memory maps, processor inventories, device descriptions, artifact references, and security evidence can be constructed by software running in existing boot environments.
 
-However, the current UBS corpus defines a **normative semantic CHP baseline plus an unfrozen candidate binary ABI**. ABI design draft 0.3 proposes common framing, all seven core wire layouts, finite parser limits, cross-record rules, and initial architecture entry-state blocks. The remaining interoperability blockers are registry/profile freeze, architecture-manual verification, canonical error categories, golden fixtures, and independent producer/consumer implementations. Two independently developed binary implementations cannot yet claim interoperability from the draft alone.
+However, the current UBS corpus defines a **normative semantic CHP baseline plus an unfrozen candidate binary ABI**. ABI design draft 0.4 proposes common framing, all seven core wire layouts, finite parser limits, cross-record rules, and initial architecture entry-state blocks. The remaining interoperability blockers are registry/profile freeze, architecture-manual verification, canonical error categories, golden fixtures, and independent producer/consumer implementations. Two independently developed binary implementations cannot yet claim interoperability from the draft alone.
 
 The practical path is to define a small mandatory core, an exact binary ABI, and import adapters for existing boot protocols. The adapter does not have to be part of the upstream bootloader: it may be an early entry shim linked into the kernel image or a separate second-stage loader. The source loader must be modified only when no downstream stage can obtain mandatory inputs or establish the required final entry state. Optional records and capability profiles then allow richer platforms without making the base contract impossible for simple loaders.
 
@@ -31,7 +31,7 @@ The same common handoff can be used by firmware-mediated, native-loader, chainlo
 
 ### 2.2. Candidate ABI exists; independent interoperability is not yet established
 
-ABI design draft 0.3 now proposes a complete common root and record framing, fixed and variable layouts for all seven CHP core records (BCR, EPD, BPIR, MRID, RDR, KAD, RAD), candidate identifiers and enumerations, bounded parser limits, cross-record invariants, and x86_64/AArch64/RISC-V64 entry-state blocks. The layouts are sufficiently detailed to begin a reference parser and fixture generator, but they remain draft proposals rather than a frozen interoperability contract.
+ABI design draft 0.4 now proposes a complete common root and record framing, fixed and variable layouts for all seven CHP core records (BCR, EPD, BPIR, MRID, RDR, KAD, RAD), candidate identifiers and enumerations, bounded parser limits, cross-record invariants, and x86_64/AArch64/RISC-V64 entry-state blocks. The layouts are sufficiently detailed to begin a reference parser and fixture generator, but they remain draft proposals rather than a frozen interoperability contract.
 
 The remaining blockers for independent implementations are:
 
@@ -249,7 +249,7 @@ A checksum can detect accidental corruption but is not authentication. Cryptogra
 
 The recommended order from the current repository state is:
 
-1. Complete the cross-document and mechanical audit of ABI design draft 0.3; reconcile every remaining mismatch with the normative CHP semantic documents.
+1. Complete the cross-document and mechanical audit of ABI design draft 0.4; reconcile every remaining mismatch with the normative CHP semantic documents.
 2. Freeze common and extension registries, the root/profile revision rules, and all seven core record layouts.
 3. Complete architecture-manual review and freeze the initial x86_64, AArch64, and RISC-V64 entry profiles.
 4. Define canonical parser error categories and publish language-neutral golden fixtures, including malformed-input cases.
