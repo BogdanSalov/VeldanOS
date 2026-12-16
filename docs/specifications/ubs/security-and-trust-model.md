@@ -391,3 +391,22 @@ The following invariants guide future normative work:
 ## 22. Status
 
 This document is a design proposal within the UBS specification set. It defines logical semantics and design constraints, not a frozen binary representation. Normative requirements, record identifiers, registries, and architecture/platform bindings will be established in later revisions.
+
+## 23. Normative security and trust requirements
+
+Security evidence is optional in baseline CHP. When supplied or required by a selected security profile:
+
+- **UBS-SEC-001:** Assertion, integrity, authentication, verification, measurement, attestation, and trust decision MUST be distinct claims.
+- **UBS-SEC-002:** A claim MUST identify subject, issuer/authority, scope, result, and provenance as required by its type; an unqualified “secure” boolean is insufficient.
+- **UBS-SEC-003:** Absence of evidence MUST mean no evidence supplied/available, never successful verification.
+- **UBS-SEC-004:** A digest MUST NOT prove authenticity; a signature is trusted only under an applicable trust anchor and policy decision.
+- **UBS-SEC-005:** Secure Boot, Measured Boot, attestation, and runtime enforcement MUST NOT be inferred from one another.
+- **UBS-SEC-006:** Measurement evidence MUST identify measured subject, algorithm, event/order, and associated evidence/log; measurement alone does not imply policy acceptance.
+- **UBS-SEC-007:** Verification MUST bind to exact bytes/representation; later mutation/transformation MUST be recorded and cannot inherit verification without a defined chain.
+- **UBS-SEC-008:** Producer identity, source protocol, authority, and trustworthiness MUST remain distinct; provenance is not authentication.
+- **UBS-SEC-009:** Trust anchors, keys, revocation, and policy versions MUST be scoped to the evaluating trust domain.
+- **UBS-SEC-010:** Handoff integrity MUST bind to the exact snapshot/boot instance; replay resistance MUST be claimed only with freshness evidence.
+- **UBS-SEC-011:** Guest claims MUST describe guest-visible evidence only.
+- **UBS-SEC-012:** DMA/IOMMU isolation claims MUST state scope, configuration, and authority; mere IOMMU presence is insufficient.
+- **UBS-SEC-013:** Secrets MUST NOT appear in ordinary diagnostic/provenance records; secret-bearing extensions require explicit confidentiality/access/lifetime rules.
+- **UBS-SEC-014:** Mandatory security-profile failures MUST NOT be silently downgraded; malformed critical evidence MUST be rejected.
