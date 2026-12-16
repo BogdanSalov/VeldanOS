@@ -17,7 +17,7 @@ This directory contains the normative semantic documents, ABI design work, and e
 
 ## ABI design
 
-- [UBS Binary ABI Design](abi-design.md) — initial proposal for the common wire format, root and record framing, references, parser limits, core record taxonomy, architecture entry-register convention, and the candidate field-level Resource Description Record (RDR) and Memory/Resource Inventory Descriptor (MRID) schemas. This is a design draft, not a frozen ABI.
+- [UBS Binary ABI Design](abi-design.md) — initial proposal for the common wire format, root and record framing, references, parser limits, core record taxonomy, architecture entry-register convention, and the candidate field-level Resource Description Record (RDR) Memory/Resource Inventory Descriptor (MRID), and Kernel Artifact Descriptor (KAD) schemas. This is a design draft, not a frozen ABI.
 
 ## Reviews
 
@@ -28,4 +28,4 @@ This directory contains the normative semantic documents, ABI design work, and e
 
 The Core Handoff Profile and CHP Mandatory Semantic Schema define the normative semantic baseline for CHP. The completed [CHP Semantic Closure Review](semantic-closure-review.md) records the final cross-document reconciliation and readiness decision. The referenced model documents define normative requirements for the concepts they govern, including optional data when present.
 
-The binary ABI is being designed separately. The current ABI design draft proposes framing, encoding rules, and initial field-level core-record schemas, but does not freeze the wire contract. Numeric identifiers, payload layouts, parser limits, and exact architecture register/state conventions remain subject to review and independent interoperability testing.
+The binary ABI is being designed separately. The current ABI design draft proposes framing, encoding rules, and initial field-level core-record schemas for RDR, MRID, and KAD, but does not freeze the wire contract. Numeric identifiers, payload layouts, parser limits, and exact architecture register/state conventions remain subject to review and independent interoperability testing.
