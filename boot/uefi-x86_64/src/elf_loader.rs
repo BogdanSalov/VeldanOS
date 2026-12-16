@@ -292,8 +292,68 @@ fn validate_segment(segment: LoadSegment) -> Result<PlannedSegment, LoadPlanErro
 mod tests {
     use super::*;
 
+    fn fixture(image_type: u16, flags: u32) -> [u8; 120] {
+        let mut bytes = [0u8; 120];
+        bytes[0..4].copy_from_slice(b"\\x7fELF");
+        bytes[4] = 2; // ELFCLASS64
+        bytes[5] = 1; // ELFDATA2LSB
+        bytes[6] = 1; // EV_CURRENT
+        bytes[16..18].copy_from_slice(&image_type.to_le_bytes());
+        bytes[18..20].copy_from_slice(&0x3eu16.to_le_bytes());
+        bytes[20..24].copy_from_slice(&1u32.to_le_bytes());
+        bytes[24..32].copy_from_slice(&0x20_0000u64.to_le_bytes());
+        bytes[32..40].copy_from_slice(&64u64.to_le_bytes());
+        bytes[52..54].copy_from_slice(&64u16.to_le_bytes());
+        bytes[54..56].copy_from_slice(&56u16.to_le_bytes());
+        bytes[56..58].copy_from_slice(&1u16.to_le_bytes());
+
+        let ph = &mut bytes[64..120];
+        ph[0..4].copy_from_slice(&1u32.to_le_bytes()); // PT_LOAD
+        ph[4..8].copy_from_slice(&flags.to_le_bytes());
+        ph[8..16].copy_from_slice(&0u64.to_le_bytes());
+        ph[16..24].copy_from_slice(&0x20_0000u64.to_le_bytes());
+        ph[24..32].copy_from_slice(&0x20_0000u64.to_le_bytes());
+        ph[32..40].copy_from_slice(&120u64.to_le_bytes());
+        ph[40..48].copy_from_slice(&4096u64.to_le_bytes());
+        ph[48..56].copy_from_slice(&4096u64.to_le_bytes());
+        bytes
+    }
+
     #[test]
-    fn rejects_writable_executable_segments() {
+    fn rejects_et_dyn_until_relocation_model_is_defined() {
+        let bytes = fixture(3, 5);
+        let image = ElfImage::parse(&bytes).expect("well-formed ET_DYN");
+        assert_eq!(
+            ElfLoadPlan::build(&image),
+            Err(LoadPlanError::UnsupportedRelocatableImage),
+        );
+    }
+
+    #[test]
+    fn rejects_writable_executable_segment() {
+        let bytes = fixture(2, 7);
+        let image = ElfImage::parse(&bytes).expect("well-formed ELF");
+        assert_eq!(
+            ElfLoadPlan::build(&image),
+            Err(LoadPlanError::InvalidSegmentFlags),
+        );
+    }
+
+    #[test]
+    fn materialize_copies_file_bytes_and_zero_fills_bss() {
+        let bytes = fixture(2, 5);
+        let image = ElfImage::parse(&bytes).expect("well-formed ELF");
+        let plan = ElfLoadPlan::build(&image).expect("valid load plan");
+        let mut destination = [0xa5u8; 4096];
+
+        plan.materialize(&bytes, &mut destination).expect("materialize");
+
+        assert_eq!(&destination[..bytes.len()], &bytes);
+        assert!(destination[bytes.len()..].iter().all(|byte| *byte == 0));
+    }
+
+    #[test]
+    fn rejects_writable_executable_segment_at_field_level() {
         let segment = LoadSegment {
             file_range: 0..16,
             virtual_address: 0x20_0000,
