@@ -63,7 +63,9 @@ impl<'a> ElfImage<'a> {
         let phoff = usize::try_from(read_u64(bytes, 32)?).map_err(|_| ElfError::ArithmeticOverflow)?;
         let phentsize = read_u16(bytes, 54)? as usize;
         let phnum = read_u16(bytes, 56)? as usize;
-        if phentsize != PROGRAM_HEADER_SIZE || phnum == 0 || phnum > MAX_PROGRAM_HEADERS {\n            return Err(ElfError::InvalidHeader);\n        }
+        if phentsize != PROGRAM_HEADER_SIZE || phnum == 0 || phnum > MAX_PROGRAM_HEADERS {
+            return Err(ElfError::InvalidHeader);
+        }
         let phbytes = phentsize.checked_mul(phnum).ok_or(ElfError::ArithmeticOverflow)?;
         let phend = phoff.checked_add(phbytes).ok_or(ElfError::ArithmeticOverflow)?;
         if phoff < ELF_HEADER_SIZE || phend > bytes.len() { return Err(ElfError::Truncated); }
