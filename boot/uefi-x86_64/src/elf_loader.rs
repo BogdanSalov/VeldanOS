@@ -95,10 +95,9 @@ impl ElfLoadPlan {
             image_end: 0,
         };
 
-        for index in 0..u16::MAX as usize {
+        for index in 0..image.program_header_count() {
             let Some(segment) = image.program_header(index)
                 .map_err(|_| LoadPlanError::ArithmeticOverflow)? else {
-                if index >= image.program_header_count() { break; }
                 continue;
             };
             if plan.count == MAX_LOAD_SEGMENTS {
