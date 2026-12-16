@@ -41,7 +41,7 @@ pub struct MachineStateSnapshot {
     pub dr7: u64,
 }
 
-impl MachineStateSnapshot {
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]\npub enum EntryStateError { InvalidCr0, InvalidCr4, InvalidEfer, InvalidRflags }\n\nimpl MachineStateSnapshot {
     /// Captures the currently executing processor state at CPL0.
     ///
     /// SAFETY: privileged register reads require ring 0. The UEFI x64
@@ -98,7 +98,29 @@ impl MachineStateSnapshot {
     pub const fn long_mode_active(&self) -> bool { self.efer & (1 << 10) != 0 }
     pub const fn nx_enabled(&self) -> bool { self.efer & (1 << 11) != 0 }
     pub const fn five_level_paging(&self) -> bool { self.cr4 & (1 << 12) != 0 }
-    pub const fn fred_enabled(&self) -> bool { self.cr4 & (1u64 << 32) != 0 }
+
+    /// Checks the mandatory architectural subset for the initial four-level
+    /// long-mode CPL0 profile. Optional SMEP/SMAP/PCID state is validated by
+    /// the profile encoder separately; this routine never changes registers.
+    pub fn validate_four_level_entry_baseline(&self) -> Result<(), EntryStateError> {
+        const CR0_REQUIRED: u64 = (1 << 0) | (1 << 1) | (1 << 5) | (1 << 16) | (1 << 31);
+        const CR0_FORBIDDEN: u64 = (1 << 2) | (1 << 3) | (1 << 18) | (1 << 29) | (1 << 30);
+        const CR4_REQUIRED: u64 = (1 << 5) | (1 << 6); // PAE and MCE
+        const CR4_FORBIDDEN: u64 = (1 << 12) | (1 << 17) | (1 << 22) | (1 << 24) | (1 << 25);
+        const EFER_REQUIRED: u64 = (1 << 10) | (1 << 11); // LMA and NXE
+        const EFER_FORBIDDEN: u64 = 1; // SCE
+        if self.cr0 & CR0_REQUIRED != CR0_REQUIRED || self.cr0 & CR0_FORBIDDEN != 0 {
+            return Err(EntryStateError::InvalidCr0);
+        }
+        if self.cr4 & CR4_REQUIRED != CR4_REQUIRED || self.cr4 & CR4_FORBIDDEN != 0 {
+            return Err(EntryStateError::InvalidCr4);
+        }
+        if self.efer & EFER_REQUIRED != EFER_REQUIRED || self.efer & EFER_FORBIDDEN != 0 {
+            return Err(EntryStateError::InvalidEfer);
+        }
+        if self.rflags != 0x2 { return Err(EntryStateError::InvalidRflags); }
+        Ok(())
+    }
 }
 
 unsafe fn read_msr(index: u32) -> u64 {
@@ -142,6 +164,6 @@ mod tests {
         assert!(state.long_mode_active());
         assert!(state.nx_enabled());
         assert!(state.five_level_paging());
-        assert!(!state.fred_enabled());
+        assert_eq!(state.validate_four_level_entry_baseline(), Err(EntryStateError::InvalidCr4));
     }
 }
