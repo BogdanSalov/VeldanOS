@@ -1,7 +1,8 @@
 # UBS Core Handoff Profile (CHP)
 
 **Status:** Normative semantic conformance profile; binary ABI not yet frozen  
-**Profile identifier:** `ubs.core` (provisional symbolic identifier; no numeric wire identifier assigned)  
+**Profile identifier:** `ubs.core` (symbolic identity; candidate wire mapping `chp_id = 1` is defined in the ABI draft)  
+**CHP revision:** 1.0 (candidate semantic revision)  
 **Applies to:** x86_64, AArch64, and RISC-V64 architecture bindings  
 **Purpose:** Minimum interoperable loader-to-kernel handoff
 
