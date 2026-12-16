@@ -205,7 +205,7 @@ For an MMU-enabled profile, the binding must provide enough information to estab
 - whether the kernel image and handoff are mapped and with what access permissions;
 - relevant cacheability and shareability attributes.
 
-The candidate EPD layout represents the active translation regime, root address, granule, and every RDR resource backing the active translation structures. This description is sufficient to validate the entry mappings but does not require the consumer to adopt the producer's page tables; the kernel may establish its own translation regime after safely entering.
+The candidate EPD layout represents the active translation regime, root address, granule, and every RDR resource backing the active translation structures. For a guest entering at EL1, it describes guest-visible stage-1 tables in guest-physical space only; hypervisor-private stage-2 tables and EL2 registers are not exposed as guest resources. For bare-metal EL1 or EL2 entry, the selected profile describes the corresponding stage-1 regime. This description is sufficient to validate the entry mappings but does not require the consumer to adopt the producer's page tables; the kernel may establish its own translation regime after safely entering.
 
 The initial interoperable design should favor an explicit MMU state and a kernel-owned transition path. A producer must not imply that its page tables are suitable for long-term kernel operation.
 
