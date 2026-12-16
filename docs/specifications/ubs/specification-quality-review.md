@@ -144,7 +144,7 @@ Therefore:
 
 This limitation must be stated rather than presenting documentation review as implementation proof.
 
-## 6. Specification quality requirements before normative publication
+## 6. Specification quality requirements for ABI normative publication
 
 Each normative UBS document must contain, where applicable:
 
