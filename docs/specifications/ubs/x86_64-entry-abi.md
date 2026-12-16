@@ -188,6 +188,20 @@ The GDT MUST begin with the mandatory eight-byte null descriptor at byte offset 
 
 Entry 2 and entry 3 (byte offsets 16..31) MUST form the 16-byte 64-bit TSS descriptor. Before LTR the descriptor MUST be an available 64-bit TSS descriptor (type 9); the producer MUST execute LTR with selector 0x0010 after installing the final GDT. At handoff the descriptor MUST be busy (type 0xB), present, DPL=0, S=0, G=0, and have all reserved/AVL/flag bits zero. Its base MUST be a canonical, 16-byte-aligned linear address. Its limit MUST equal 0x0067 (104-byte TSS minus one). The descriptor's high reserved dword MUST be zero. The TR hidden descriptor cache MUST correspond to this descriptor, and TR_SELECTOR MUST equal 0x0010. A busy descriptor at handoff is evidence that LTR was executed; merely writing a busy descriptor without successfully loading TR does not satisfy the profile.
 
+The 16-byte TSS descriptor wire layout is fixed:
+| Descriptor byte offset | Size | Field | Required value |
+|---:|---:|---|---|
+| 0 | 2 | LIMIT[15:0] | 0x0067 |
+| 2 | 2 | BASE[15:0] | TSS base bits 15:0 |
+| 4 | 1 | BASE[23:16] | TSS base bits 23:16 |
+| 5 | 1 | ACCESS | 0x89 before LTR; 0x8B at handoff |
+| 6 | 1 | LIMIT[19:16] / FLAGS | limit high nibble 0; flags nibble 0 |
+| 7 | 1 | BASE[31:24] | TSS base bits 31:24 |
+| 8 | 4 | BASE[63:32] | TSS base bits 63:32 |
+| 12 | 4 | RESERVED | 0 |
+
+
+
 GDTR_BASE MUST be canonical under LINEAR_ADDRESS_BITS and 8-byte aligned. GDTR_LIMIT MUST be at least 31 and GDTR_LIMIT+1 MUST be a multiple of 8. The GDT MUST be mapped readable and covered in full by a critical MEMORY RDR in KERNEL_VIRTUAL. The GDT MUST remain mapped until Auren installs its own GDT. The producer MAY make the GDT mapping read-only after the accessed code descriptor and busy TSS descriptor are finalized.
 
 SS_SELECTOR is fixed to the null selector. This is valid for the initial CPL0 64-bit profile; the kernel MUST load a valid SS before any transition to compatibility mode or any execution context that requires a non-null SS. DS, ES, FS, and GS selectors MUST be null/unusable. IA32_FS_BASE, IA32_GS_BASE, and IA32_KERNEL_GS_BASE MUST all be zero. LDTR MUST be unusable (null selector).
@@ -221,6 +235,19 @@ The TSS MUST be mapped readable and covered by a critical MEMORY RDR in KERNEL_V
 ## 9. Early exception contract
 
 The IDT MUST contain all 32 architectural exception vectors (0 through 31). Each entry MUST be a 16-byte 64-bit interrupt gate (TYPE=0xE), present, DPL=0, and have all reserved bits zero. Trap gates, task gates, call gates, and legacy 16/32-bit gate encodings are not permitted. Every gate's code selector MUST equal CS_SELECTOR (0x0008). Every handler offset MUST be canonical under LINEAR_ADDRESS_BITS, mapped, executable, and covered by a critical MEMORY RDR with READ|EXECUTE access.
+
+Each 16-byte IDT gate has this exact byte layout:
+| Gate byte offset | Size | Field | Required value |
+|---:|---:|---|---|
+| 0 | 2 | OFFSET[15:0] | Handler address bits 15:0 |
+| 2 | 2 | SELECTOR | 0x0008 |
+| 4 | 1 | IST | 0 for ordinary vectors; 1..4 per fixed assignment below; bits 7:3 zero |
+| 5 | 1 | ATTRIBUTES | 0x8E (P=1, DPL=0, TYPE=0xE) |
+| 6 | 2 | OFFSET[31:16] | Handler address bits 31:16 |
+| 8 | 4 | OFFSET[63:32] | Handler address bits 63:32 |
+| 12 | 4 | RESERVED | 0 |
+
+
 
 The IST assignments are fixed:
 - vector 8 (#DF): IST1;
