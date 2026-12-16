@@ -68,6 +68,21 @@ struct AllocatedSegment {
     pages: usize,
 }
 
+impl LoadedKernelImage {
+    /// Returns the page-rounded physical allocation backing a loaded PT_LOAD.
+    /// This is the exact allocation extent, not merely p_memsz.
+    pub fn allocation_range(&self, index: usize) -> Option<(u64, u64)> {
+        let segment = self.segments.get(index).copied().flatten()?;
+        let start = segment.base.as_ptr() as u64;
+        let length = (segment.pages as u64).checked_mul(PAGE_SIZE)?;
+        Some((start, length))
+    }
+
+    pub const fn segment_count(&self) -> usize {
+        self.count
+    }
+}
+
 impl Drop for LoadedKernelImage {
     fn drop(&mut self) {
         // Before ExitBootServices, this releases allocations on an aborted
