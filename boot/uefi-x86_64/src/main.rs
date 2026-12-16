@@ -7,6 +7,9 @@ use veldan_uefi_x86_64::{
     elf_loader::ElfLoadPlan,
     kernel_file::{load_kernel, KERNEL_PATH},
     memory_map::{MemoryMapSnapshot, ReservationKind, TransitionMemoryPlan},
+    descriptor_tables::{EarlyDescriptorTables, StackRange},
+    exception_handlers,
+    transition_resources::PageAllocation,
 };
 
 #[entry]
@@ -43,6 +46,49 @@ fn main() -> Status {
     drop(image);
     drop(kernel);
 
+    // Allocate stable backing pages for the initial stack and descriptor state.
+    // The descriptor table object is placed in its own page; its TSS descriptor
+    // is built against the actual TSS field address inside that allocation.
+    let mut entry_stack_allocation = match PageAllocation::allocate(4) {
+        Ok(allocation) => allocation,
+        Err(_) => return Status::OUT_OF_RESOURCES,
+    };
+    let entry_stack = StackRange {
+        base: entry_stack_allocation.physical_start(),
+        length: entry_stack_allocation.length(),
+    };
+
+    let mut ist_allocations = [
+        match PageAllocation::allocate(1) { Ok(a) => a, Err(_) => return Status::OUT_OF_RESOURCES },
+        match PageAllocation::allocate(1) { Ok(a) => a, Err(_) => return Status::OUT_OF_RESOURCES },
+        match PageAllocation::allocate(1) { Ok(a) => a, Err(_) => return Status::OUT_OF_RESOURCES },
+        match PageAllocation::allocate(1) { Ok(a) => a, Err(_) => return Status::OUT_OF_RESOURCES },
+    ];
+    let ist_stacks = [
+        StackRange { base: ist_allocations[0].physical_start(), length: ist_allocations[0].length() },
+        StackRange { base: ist_allocations[1].physical_start(), length: ist_allocations[1].length() },
+        StackRange { base: ist_allocations[2].physical_start(), length: ist_allocations[2].length() },
+        StackRange { base: ist_allocations[3].physical_start(), length: ist_allocations[3].length() },
+    ];
+
+    let mut descriptor_allocation = match PageAllocation::allocate(1) {
+        Ok(allocation) => allocation,
+        Err(_) => return Status::OUT_OF_RESOURCES,
+    };
+    let descriptor_base = descriptor_allocation.physical_start();
+    let tss_address = descriptor_base
+        + core::mem::offset_of!(EarlyDescriptorTables, tss) as u64;
+    let descriptors = match EarlyDescriptorTables::build(
+        tss_address,
+        entry_stack,
+        ist_stacks,
+        exception_handlers::handler_addresses(),
+    ) {
+        Ok(tables) => tables,
+        Err(_) => return Status::LOAD_ERROR,
+    };
+    unsafe { descriptor_allocation.as_mut_ptr::<EarlyDescriptorTables>().write(descriptors); }
+
     // Capture and structurally validate the firmware memory map after all
     // current loader allocations. This is only a snapshot: any later
     // allocation/protocol call can invalidate it, so it is not an EBS map key.
@@ -55,9 +101,7 @@ fn main() -> Status {
         Err(_) => return Status::LOAD_ERROR,
     };
 
-    // Record every page-rounded PT_LOAD allocation in the transition ledger.
-    // This verifies that the complete live kernel image is represented by
-    // loader-owned memory-map descriptors and that no allocations overlap.
+    // Record every live resource that must survive the transition.
     let mut transition_plan = TransitionMemoryPlan::new();
     for index in 0.._loaded_image.segment_count() {
         let Some((physical_start, length)) = _loaded_image.allocation_range(index) else {
@@ -73,7 +117,26 @@ fn main() -> Status {
         }
     }
 
-    // This validates kernel-image reservations only. The running EFI image,
+    for (kind, allocation) in [
+        (ReservationKind::ActiveStack, &entry_stack_allocation),
+        (ReservationKind::DescriptorTables, &descriptor_allocation),
+    ] {
+        if transition_plan.reserve(
+            &memory_snapshot, kind,
+            allocation.physical_start(), allocation.length(),
+        ).is_err() { return Status::LOAD_ERROR; }
+    }
+    for allocation in &ist_allocations {
+        if transition_plan.reserve(
+            &memory_snapshot, ReservationKind::ExceptionStack,
+            allocation.physical_start(), allocation.length(),
+        ).is_err() { return Status::LOAD_ERROR; }
+    }
+
+    // This validates the kernel image, entry/IST stacks, and descriptor storage.
+    // EFI image code (including handlers), active firmware stack, handoff records,
+    // page-table arena, and final memory-map buffer remain to be accounted for.
+
     // current stack, handoff records, descriptor tables, handlers, IST stacks,
     // page-table arena, and final memory-map buffer still need explicit
     // allocation and reservation before ExitBootServices can be attempted.
