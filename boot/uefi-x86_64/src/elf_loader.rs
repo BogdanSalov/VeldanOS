@@ -174,6 +174,8 @@ impl ElfLoadPlan {
                 .ok_or(Status::LOAD_ERROR)? & !(PAGE_SIZE - 1);
             let pages = usize::try_from(rounded / PAGE_SIZE)
                 .map_err(|_| Status::LOAD_ERROR)?;
+            let allocation_len = pages.checked_mul(PAGE_SIZE as usize)
+                .ok_or(Status::LOAD_ERROR)?;
             if pages == 0 {
                 return Err(Status::LOAD_ERROR);
             }
@@ -190,10 +192,18 @@ impl ElfLoadPlan {
                 return Err(Status::LOAD_ERROR);
             }
 
+            // Record ownership immediately so every later error path frees
+            // this allocation through LoadedKernelImage::drop.
+            loaded.segments[loaded.count] = Some(AllocatedSegment {
+                base: allocation,
+                pages,
+            });
+            loaded.count += 1;
+
             // UEFI x64's firmware execution environment maps system memory
             // identity-wise. The allocation is writable LoaderData.
             let destination = unsafe {
-                core::slice::from_raw_parts_mut(allocation.as_ptr(), pages * PAGE_SIZE as usize)
+                core::slice::from_raw_parts_mut(allocation.as_ptr(), allocation_len)
             };
             destination.fill(0);
 
@@ -204,11 +214,6 @@ impl ElfLoadPlan {
                 .ok_or(Status::LOAD_ERROR)?;
             destination[..segment.file_size].copy_from_slice(source_bytes);
 
-            loaded.segments[loaded.count] = Some(AllocatedSegment {
-                base: allocation,
-                pages,
-            });
-            loaded.count += 1;
         }
 
         Ok(loaded)
