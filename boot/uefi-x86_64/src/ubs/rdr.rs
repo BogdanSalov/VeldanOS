@@ -131,7 +131,7 @@ pub fn validate_coverage(
 fn validate(r: &ResourceDescription<'_>) -> Result<(), RdrError> {
     if r.instance_id==0 || r.resource_id==0 { return Err(RdrError::InvalidIdentity); }
     if !(1..=6).contains(&r.resource_kind) || !(1..=2).contains(&r.locator_kind) && r.locator_kind!=4
-        || r.classification>8 || r.ownership_state>4 || r.sharing_policy>5
+        || r.classification>8 && r.classification<0x8000 || r.ownership_state>4 || r.sharing_policy>5
         || r.lifetime_class>7 || r.release_event>5 || r.owner_kind>6
         || r.consumer_scope_id!=0 { return Err(RdrError::InvalidEnum); }
     if r.access_flags & !0x7f != 0 || r.resource_flags & !0xff != 0 {
@@ -254,6 +254,14 @@ mod tests{
   assert_eq!(x.encode(&mut[0;256]),Err(RdrError::InvalidLocator));
   let mut x=sample();x.locator_kind=2;x.address_space_id=0;x.unit_id=1;
   assert_eq!(x.encode(&mut[0;256]),Err(RdrError::InvalidLocator));
+ }
+ #[test]fn rejects_reserved_classification_registry_gap(){
+  let mut x=sample();x.classification=9;
+  assert_eq!(x.encode(&mut[0;256]),Err(RdrError::InvalidEnum));
+  let mut x=sample();x.classification=0x7fff;
+  assert_eq!(x.encode(&mut[0;256]),Err(RdrError::InvalidEnum));
+  let mut x=sample();x.classification=0x8000;
+  assert_eq!(x.encode(&mut[0;256]),Ok(136));
  }
  #[test]fn rejects_overflow_and_bad_owner(){let mut x=sample();x.locator_base=u64::MAX-2;
   assert_eq!(x.encode(&mut[0;256]),Err(RdrError::InvalidLocator));
