@@ -7,6 +7,7 @@
 - 4 KiB leaf mappings only; no 2 MiB/1 GiB huge pages.
 - PML4 / PDPT / PD / PT hierarchy allocated from a caller-supplied contiguous arena.
 - Explicit read-only, read-write, and read-execute permission presets.
+- Explicit IA32_PAT index selection per 4 KiB leaf (PWT/PCD/PAT bits); the caller must ensure PAT index 0 is write-back and that each selected PAT entry matches the UBS resource CACHE_POLICY.
 - Writable+executable leaf mappings are rejected.
 - Non-executable mappings use the x86 NX bit; construction requires NXE already enabled.
 - Canonical 48-bit virtual-address validation, including rejection of ranges crossing the canonical hole.
