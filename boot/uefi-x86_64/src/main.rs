@@ -103,6 +103,17 @@ fn main() -> Status {
         Err(_) => return Status::LOAD_ERROR,
     };
 
+    // Capture the live firmware RSP before any further calls can obscure
+    // which descriptor backs the active UEFI stack. UEFI does not expose an
+    // exact stack extent, so the entire containing BootServicesData descriptor
+    // is the conservative mapping and reservation unit.
+    let active_rsp: u64;
+    unsafe { core::arch::asm!("mov {}, rsp", out(reg) active_rsp, options(nomem, nostack, preserves_flags)); }
+    let active_stack_region = match memory_snapshot.region_containing(active_rsp) {
+        Some(region) if region.kind == veldan_uefi_x86_64::memory_map::MemoryRegionKind::BootServicesData => region,
+        _ => return Status::LOAD_ERROR,
+    };
+
     // Record every live resource that must survive the transition.
     let mut transition_plan = TransitionMemoryPlan::new();
     for index in 0.._loaded_image.segment_count() {
@@ -133,6 +144,17 @@ fn main() -> Status {
             &memory_snapshot, ReservationKind::ExceptionStack,
             allocation.physical_start(), allocation.length(),
         ).is_err() { return Status::LOAD_ERROR; }
+    }
+
+    // Preserve the complete firmware stack descriptor. The exact stack
+    // bounds are not published by UEFI; retaining the whole descriptor avoids
+    // an unsafe guessed lower bound and keeps the memory allocator from
+    // reclaiming adjacent pages that may be used by firmware stack growth.
+    if transition_plan.reserve(
+        &memory_snapshot, ReservationKind::ActiveStack,
+        active_stack_region.physical_start, active_stack_region.length,
+    ).is_err() {
+        return Status::LOAD_ERROR;
     }
 
     // Discover the currently executing PE/COFF image through the standard
@@ -205,6 +227,15 @@ fn main() -> Status {
         ).is_err() {
             return Status::LOAD_ERROR;
         }
+    }
+
+    // The active UEFI stack is firmware-owned writable data. Map the full
+    // containing descriptor because its exact stack extent is not discoverable.
+    if transition_mappings.add_identity(
+        active_stack_region.physical_start, active_stack_region.length,
+        PagePermissions::READ_WRITE, MappingKind::ActiveStack,
+    ).is_err() {
+        return Status::LOAD_ERROR;
     }
 
     // Map every page of the executing UEFI image using permissions derived
