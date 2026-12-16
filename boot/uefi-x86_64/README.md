@@ -69,6 +69,14 @@ The `ubs::mrid` module emits the critical candidate ABI 1.0 MRID record: the 40-
 
 The encoder requires callers to supply explicit coverage claims; it does not infer a machine-wide physical address space or completeness from the UEFI memory map. Cross-record validation (exactly one MRID, RDR containment in exactly one matching coverage scope, registry resolution, and global resource overlap/relationship checks) remains required before the records can form a conforming handoff.
 
+### Firmware memory inventory normalization
+
+The new `memory_inventory` layer maps the preserved UEFI descriptor kinds to the candidate UBS 1.0 classification registry while retaining the original descriptor and opaque `EFI_MEMORY_DESCRIPTOR.att` bits. It marks a conventional descriptor as an allocator candidate only when no live transition reservation intersects it. Until sub-descriptor splitting and complete resource relationships are implemented, any conventional descriptor touched by a reservation is withheld in its entirety; this intentionally trades memory efficiency for safety.
+
+Unreserved Boot Services memory remains classified as firmware-owned in this pre-`ExitBootServices` inventory. A Boot Services descriptor becomes a boot allocation only when it intersects an explicitly tracked live reservation. Runtime-services memory, ACPI ranges, MMIO, persistent memory, unusable memory, and special-purpose descriptors are never allocator candidates in this layer.
+
+This is an intermediate normalization model, not an RDR producer: it does not grant kernel access, ownership transfer, reclamation, or effective cache policy. In particular, the raw UEFI memory attributes are not translated into CACHE_POLICY without a complete PAT/MTRR/platform memory-type calculation. A later post-`ExitBootServices` phase must explicitly account for firmware memory reclamation and all still-live loader dependencies before emitting RDR/MRID claims.
+
 The RDR module also exposes x86_64-specific validation for the effective CACHE_POLICY TLV: RAM and memory-mapped DEVICE_MEMORY extents require exactly one critical attribute with a candidate common memory-type value. The caller must provide the effective type after PAT/MTRR/platform resolution; raw PAT state is not accepted as a substitute.
 
 
