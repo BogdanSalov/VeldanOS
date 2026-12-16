@@ -1,7 +1,7 @@
 # x86_64 Entry ABI Cross-Review
 
-**Review status:** Partial; CR0/CR3/CR4/EFER cross-review findings recorded; one critical contradiction corrected  
-**Reviewed supplement:** x86_64 Entry ABI Supplement 0.1, updated through 0.4  
+**Review status:** Partial; CR0/CR3/CR4/EFER and descriptor/exception cross-review findings recorded; critical contract gaps corrected  
+**Reviewed supplement:** x86_64 Entry ABI Supplement 0.1, updated through 0.5  
 **Target profile:** `X86_64_LONG_MODE_CPL0_BARE_METAL`  
 **Purpose:** Record externally verified architectural findings. This review is not a complete certification of the profile.
 
