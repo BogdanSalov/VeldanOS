@@ -201,13 +201,6 @@ mod tests {
     use super::*;
 
     #[test]
-    fn rejects_et_dyn_until_relocation_contract_exists() {
-        // This policy is asserted through the public builder by the ELF parser
-        // tests; ET_DYN is intentionally not accepted by the first loader.
-        assert_eq!(2, 2);
-    }
-
-    #[test]
     fn rejects_writable_executable_segments() {
         let segment = LoadSegment {
             file_range: 0..16,
