@@ -29,13 +29,26 @@ The caller must establish NXE before using NX leaf entries and CR0.WP before rel
 
 The builder does not make mapping operations transactional: if a later page in a multi-page range conflicts or the arena runs out of table pages, earlier pages from that call may already have been installed. The caller must discard the incomplete hierarchy on any error.
 
-## Why this is not connected to the UEFI entry point yet
+## UEFI integration status
 
-Switching CR3 safely requires more than mapping the kernel ELF. At the instant CR3 changes, the currently executing instruction stream, active stack, loader code and read-only data, UEFI memory-map buffer, kernel image, handoff records, descriptor tables, TSS, exception handlers, IST stacks, and every page-table page touched during the transition must remain mapped with valid permissions.
+The UEFI entry path now constructs a bounded transition mapping inventory for
+kernel PT_LOAD segments, the kernel entry/IST stacks, descriptor storage, the
+active firmware stack descriptor, and the executing PE image sections.
 
-The current loader does not yet allocate and describe all those resources, construct the mandatory UBS records, enumerate every active translation page, or establish the final GDT/TSS/IDT state. UEFI may also enter with either four-level or five-level paging, and the initial profile requires a deliberate four-level transition rather than assuming firmware's current mode.
+The inventory computes a fixed-point arena size that includes the page-table
+pages needed to map the arena itself. The entry path allocates that contiguous
+arena as loader-owned memory, takes a fresh memory-map snapshot to validate and
+reserve the allocation, and populates a four-level hierarchy using the
+standalone builder. It checks that NX is supported and EFER.NXE is already
+enabled; it does not modify EFER.
 
-Therefore this builder is an isolated implementation milestone. It is intentionally not called from `main.rs`, does not replace firmware CR3, and does not claim that the current loader can transfer control to Auren. Integration begins only after a memory-map-backed transition plan and complete resource inventory exist.
+The hierarchy is still not activated. The loader intentionally returns
+`EFI_UNSUPPORTED` until the final handoff buffers, complete resource records,
+processor/entry-state contract, final memory-map capture, ExitBootServices
+retry path, and non-returning transfer stub are implemented. In particular,
+the current builder's four-level hierarchy requires CR4.LA57=0 at activation;
+the final entry-state validator must establish that condition rather than
+assuming firmware's paging mode.
 
 
 ## Transition mapping inventory
