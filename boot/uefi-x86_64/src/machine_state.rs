@@ -41,7 +41,10 @@ pub struct MachineStateSnapshot {
     pub dr7: u64,
 }
 
-#[derive(Clone, Copy, Debug, Eq, PartialEq)]\npub enum EntryStateError { InvalidCr0, InvalidCr4, InvalidEfer, InvalidRflags }\n\nimpl MachineStateSnapshot {
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub enum EntryStateError { InvalidCr0, InvalidCr4, InvalidEfer, InvalidRflags }
+
+impl MachineStateSnapshot {
     /// Captures the currently executing processor state at CPL0.
     ///
     /// SAFETY: privileged register reads require ring 0. The UEFI x64
