@@ -28,4 +28,4 @@ This directory contains the normative semantic documents, ABI design work, and e
 
 The Core Handoff Profile and CHP Mandatory Semantic Schema define the normative semantic baseline for CHP. The completed [CHP Semantic Closure Review](semantic-closure-review.md) records the final cross-document reconciliation and readiness decision. The referenced model documents define normative requirements for the concepts they govern, including optional data when present.
 
-The binary ABI is being designed separately. The current ABI design draft proposes framing and encoding rules but does not freeze the wire contract. Numeric identifiers, payload layouts, parser limits, and exact architecture register/state conventions remain subject to review and independent interoperability testing.
+The binary ABI is being designed separately. The current ABI design draft proposes framing, encoding rules, and initial field-level core-record schemas, but does not freeze the wire contract. Numeric identifiers, payload layouts, parser limits, and exact architecture register/state conventions remain subject to review and independent interoperability testing.
