@@ -107,12 +107,12 @@ impl MachineStateSnapshot {
     /// the profile encoder separately; this routine never changes registers.
     pub fn validate_four_level_entry_baseline(&self) -> Result<(), EntryStateError> {
         const CR0_REQUIRED: u64 = (1 << 0) | (1 << 1) | (1 << 4) | (1 << 5) | (1 << 16) | (1 << 31);
-        const CR0_FORBIDDEN: u64 = (1 << 2) | (1 << 3) | (1 << 18) | (1 << 29) | (1 << 30);
+        const CR0_ALLOWED: u64 = CR0_REQUIRED;
         const CR4_REQUIRED: u64 = (1 << 5) | (1 << 6); // PAE and MCE
-        const CR4_FORBIDDEN: u64 = (1 << 12) | (1 << 17) | (1 << 22) | (1 << 24) | (1 << 25);
-        const EFER_REQUIRED: u64 = (1 << 10) | (1 << 11); // LMA and NXE
-        const EFER_FORBIDDEN: u64 = 1; // SCE
-        if self.cr0 & CR0_REQUIRED != CR0_REQUIRED || self.cr0 & CR0_FORBIDDEN != 0 {
+        const CR4_ALLOWED: u64 = CR4_REQUIRED | (1 << 17) | (1 << 20) | (1 << 21); // PCIDE, SMEP, SMAP
+        const EFER_REQUIRED: u64 = (1 << 8) | (1 << 10) | (1 << 11); // LME, LMA, NXE
+        const EFER_ALLOWED: u64 = EFER_REQUIRED;
+        if self.cr0 & CR0_REQUIRED != CR0_REQUIRED || self.cr0 & !CR0_ALLOWED != 0 {
             return Err(EntryStateError::InvalidCr0);
         }
         if self.cr4 & CR4_REQUIRED != CR4_REQUIRED || self.cr4 & !CR4_ALLOWED != 0 {
