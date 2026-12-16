@@ -245,7 +245,7 @@ Architecture-specific entry code belongs with the relevant platform support. The
 
 This separation is intended to let Veldan OS change bootloaders, firmware environments, and supported processor architectures without redesigning the common kernel subsystems.
 
-The mandatory baseline is defined by the [UBS Core Handoff Profile](ubs/core-handoff-profile.md), which specifies minimum producer and consumer obligations while deliberately deferring binary encoding and exact register conventions to later ABI documents. The cross-document feasibility assessment and recommended adapter strategy are documented in the [UBS Implementation and Compatibility Review](ubs/implementation-and-compatibility-review.md). UBS is implementable, but the current documents remain design proposals until the binary ABI, mandatory core profile, architecture entry conventions, limits, and conformance tests are specified.
+The mandatory baseline is defined by the [UBS Core Handoff Profile](ubs/core-handoff-profile.md), which specifies minimum producer and consumer obligations while deliberately deferring binary encoding and exact register conventions to later ABI documents. The cross-document feasibility assessment and recommended adapter strategy are documented in the [UBS Implementation and Compatibility Review](ubs/implementation-and-compatibility-review.md). UBS is implementable, but the current documents remain design proposals until the binary ABI, architecture entry conventions, normative limits, and conformance tests are specified. The semantic baseline is now drafted in the Core Handoff Profile; it still requires review and stabilization before the wire ABI is frozen.
 
 ## 20. Open design areas
 
@@ -259,6 +259,6 @@ This document establishes the intended architecture, not a finalized wire format
 - precise handoff-data lifetime and reclamation rules;
 - security evidence representation and trust semantics;
 - extension governance and compatibility policy;
-- conformance profiles and a producer-consumer test suite.
+- additional capability profiles and a producer-consumer conformance test suite.
 
 These topics must be specified before implementation-specific ABI definitions are introduced. Until then, this document should be read as the architectural intent and boundary of UBS, not as a frozen binary interface.
