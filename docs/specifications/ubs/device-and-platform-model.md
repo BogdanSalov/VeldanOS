@@ -1,6 +1,6 @@
 # UBS Device and Platform Model
 
-**Status:** Design proposal  
+**Status:** Normative semantic model for CHP-referenced concepts; binary ABI deferred
 **Scope:** Logical description of devices, platform topology, and early-boot facilities transferred to the kernel  
 **Parent specification:** [Unified Boot Specification](../ubs.md)  
 **Normative status:** Not yet frozen; this document defines proposed semantics, not a binary ABI
@@ -519,3 +519,20 @@ These decisions must be resolved before defining the binary ABI. This document d
 The UBS Device and Platform Model describes the platform as a typed graph of devices, facilities, resources, and relationships. It separates existence, discovery, configuration, operational state, availability, and authority; makes inventory completeness explicit; and preserves native platform descriptions without making them the sole source of truth.
 
 This gives a kernel a portable, verifiable account of the environment at handoff while leaving bus enumeration, driver binding, device programming, and runtime management to architecture bindings, platform bindings, and the operating system itself.
+
+## 21. Normative device and platform requirements
+
+Device, facility, and native platform descriptions are optional in baseline CHP. When supplied:
+
+- **UBS-DEV-001:** Device identity MUST be unique within the handoff; ambiguous hardware identifiers MUST include namespace/scope.
+- **UBS-DEV-002:** Topology MUST use explicit typed relationships; consumers MUST NOT assume one universal tree or infer parentage from order.
+- **UBS-DEV-003:** Presence, discovery completeness, configuration, operational state, availability, and authority MUST remain independent.
+- **UBS-DEV-004:** Assigned/usable device resources MUST be referenced explicitly; a device description alone MUST NOT grant access.
+- **UBS-DEV-005:** Sharing and conflicts MUST follow the resource model; contradictory exclusive assignments MUST be rejected.
+- **UBS-DEV-006:** A facility is guaranteed only when required configuration, access, authority, and lifetime are established; discovery alone is insufficient.
+- **UBS-DEV-007:** Observed, configured, operational, and guaranteed states MUST NOT be conflated.
+- **UBS-DEV-008:** Dependencies/order MUST be explicit when relevant; undefined dependency cycles MUST be rejected.
+- **UBS-DEV-009:** ACPI, Device Tree, hypervisor, and other native data MUST identify format, bounded extent, address space, access, ownership, and lifetime; it supplements normalized records.
+- **UBS-DEV-010:** Conflict between native and normalized data on a mandatory property MUST be rejected unless a profile defines an unambiguous authority rule.
+- **UBS-DEV-011:** Inventory scope/completeness MUST be stated; empty, unavailable, and undiscovered inventories MUST be distinguishable.
+- **UBS-DEV-012:** Timer, interrupt controller, console, DMA/IOMMU, power/reset, or storage/network facilities MUST NOT be assumed absent an explicit guarantee.
