@@ -8,24 +8,26 @@ This crate is the native UEFI application and initial UBS producer for x86_64.
 - Bounded kernel-file loading from the filesystem hosting BOOTX64.EFI (64 MiB maximum, regular files only, short-read detection).
 - Bounds-checked ELF64 little-endian / x86_64 program-header parser.
 - Strict relocation-free ELF load planner: bounded PT_LOAD count/span, identity-linked segments, page alignment, no overlapping pages, and W^X enforcement.
+- UEFI physical-page allocation at each linked PT_LOAD address, file-byte copying, and zero-fill of each segment's memory tail; allocations are rollback-safe on errors.
 - Exact 128-byte x86_64 EPD architecture-state wire type with compile-time size, alignment, and field-offset assertions.
 - Versioned x86_64 entry ABI baseline documented in `docs/specifications/ubs/x86_64-entry-abi.md`.
 
 The firmware entry point locates and reads `\\EFI\\VeldanOS\\AUREN.ELF` from the same filesystem as BOOTX64.EFI, validates its ELF64 headers and program headers, then builds a strict load plan. The first policy accepts only ET_EXEC with identity-linked PT_LOAD segments; ET_DYN, PT_INTERP, PT_DYNAMIC, writable-executable segments, unaligned segments, and overlapping page ranges are rejected.
 
-The entry point still returns EFI_UNSUPPORTED after planning. Physical page placement, copying/zero-fill into final allocations, page-table construction, CHP handoff construction, ExitBootServices, and the final x86_64 transition are not implemented. The loader must not report success until all of those steps are complete.
+The entry point now attempts physical placement: it requests each PT_LOAD page range at its linked physical address using UEFI AllocatePages, copies file bytes, and zero-fills the remainder. If placement succeeds it still returns EFI_UNSUPPORTED, and the temporary allocations are freed on return. This is deliberate until page-table mappings, CHP handoff construction, ExitBootServices, and the final x86_64 transition are complete. The loader must not report success until all of those steps are complete.
 
 ## Implementation sequence
 
 1. Complete independent review and conformance evidence for the versioned x86_64 entry ABI supplement.
 2. ~~Add UEFI filesystem discovery and bounded kernel-file loading.~~
 3. ~~Add bounded ELF load planning and W^X validation.~~
-4. Add physical segment placement, zero-fill into allocated pages, page-table mappings, and an explicit relocation policy.
-5. Discover UEFI memory and GOP state; preserve loader allocations.
-6. Build and validate all seven mandatory CHP record types and root framing.
-7. Obtain the final UEFI memory map and call ExitBootServices.
-8. Establish exact x86_64 entry state and transfer control to Auren.
-9. Add QEMU/OVMF integration and malformed-input tests.
+4. ~~Add physical segment placement and zero-fill for identity-linked ET_EXEC images.~~
+5. Add page-table mappings and a formally specified relocation policy.
+6. Discover UEFI memory and GOP state; preserve loader allocations.
+7. Build and validate all seven mandatory CHP record types and root framing.
+8. Obtain the final UEFI memory map and call ExitBootServices.
+9. Establish exact x86_64 entry state and transfer control to Auren.
+10. Add QEMU/OVMF integration and malformed-input tests.
 
 ## Build
 
