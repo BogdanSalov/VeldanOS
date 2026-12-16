@@ -1,6 +1,6 @@
 # UBS Specifications
 
-This directory contains the design documents that elaborate the [Unified Boot Specification](../ubs.md).
+This directory contains the normative semantic documents and non-normative engineering reviews that elaborate the [Unified Boot Specification](../ubs.md).
 
 ## Documents
 
