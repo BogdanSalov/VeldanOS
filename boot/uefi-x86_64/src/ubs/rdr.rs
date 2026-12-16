@@ -451,6 +451,7 @@ pub fn validate_resource_set(
             }
         }
     }
+    validate_address_range_overlaps(resources)?;
     // Detect cycles in CONTAINS, PARTITION_OF, DEPENDS_ON and BACKING_RESOURCE.
     for kind in [1u16, 2, 4, 7] {
         states[..n].fill(0);
@@ -506,6 +507,78 @@ fn alias_compatible(a: &ResourceDescription<'_>, b: &ResourceDescription<'_>) ->
         && a.sharing_policy == b.sharing_policy
         && a.lifetime_class == b.lifetime_class
         && a.release_event == b.release_event
+        && (a.locator_kind != 1 || b.locator_kind != 1
+            || a.locator_length == b.locator_length)
+        && effective_cache_policy(a) == effective_cache_policy(b)
+}
+
+fn effective_cache_policy(resource: &ResourceDescription<'_>) -> Option<u16> {
+    let mut offset = 0usize;
+    while offset < resource.attributes.len() {
+        if resource.attributes.len() - offset < 8 { return None; }
+        let kind = g16(resource.attributes, offset);
+        let len = g32(resource.attributes, offset + 4) as usize;
+        let extent = align8(8usize.checked_add(len)?)?;
+        let end = offset.checked_add(extent)?;
+        if end > resource.attributes.len() { return None; }
+        if kind == 1 {
+            if len != 2 { return None; }
+            return Some(g16(resource.attributes, offset + 8));
+        }
+        offset = end;
+    }
+    None
+}
+
+/// Rejects unexplained intersections between ADDRESS_RANGE resources.
+/// Numeric addresses are compared only within an identical address-space/unit pair.
+fn validate_address_range_overlaps(
+    resources: &[ResourceDescription<'_>],
+) -> Result<(), RdrError> {
+    for i in 0..resources.len() {
+        let a = &resources[i];
+        if a.locator_kind != 1 { continue; }
+        let a_end = a.locator_base.checked_add(a.locator_length)
+            .ok_or(RdrError::InvalidLocator)?;
+        for b in resources.iter().skip(i + 1) {
+            if b.locator_kind != 1
+                || a.address_space_id != b.address_space_id
+                || a.unit_id != b.unit_id {
+                continue;
+            }
+            let b_end = b.locator_base.checked_add(b.locator_length)
+                .ok_or(RdrError::InvalidLocator)?;
+            if a.locator_base >= b_end || b.locator_base >= a_end { continue; }
+
+            let a_contains_b = a.locator_base < b.locator_base && a_end > b_end;
+            let b_contains_a = b.locator_base < a.locator_base && b_end > a_end;
+            let equal = a.locator_base == b.locator_base && a_end == b_end;
+            let a_contains_link = has_relationship(a, b.resource_id, 1);
+            let a_partition_link = has_relationship(a, b.resource_id, 2);
+            let b_contains_link = has_relationship(b, a.resource_id, 1);
+            let b_partition_link = has_relationship(b, a.resource_id, 2);
+            let alias = has_relationship(a, b.resource_id, 3)
+                && has_relationship(b, a.resource_id, 3)
+                && alias_compatible(a, b);
+
+            let explained_containment = a_contains_b && (a_contains_link || b_partition_link)
+                || b_contains_a && (b_contains_link || a_partition_link);
+            if !(alias && equal || explained_containment) {
+                return Err(RdrError::InvalidRelationships);
+            }
+        }
+    }
+    Ok(())
+}
+
+fn has_relationship(
+    resource: &ResourceDescription<'_>,
+    target_id: u64,
+    relationship_kind: u16,
+) -> bool {
+    resource.relationships.chunks_exact(RDR_RELATIONSHIP_SIZE).any(|entry| {
+        g64(entry, 0) == target_id && g16(entry, 8) == relationship_kind
+    })
 }
 fn validate_relationships(b:&[u8], resource_id:u64)->Result<(),RdrError>{
     if b.len()%24!=0 || b.len()/24>4096{return Err(RdrError::InvalidRelationships);}
@@ -711,4 +784,28 @@ mod tests{
   assert_eq!(validate_artifact_release_sets(&[sample()],&refs),Err(RdrError::InvalidRelationships));
  }
 
+ #[test]fn rejects_unexplained_address_range_overlaps_and_partial_aliases(){
+  let mut a=sample();a.locator_length=0x4000;
+  let mut b=sample();b.resource_id=0x200;b.locator_base=0x20_1000;b.locator_length=0x1000;
+  let resources=[a,b];assert_eq!(validate_resource_set(&resources,&mut[0;2],&mut[0;2],&mut[0;2]),Err(RdrError::InvalidRelationships));
+  b.locator_base=a.locator_base;b.locator_length=a.locator_length;
+  let resources=[a,b];assert_eq!(validate_resource_set(&resources,&mut[0;2],&mut[0;2],&mut[0;2]),Err(RdrError::InvalidRelationships));
+ }
+ #[test]fn accepts_only_directionally_valid_strict_containment(){
+  let mut rel=[0u8;24];rel[..8].copy_from_slice(&0x200u64.to_le_bytes());rel[8..10].copy_from_slice(&1u16.to_le_bytes());
+  let mut a=sample();a.relationships=&rel;
+  let mut b=sample();b.resource_id=0x200;b.locator_base=0x20_1000;b.locator_length=0x1000;
+  let resources=[a,b];assert_eq!(validate_resource_set(&resources,&mut[0;2],&mut[0;2],&mut[0;2]),Ok(()));
+  rel[8..10].copy_from_slice(&2u16.to_le_bytes());a.relationships=&rel;
+  let resources=[a,b];assert_eq!(validate_resource_set(&resources,&mut[0;2],&mut[0;2],&mut[0;2]),Err(RdrError::InvalidRelationships));
+ }
+ #[test]fn requires_symmetric_compatible_alias_for_equal_ranges(){
+  let mut ar=[0u8;24];ar[..8].copy_from_slice(&0x200u64.to_le_bytes());ar[8..10].copy_from_slice(&3u16.to_le_bytes());
+  let mut br=[0u8;24];br[..8].copy_from_slice(&0x100u64.to_le_bytes());br[8..10].copy_from_slice(&3u16.to_le_bytes());
+  let mut a=sample();a.relationships=&ar;
+  let mut b=sample();b.resource_id=0x200;b.relationships=&br;
+  let resources=[a,b];assert_eq!(validate_resource_set(&resources,&mut[0;2],&mut[0;2],&mut[0;2]),Ok(()));
+  b.access_flags^=1;let resources=[a,b];
+  assert_eq!(validate_resource_set(&resources,&mut[0;2],&mut[0;2],&mut[0;2]),Err(RdrError::InvalidRelationships));
+ }
 }
