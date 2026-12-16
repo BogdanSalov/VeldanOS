@@ -10,7 +10,7 @@
 
 The Core Handoff Profile (CHP) defines the minimum information and guarantees required for a boot environment to transfer control to a UBS-aware kernel. It narrows the general UBS data models into a baseline that can be implemented by simple firmware loaders, adapters for existing boot protocols, hypervisors, kernel-to-kernel loaders, and embedded startup code.
 
-CHP is a semantic conformance profile, not a binary ABI. It does not assign byte offsets, field widths, record tags, register numbers, magic values, or serialization layouts. Those decisions belong to a later ABI specification and architecture ABI supplements. The symbolic profile identifier above is provisional and MUST NOT be treated as a wire constant. This document is therefore sufficient to review semantic conformance, but not to implement two independently interoperable binary endpoints.
+CHP is a semantic conformance profile, not a binary ABI. It does not assign byte offsets, field widths, record tags, register numbers, magic values, or serialization layouts. Those decisions belong to the separate ABI specification and architecture ABI supplements. The ABI design draft proposes chp_id = 1 for `ubs.core` and profile_id = 1 for CHP_BASELINE revision 1.0; these are candidate wire mappings, not frozen constants. This document defines semantic conformance independently of those candidate encodings.
 
 The terms **MUST**, **MUST NOT**, **REQUIRED**, **SHOULD**, **SHOULD NOT**, and **MAY** express normative requirements within this proposal.
 
