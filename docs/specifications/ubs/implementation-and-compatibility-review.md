@@ -1,6 +1,6 @@
 # UBS Implementation and Compatibility Review
 
-**Status:** Design review and implementation guidance  
+**Status:** Engineering feasibility review (non-normative)  
 **Applies to:** Current UBS core and model documents  
 **Purpose:** Assess whether UBS can be implemented by real kernels, bootloaders, firmware environments, hypervisors, and platforms.
 
@@ -10,12 +10,13 @@ UBS is technically implementable as a loader-to-kernel contract. None of its cen
 
 However, the current UBS documents are **semantic design proposals, not yet an implementable interoperability standard**. They intentionally defer the binary representation, exact entry-register conventions, mandatory core record set, error codes, and concrete architecture/platform profiles. Two independently developed implementations cannot yet exchange a handoff based on the documents alone.
 
-The practical path is to define a small mandatory core, an exact binary ABI, and a set of import adapters for existing boot protocols. Optional records and capability profiles then allow richer platforms without making the base contract impossible for simple loaders.
+The practical path is to define a small mandatory core, an exact binary ABI, and import adapters for existing boot protocols. The adapter does not have to be part of the upstream bootloader: it may be an early entry shim linked into the kernel image or a separate second-stage loader. The source loader must be modified only when no downstream stage can obtain mandatory inputs or establish the required final entry state. Optional records and capability profiles then allow richer platforms without making the base contract impossible for simple loaders.
 
 The review distinguishes three claims:
 
 - **Conceptually implementable:** the model can be represented by software.
-- **Implementable with an adapter or loader change:** an existing boot protocol provides enough source data, but a conversion stage is required.
+- **Implementable with an adapter:** a source protocol provides enough information, or the adapter can establish missing guarantees through its own actions, before the final CHP entry.
+- **Requires source-loader/platform change:** mandatory information or authority is unavailable to every downstream stage, or the source transfer state cannot be bridged by an adapter.
 - **Not derivable from the source environment:** a producer cannot truthfully provide a guarantee or inventory that the source loader/platform never exposed. Such information must remain unknown, unavailable, or absent.
 
 UBS must never require a producer to fabricate facts to achieve conformance.
@@ -37,7 +38,7 @@ The following are still missing and are blockers for independent implementations
 3. Record framing, enumeration, duplicate handling, and unknown-version behavior.
 4. Exact reference encoding and address-space identifiers.
 5. Exact core record schemas and field-level requiredness.
-6. Mandatory core profile and profile negotiation/identification.
+6. Exact profile identifiers, profile negotiation, and mandatory field-level schemas (the semantic CHP draft now exists, but it is not yet a binary schema).
 7. Exact architecture entry registers, clobbers, stack rules, and initial-state guarantees.
 8. Defined error categories and required producer/consumer failure behavior.
 9. Maximum sizes, counts, nesting, and resource budgets for untrusted input.
@@ -61,17 +62,17 @@ A consumer should be able to boot with a minimal valid profile even when optiona
 
 ## 3. Compatibility with existing boot environments
 
-The following assessment describes realistic integration paths. It does not claim that every listed implementation already emits UBS.
+The following assessment describes realistic integration paths. It does not claim that every listed implementation already emits UBS. Unless otherwise stated, the adapter may be a kernel-linked early entry shim; changing the upstream loader is not the default requirement.
 
 | Existing environment or protocol | Realistic UBS integration | Important limitations |
 |---|---|---|
-| UEFI firmware | A UBS-aware loader, EFI application, or kernel stub builds the handoff before ExitBootServices or the final transfer. | UEFI itself does not define UBS. Runtime services are not part of the portable core. Memory-map key and ExitBootServices sequencing must be handled by the producer. |
-| GRUB 2 / Multiboot2 | A GRUB module/patch or a small second-stage adapter translates Multiboot2 tags and firmware data into UBS records. | Existing Multiboot2 information is not a complete UBS inventory. Missing fields remain unknown; a stock GRUB configuration is not automatically a UBS producer. |
-| Limine boot protocol | A kernel-side compatibility shim or loader-side adapter translates the Limine response structures into UBS records. | The adapter must preserve source lifetimes and semantics. It must not invent security, topology, or resource-authority guarantees. |
+| UEFI | A kernel EFI stub or separate EFI application builds CHP while Boot Services are available, obtains the final memory map, and performs the final ExitBootServices transition before entering the CHP consumer. | No firmware or GRUB change is needed when the EFI stub owns this transition. It must use the current MapKey and memory-map descriptor size, preserve its allocations, and make no Boot Services calls after successful ExitBootServices. A post-ExitBootServices shim cannot call GetMemoryMap or recover lost boot-service data. |
+| GRUB 2 / Multiboot2 | A kernel-linked Multiboot2 entry shim or second-stage loader translates the tags, establishes a new stack and handoff storage, and transfers to the CHP consumer. | GRUB need not be patched if the selected Multiboot2 mode supplies enough data. The shim must bridge the exact source machine state: legacy Multiboot2 entry and EFI amd64 entry are not the same. A shim cannot invent reservations or guarantees absent from the tags/platform. |
+| Limine boot protocol | A kernel-linked early entry shim translates requested Limine responses and enters the canonical CHP consumer. | Normally no Limine source change is needed if the selected protocol revision exposes the required data. The shim must honor that revision's pointer/HHDM semantics, mapping guarantees, response lifetime, and bootloader-reclaimable memory rules. |
 | Linux x86 boot protocol | A Linux-protocol entry adapter translates setup/header parameters, memory map, command line, initrd, and relevant firmware data. | This protocol is architecture- and version-specific. Its information set does not cover every UBS model. |
 | Linux arm64 Image boot | An arm64 adapter translates the documented entry state, Device Tree, initrd, and platform facts. | The exact entry requirements must match the applicable Linux arm64 boot protocol revision; no UEFI assumption is valid for all arm64 systems. |
 | Linux RISC-V boot conventions | An adapter translates hart identity, Device Tree, and documented entry state into UBS. | SBI availability and privilege mode are platform/profile properties, not universal assumptions. |
-| U-Boot | A U-Boot command, EFI application, or board-specific handoff stage builds UBS using the board's memory map and Device Tree/platform data. | Board-specific resources, DMA/coherency, and secondary-hart startup may require platform-specific bindings. |
+| U-Boot | A kernel-linked shim or second-stage loader builds CHP from the board data exposed at entry; alternatively U-Boot can emit CHP natively. | No U-Boot change is needed if the shim can access sufficient memory/platform data and establish the entry state. Otherwise the board port or U-Boot command must be extended. Board-specific reservations and coherency cannot be inferred from a generic U-Boot version. |
 | coreboot payloads | A payload adapter consumes coreboot tables and platform data and emits UBS. | Only data actually supplied by the firmware can be normalized. Payload-specific resources and ownership must be preserved. |
 | PVH / Xen and other hypervisors | A hypervisor-specific entry adapter builds a guest-scoped UBS handoff. | Addresses are guest-physical or guest-virtual as explicitly declared. Host physical addresses and host device authority must not leak into the guest contract. |
 | kexec / kernel-to-kernel | The outgoing kernel constructs a fresh handoff from its current resource state and transfers control to the next kernel. | It must describe inherited devices, memory, interrupt, and firmware state; it cannot assume a hardware reset or firmware reinitialization. |
@@ -88,6 +89,37 @@ A compatibility adapter must not silently:
 - treat a device's presence as permission to access its registers;
 - assume that a boot service remains callable after handoff;
 - reclaim memory whose ownership or lifetime is not known.
+
+
+### 3.2. Where the adapter runs and when a loader change is necessary
+
+The compatibility decision MUST be made for a specific source protocol revision, architecture, platform, and boot configuration. The loader's product name alone is not evidence of compatibility.
+
+A kernel-linked adapter is valid only when the kernel image contains an entry shim that is entered under the source protocol's documented machine state. That shim executes before the canonical CHP consumer. It may allocate a new stack and handoff buffer, translate source records, identify the executing processor, install temporary mappings, and transition to the CHP entry profile. The shim is not the ordinary post-entry kernel parser; it is part of the producer side of the boundary.
+
+The following decision rule applies:
+
+1. If the source protocol provides all mandatory facts and the adapter can preserve their lifetimes, a kernel-linked shim is sufficient; no upstream loader change is required.
+2. If a mandatory guarantee can be established by an action under the adapter's control (for example, allocating a new stack or constructing a new bounded handoff), the shim may establish and document that guarantee.
+3. If a mandatory fact is absent but can be obtained from an independent platform interface still available to the adapter, the adapter may use that interface and record its provenance.
+4. If a mandatory fact or authority is unavailable after the source handoff (for example, a firmware reservation omitted from all accessible maps, or a final memory map that can no longer be queried), a later shim cannot reconstruct it. The source loader, an earlier stage, or the platform integration must be changed, or the boot path is not CHP-conforming.
+5. If the source entry state cannot be safely bridged by the shim (for example, the adapter cannot execute in the available mode or cannot access its own image and inputs), a loader/platform change or a different source protocol is required.
+
+#### UEFI
+
+A UEFI application or kernel EFI stub is the natural producer because it runs before the successful ExitBootServices transition. It can allocate its handoff and stack, obtain the current memory map, and perform the final transition using the corresponding MapKey. The memory-map buffer and descriptor stride must be retained and interpreted according to the UEFI revision. After successful ExitBootServices, the CHP consumer must not depend on Boot Services. A kernel shim that is entered only after another component has already exited Boot Services cannot recover information that was not preserved.
+
+#### GRUB 2 / Multiboot2
+
+Multiboot2 passes a bounded information structure and tags, including optional memory-map and module data. The source entry contract varies by target and mode; the Multiboot2 specification defines distinct machine-state requirements, including an EFI amd64 path. A kernel entry shim can consume the relevant variant and transition to a common CHP entry profile. This avoids patching GRUB when all mandatory facts can be established from the Multiboot2 information and platform interfaces still available. A GRUB patch/module or an earlier second stage is necessary only when required data or authority is otherwise inaccessible.
+
+#### Limine
+
+Limine is explicitly request/response based and defines architecture calling conventions, address mapping rules, response structures, and bootloader-reclaimable memory. A kernel shim can translate those responses. It must be written for the selected Limine base revision: address mappings and pointer semantics change between revisions. It must not reclaim response memory until it has copied or finished using it.
+
+#### U-Boot and board-specific loaders
+
+A shim is sufficient where the board's memory map, Device Tree or equivalent platform description, and required entry state are available to the loaded image. If board firmware hides mandatory reservations or requires a transition that the kernel shim cannot perform, the board port or U-Boot path must be extended. This is a platform-specific limitation, not a universal requirement to fork U-Boot.
 
 ## 4. Platform and architecture feasibility
 
@@ -246,6 +278,6 @@ UBS should not be declared implementation-ready until:
 
 ## 12. Final conclusion
 
-UBS is feasible and can support existing loaders and platforms through adapters or native producer implementations. It cannot be made universally available by documentation alone: existing loaders must be extended or paired with a shim, and some source environments cannot provide every optional fact.
+UBS is feasible and can support existing loaders and platforms through adapters or native producer implementations. Modifying an upstream loader is not generally required: a kernel-linked early entry shim or second-stage adapter is sufficient whenever it can obtain the mandatory inputs, preserve their lifetimes, and establish the canonical entry state. A source-loader or platform change is required only when a mandatory fact or authority is unavailable to every downstream stage, or when the source entry state cannot be bridged. Optional information remains optional, and no adapter may fabricate missing facts.
 
 The right goal is not “every loader reports everything.” The right goal is “every conforming producer reports a bounded, truthful minimum contract, and richer producers add explicitly declared capabilities.” With that constraint, UBS can be implemented incrementally without tying Auren or another kernel to one bootloader, firmware interface, or architecture.
