@@ -75,6 +75,13 @@ impl<'a> ElfImage<'a> {
         let mut load_count = 0usize;
         let mut entry_is_executable = false;
         for index in 0..phnum {
+            let header_offset = phoff
+                .checked_add(index.checked_mul(phentsize).ok_or(ElfError::ArithmeticOverflow)?)
+                .ok_or(ElfError::ArithmeticOverflow)?;
+            let header_type = read_u32(bytes, header_offset)?;
+            if header_type == PT_DYNAMIC || header_type == PT_INTERP {
+                return Err(ElfError::UnsupportedType);
+            }
             if let Some(segment) = image.program_header(index)? {
                 load_count += 1;
                 let end = segment.virtual_address.checked_add(segment.memory_size)
@@ -89,7 +96,9 @@ impl<'a> ElfImage<'a> {
         Ok(image)
     }
 
-    pub const fn program_header_count(&self) -> usize { self.program_header_count }\n\n    pub fn program_header(&self, index: usize) -> Result<Option<LoadSegment>, ElfError> {
+    pub const fn program_header_count(&self) -> usize { self.program_header_count }
+
+    pub fn program_header(&self, index: usize) -> Result<Option<LoadSegment>, ElfError> {
         if index >= self.program_header_count { return Ok(None); }
         let offset = self.program_header_offset
             .checked_add(index.checked_mul(self.program_header_entry_size)
