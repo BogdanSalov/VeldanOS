@@ -36,3 +36,23 @@ Switching CR3 safely requires more than mapping the kernel ELF. At the instant C
 The current loader does not yet allocate and describe all those resources, construct the mandatory UBS records, enumerate every active translation page, or establish the final GDT/TSS/IDT state. UEFI may also enter with either four-level or five-level paging, and the initial profile requires a deliberate four-level transition rather than assuming firmware's current mode.
 
 Therefore this builder is an isolated implementation milestone. It is intentionally not called from `main.rs`, does not replace firmware CR3, and does not claim that the current loader can transfer control to Auren. Integration begins only after a memory-map-backed transition plan and complete resource inventory exist.
+
+
+## Transition mapping inventory
+
+`transition_mapping.rs` now provides a bounded, fixed-capacity inventory for
+identity mappings. Each entry records the virtual/physical start, page-rounded
+length, W^X-safe permissions, and resource purpose. The initial profile rejects
+unaligned ranges, non-canonical ranges, W+X permissions, and overlapping
+virtual ranges. Physical aliases are not part of this identity-mapped profile.
+
+The UEFI entry path currently records mappings for:
+- ELF `PT_LOAD` segments, using ELF flags to choose RX, RW+NX, or RO+NX;
+- the kernel entry stack and four exception/IST stacks as RW+NX;
+- descriptor/TSS/IDT/GDT storage as RW+NX during early setup.
+
+This inventory is not yet complete and is not passed to the page-table builder.
+In particular, the EFI image extents (including exception stubs), active
+firmware stack, page-table arena, handoff records, and final memory-map buffer
+still need explicit discovery and reservations. The loader therefore continues
+to return `UNSUPPORTED`; it does not switch CR3 or claim a working handoff.
