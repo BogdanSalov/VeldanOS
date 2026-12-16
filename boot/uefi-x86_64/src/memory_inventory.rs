@@ -44,6 +44,7 @@ pub enum MemoryInventoryError {
     CapacityExceeded,
 }
 
+#[derive(Debug)]
 pub struct MemoryInventory {
     entries: [Option<MemoryInventoryEntry>; MAX_MEMORY_INVENTORY_ENTRIES],
     count: usize,
@@ -104,7 +105,7 @@ impl MemoryInventory {
                     let r_end = r.physical_start.checked_add(r.length)
                         .ok_or(MemoryInventoryError::AddressOverflow)?;
                     if r.physical_start >= cursor && r.physical_start < region_end
-                        && next.is_none_or(|(start, _)| r.physical_start < start)
+                        && next.map_or(true, |(start, _)| r.physical_start < start)
                     {
                         next = Some((r.physical_start, r_end));
                     }
