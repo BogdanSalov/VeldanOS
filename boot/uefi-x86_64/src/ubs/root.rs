@@ -137,7 +137,7 @@ pub fn validate_chp_handoff<'a>(
             if view.schema_major != 1 || view.schema_minor != 0 {
                 return Err(RootValidateError::RecordStream(RecordParseError::UnsupportedCoreSchema));
             }
-            if view.type_id != 5 && view.flags & RECORD_FLAG_CRITICAL == 0 {
+            if view.type_id != 5 && view.type_id != 7 && view.flags & RECORD_FLAG_CRITICAL == 0 {
                 return Err(RootValidateError::RecordStream(RecordParseError::NonCriticalMandatoryRecord));
             }
             counts[view.type_id as usize]+=1;
