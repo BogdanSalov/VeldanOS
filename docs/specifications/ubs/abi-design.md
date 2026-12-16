@@ -343,7 +343,7 @@ Candidate values:
 | 6-0x7FFF | Reserved | MUST be rejected |
 | 0x8000-0xFFFF | Extension | Extension-defined |
 
-For SHARED_COORDINATED, the coordination mechanism MUST be defined by a supported profile or extension; this record does not carry callbacks. PARTITIONED requires explicit child/partition resource relationships. ALIASED requires an explicit ALIAS_OF relationship and compatible attributes/ownership. A consumer MUST reject contradictory overlapping exclusive ranges in the same address space unless a defined relationship makes the overlap valid.
+For SHARED_COORDINATED, the coordination mechanism MUST be defined by a supported profile or extension; this record does not carry callbacks. PARTITIONED requires explicit child/partition resource relationships. ALIASED requires an explicit ALIAS_OF relationship and compatible attributes/ownership. A consumer MUST reject contradictory overlapping exclusive ranges in the same address space unless a defined relationship makes the overlap valid. ownership_state SHARED MUST NOT be paired with sharing_policy EXCLUSIVE or NOT_APPLICABLE. sharing_policy SHARED_READ_ONLY MUST NOT grant WRITE. sharing_policy NOT_APPLICABLE MUST be used only where the resource kind/profile establishes that sharing semantics do not apply.
 
 #### 7.8.9. Lifetime and reclamation
 
@@ -393,7 +393,7 @@ Candidate resource_flags:
 | 7 | CACHE_COHERENT | Coherency is guaranteed for the declared participating agents |
 | 8-31 | Reserved | MUST be zero |
 
-CONTIGUOUS MUST be set for ADDRESS_RANGE and IDENTIFIER_RANGE. CONTENTS_ZEROED implies CONTENTS_VALID and applies only to memory resources. ENCRYPTED and CACHE_COHERENT are descriptive guarantees, not instructions to configure hardware. If a property requires more detail than one bit can express, it MUST be represented by a typed attribute TLV or an extension.
+CONTIGUOUS MUST be set for ADDRESS_RANGE and IDENTIFIER_RANGE. REQUIRES_EXPLICIT_MAPPING MUST imply the RDR MAP access right. CONTENTS_ZEROED implies CONTENTS_VALID and applies only to memory resources. ENCRYPTED and CACHE_COHERENT are descriptive guarantees, not instructions to configure hardware. If a property requires more detail than one bit can express, it MUST be represented by a typed attribute TLV or an extension.
 
 #### 7.8.11. Attribute TLV sequence
 
@@ -414,14 +414,14 @@ Candidate common attribute types:
 | Value | Name | Value encoding |
 |---:|---|---|
 | 1 | CACHE_POLICY | u16 enum |
-| 2 | CPU_ACCESS | u32 bitmask (read/write/execute) |
+| 2 | RESERVED | MUST be zero/not emitted in ABI draft 0.1; CPU access rights are defined exclusively by access_flags |
 | 3 | COHERENCY | u16 enum |
 | 4 | PERSISTENCE | u16 enum |
 | 5 | ENCRYPTION_STATE | u16 enum |
 | 6 | NUMA_NODE | u32 identifier |
 | 7 | DMA_VISIBILITY | u16 enum |
-| 8 | MIN_ALIGNMENT | u64 bytes |
-| 9 | MAX_ADDRESS | u64 exclusive upper bound in the locator address space |
+| 8 | SUBALLOCATION_ALIGNMENT | u64 bytes; minimum alignment required for allocations carved from this resource, distinct from the resource base alignment field |
+| 9 | MAX_ADDRESS | u64 exclusive upper bound permitted for allocations/addresses derived from this resource; it does not alter the RDR locator extent |
 | 10 | MEMORY_RELIABILITY | u16 enum |
 | 11 | RELEASE_AFTER_ARTIFACT_ID | u64 artifact_id; repeatable |
 | 12 | RELEASE_AFTER_SUBSYSTEM | 16-byte tuple: registry_id:u32, registry_version:u16, reserved:u16, subsystem_id:u64 |
