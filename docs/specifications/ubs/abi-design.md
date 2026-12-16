@@ -87,7 +87,7 @@ A consumer MUST first establish safe access to at least 64 bytes, then validate 
 
 A change that alters the meaning or layout of an existing field, record header, or validation rule requires an ABI major-version increment. A minor revision may add record types or optional fields only where old parsers can safely skip or ignore them under existing framing and criticality rules.
 
-A consumer MUST reject an unsupported major version. Minor compatibility MUST be defined explicitly; it MUST NOT be inferred from the major version alone. Profile and architecture-binding revisions are checked independently.
+A consumer MUST reject an unsupported major version. Minor compatibility MUST be defined explicitly; it MUST NOT be inferred from the major version alone. Until a record schema defines an explicit forward-compatible extension area, a consumer MUST accept only schema revisions it explicitly supports and MUST reject unaccounted trailing bytes. New fields MUST NOT be appended and silently ignored. Profile and architecture-binding revisions are checked independently.
 
 ## 5. Record stream
 
@@ -245,7 +245,7 @@ Candidate locator kinds:
 | 5-0x7FFF | Reserved | — | MUST be rejected |
 | 0x8000-0xFFFF | Extension | Extension-defined | Requires the corresponding registered locator definition |
 
-For ADDRESS_RANGE, address_space_id MUST be non-zero, unit_id MUST match the unit defined by that address-space registry entry, and locator_length MUST be non-zero. SYSTEM_PHYSICAL, GUEST_PHYSICAL, KERNEL_VIRTUAL, and DEVICE_ADDRESS use BYTE; IO_PORT uses IO_PORT. The endpoint is computed with checked addition in the declared unit; overflow MUST reject the handoff. For IDENTIFIER_RANGE, address_space_id MUST be zero, unit_id MUST identify the identifier namespace/unit (for example INTERRUPT_ID), and locator_length MUST be non-zero. OPAQUE_ID MUST NOT be treated as an address. Opaque byte-sequence locators are intentionally deferred until a distinct locator-data offset/length pair is added; attributes_offset MUST never be overloaded for locator bytes.
+For ADDRESS_RANGE, address_space_id MUST be non-zero, unit_id MUST match the unit defined by that address-space registry entry, and locator_length MUST be non-zero. SYSTEM_PHYSICAL, GUEST_PHYSICAL, KERNEL_VIRTUAL, and DEVICE_ADDRESS use BYTE; IO_PORT uses IO_PORT. The endpoint is computed with checked addition in the declared unit; overflow MUST reject the handoff. For IDENTIFIER_RANGE, address_space_id MUST be zero, unit_id MUST identify the identifier namespace/unit (for example INTERRUPT_ID), and locator_length MUST be non-zero. OPAQUE_ID MUST NOT be treated as an address. For range locators, a non-zero alignment requires locator_base to be an exact multiple of alignment; a non-zero granularity requires both locator_base and locator_length to be exact multiples of granularity. OPAQUE_ID MUST have alignment and granularity zero. Opaque byte-sequence locators are intentionally deferred until a distinct locator-data offset/length pair is added; attributes_offset MUST never be overloaded for locator bytes.
 
 Candidate unit IDs:
 
@@ -414,7 +414,7 @@ Candidate common attribute types:
 | Value | Name | Value encoding |
 |---:|---|---|
 | 1 | CACHE_POLICY | u16 enum |
-| 2 | RESERVED | MUST NOT be emitted in ABI draft 0.1; CPU access rights are defined exclusively by access_flags |
+| 2 | RESERVED | MUST NOT be emitted; consumers MUST reject it in ABI draft 0.1. CPU access rights are defined exclusively by access_flags |
 | 3 | COHERENCY | u16 enum |
 | 4 | PERSISTENCE | u16 enum |
 | 5 | ENCRYPTION_STATE | u16 enum |
@@ -757,7 +757,7 @@ The entry address and its execution state MUST agree with the actual program cou
 
 #### 7.10.4. Retained source and staging copies
 
-Each source_copies array entry is a non-zero resource_id and MUST resolve to exactly one RDR resource describing one retained source/staging copy. Duplicate resource IDs in the array MUST be rejected. Each referenced RDR independently defines ownership, access, classification, and lifetime. Retained copies MUST NOT be confused with loaded runtime extents and MUST NOT be included in loaded_size. A source-copy resource MAY be the same RDR as a loaded segment backing resource only if the resource's single ownership/access/lifetime contract safely covers both uses; in that case it cannot be reclaimed while any loaded segment still depends on it.
+Each source_copies array entry is a non-zero resource_id and MUST resolve to exactly one RDR resource describing one retained source/staging copy. Entries MUST be sorted by ascending resource_id; duplicate resource IDs in the array MUST be rejected. Each referenced RDR independently defines ownership, access, classification, and lifetime. Retained copies MUST NOT be confused with loaded runtime extents and MUST NOT be included in loaded_size. A source-copy resource MAY be the same RDR as a loaded segment backing resource only if the resource's single ownership/access/lifetime contract safely covers both uses; in that case it cannot be reclaimed while any loaded segment still depends on it.
 
 A producer MUST describe all retained source files, compressed images, relocation buffers, or staging copies that remain allocated and relevant to the handoff. If an original source copy was released before handoff, it need not be represented. A source-copy RDR using UNTIL_ARTIFACT_CONSUMED MUST identify the KAD artifact_id through RELEASE_AFTER_ARTIFACT_ID; the KAD image itself is considered consumed for this purpose only after the consumer has validated the loaded image and established that the retained source copy is no longer needed. This rule does not apply to segment backing resources, which MUST remain resident under the KAD segment lifetime requirements.
 
