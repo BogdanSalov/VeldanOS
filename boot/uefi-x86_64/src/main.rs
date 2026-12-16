@@ -223,10 +223,10 @@ fn main() -> Status {
         }
     }
 
-    // The inventory above is intentionally partial. EFI image code/data
-    // (including exception stubs), the active firmware stack, page-table arena,
-    // handoff records, and the final memory-map buffer are not yet represented.
-    // Consequently no page tables are built and CR3 is not changed.
+    // The inventory above is intentionally partial. The active firmware
+    // stack, firmware/system-table dependencies, page-table arena, handoff
+    // records, and final memory-map buffer are not yet represented. Consequently
+    // no page tables are built and CR3 is not changed.
 
     Status::UNSUPPORTED
 }
