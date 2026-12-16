@@ -47,7 +47,7 @@ If a producer cannot meet CHP, it MUST NOT label the handoff as conforming CHP. 
 
 ## 4. Mandatory semantic content
 
-A conforming CHP handoff MUST convey the following information. The logical record names below are descriptive; final record identifiers and wire schemas remain open.
+A conforming CHP handoff MUST convey the following information. The logical object names below are descriptive; numeric record identifiers and wire encodings are deferred to the ABI. The semantic objects, cardinalities, and invariants are normative for CHP.
 
 
 ### 4.0. Mandatory logical record set and cardinality
@@ -61,7 +61,7 @@ The following semantic objects are mandatory in every CHP handoff. These names d
 | Architecture entry profile descriptor | Exactly one | Identifies the exact architecture profile whose preconditions are satisfied at the CHP consumer entry. |
 | Boot processor identity | Exactly one | Identifies the processor executing the CHP consumer entry in the selected architecture namespace. |
 | Memory/resource inventory descriptor | Exactly one | Declares the scope and completeness of the supplied inventory. |
-| Resource descriptions | One or more as needed | Describes every resource extent required to preserve the kernel image, entry stack, handoff storage, active translation structures, and required artifacts; includes every range offered as generally allocatable. |
+| Resource descriptions | One or more | Describes every resource extent required to preserve the kernel image, entry stack, handoff storage, active translation structures, and required artifacts; includes every range offered as generally allocatable. |
 | Kernel artifact descriptor | Exactly one | Identifies the loaded kernel image and correlates its runtime occupied extents with the resource descriptions. |
 | Required artifact descriptors | Zero or more | One for each additional artifact that the producer declares necessary for the selected boot contract or kernel's initial operation. |
 
