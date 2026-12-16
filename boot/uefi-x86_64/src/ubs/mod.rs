@@ -5,3 +5,4 @@ pub mod rdr;
 pub mod mrid;
 pub mod root;
 pub mod x86_64;
+pub mod core;
