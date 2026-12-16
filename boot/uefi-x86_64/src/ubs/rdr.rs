@@ -475,6 +475,35 @@ pub fn validate_artifact_release_sets(
 /// Validates references and graph invariants across a complete RDR set.
 /// Caller-provided scratch keeps the no-allocation producer path bounded.
 /// The three scratch slices must each have at least `resources.len()` entries.
+/// Decodes every RDR in a handoff and validates its MRID scope, x86 cache
+/// policy, resource-ID graph, aliases, and physical range overlaps.
+pub fn validate_rdr_record_set<'a>(
+    records: &[Option<super::record::RecordView<'a>>],
+    coverage: &[super::mrid::CoverageEntry],
+    resources: &mut [ResourceDescription<'a>],
+    states: &mut [u8],
+    stack_nodes: &mut [usize],
+    stack_edges: &mut [usize],
+) -> Result<usize, RdrError> {
+    let count=records.iter().flatten().filter(|record|record.type_id==RDR_TYPE_ID).count();
+    if count==0 || count>RDR_MAX_VARIABLE_ENTRIES || resources.len()<count {
+        return Err(RdrError::InvalidIdentity);
+    }
+    let mut out=0usize;
+    let mut has_critical=false;
+    for view in records.iter().flatten().filter(|record|record.type_id==RDR_TYPE_ID) {
+        let resource=decode_record(*view)?;
+        has_critical|=resource.critical;
+        validate_coverage(&resource,coverage)?;
+        validate_x86_memory_cache_policy(&resource)?;
+        resources[out]=resource;
+        out+=1;
+    }
+    if !has_critical { return Err(RdrError::InvalidIdentity); }
+    validate_resource_set(&resources[..count],states,stack_nodes,stack_edges)?;
+    Ok(count)
+}
+
 pub fn validate_resource_set(
     resources: &[ResourceDescription<'_>],
     states: &mut [u8],
