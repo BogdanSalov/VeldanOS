@@ -6,5 +6,6 @@
 pub mod elf;
 pub mod elf_loader;
 pub mod kernel_file;
+pub mod memory_map;
 pub mod paging;
 pub mod ubs;
