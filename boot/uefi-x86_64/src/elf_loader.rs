@@ -52,6 +52,33 @@ pub struct ElfLoadPlan {
     pub image_end: u64,
 }
 
+
+/// Owns the final physical PT_LOAD allocations while UEFI Boot Services run.
+/// Keep this value alive through ExitBootServices. Do not drop it afterwards.
+pub struct LoadedKernelImage {
+    segments: [Option<AllocatedSegment>; MAX_LOAD_SEGMENTS],
+    count: usize,
+    pub entry: u64,
+}
+
+#[derive(Clone, Copy)]
+struct AllocatedSegment {
+    base: core::ptr::NonNull<u8>,
+    pages: usize,
+}
+
+impl Drop for LoadedKernelImage {
+    fn drop(&mut self) {
+        // Before ExitBootServices, this releases allocations on an aborted
+        // load. A successful handoff must retain ownership past EBS instead.
+        for segment in self.segments[..self.count].iter().flatten() {
+            // SAFETY: each range was allocated by allocate_pages below and
+            // remains owned by this object until Drop.
+            let _ = unsafe { boot::free_pages(segment.base, segment.pages) };
+        }
+    }
+}
+
 impl ElfLoadPlan {
     pub fn build(image: &ElfImage<'_>) -> Result<Self, LoadPlanError> {
         if image.image_type != 2 {
@@ -125,6 +152,66 @@ impl ElfLoadPlan {
             return Err(LoadPlanError::EntryNotInExecutableSegment);
         }
         Ok(plan)
+    }
+
+
+    /// Allocates every PT_LOAD at its linked physical address and copies its
+    /// file bytes, zero-filling the complete memory extent first.
+    ///
+    /// The initial profile requires identity-linked segments. UEFI x64 starts
+    /// with firmware page tables active; this routine does not build or alter
+    /// page tables and does not make the image ready for kernel entry.
+    pub fn allocate_and_load(&self, source: &[u8]) -> Result<LoadedKernelImage, Status> {
+        let mut loaded = LoadedKernelImage {
+            segments: [None; MAX_LOAD_SEGMENTS],
+            count: 0,
+            entry: self.entry,
+        };
+
+        for segment in self.segments[..self.count].iter().flatten() {
+            let rounded = (segment.memory_size as u64)
+                .checked_add(PAGE_SIZE - 1)
+                .ok_or(Status::LOAD_ERROR)? & !(PAGE_SIZE - 1);
+            let pages = usize::try_from(rounded / PAGE_SIZE)
+                .map_err(|_| Status::LOAD_ERROR)?;
+            if pages == 0 {
+                return Err(Status::LOAD_ERROR);
+            }
+
+            let allocation = boot::allocate_pages(
+                AllocateType::Address(segment.physical_address),
+                MemoryType::LOADER_DATA,
+                pages,
+            ).map_err(|_| Status::OUT_OF_RESOURCES)?;
+
+            if allocation.as_ptr() as u64 != segment.physical_address {
+                // SAFETY: allocation is the exact range returned above.
+                let _ = unsafe { boot::free_pages(allocation, pages) };
+                return Err(Status::LOAD_ERROR);
+            }
+
+            // UEFI x64's firmware execution environment maps system memory
+            // identity-wise. The allocation is writable LoaderData.
+            let destination = unsafe {
+                core::slice::from_raw_parts_mut(allocation.as_ptr(), pages * PAGE_SIZE as usize)
+            };
+            destination.fill(0);
+
+            let source_end = segment.file_offset
+                .checked_add(segment.file_size)
+                .ok_or(Status::LOAD_ERROR)?;
+            let source_bytes = source.get(segment.file_offset..source_end)
+                .ok_or(Status::LOAD_ERROR)?;
+            destination[..segment.file_size].copy_from_slice(source_bytes);
+
+            loaded.segments[loaded.count] = Some(AllocatedSegment {
+                base: allocation,
+                pages,
+            });
+            loaded.count += 1;
+        }
+
+        Ok(loaded)
     }
 
     pub const fn segment_count(&self) -> usize { self.count }
