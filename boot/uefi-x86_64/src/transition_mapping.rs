@@ -128,6 +128,39 @@ impl TransitionMappingPlan {
         Ok(total)
     }
 
+    /// Upper bound for the page-table arena including the mappings needed
+    /// to identity-map the arena itself. The arena's physical alignment within
+    /// 2 MiB / 1 GiB / 512 GiB windows is not known before allocation, so each
+    /// level uses the worst-case page offset. A monotonic fixed-point iteration
+    /// closes the self-hosting size dependency.
+    pub fn required_table_pages_with_arena_upper_bound(&self)
+        -> Result<usize, MappingPlanError>
+    {
+        let base = self.required_table_pages_upper_bound()?;
+        let mut pages = base;
+        loop {
+            let arena_bytes = (pages as u64).checked_mul(PAGE_SIZE)
+                .ok_or(MappingPlanError::AddressOverflow)?;
+            let mut arena_tables = 0usize;
+            for granularity in [1u64 << 21, 1u64 << 30, 1u64 << 39] {
+                // Worst-case offset is granularity - one page, since the
+                // arena base is guaranteed page-aligned.
+                let span = arena_bytes.checked_add(granularity - PAGE_SIZE)
+                    .ok_or(MappingPlanError::AddressOverflow)?;
+                let count = usize::try_from((span - 1) / granularity + 1)
+                    .map_err(|_| MappingPlanError::AddressOverflow)?;
+                arena_tables = arena_tables.checked_add(count)
+                    .ok_or(MappingPlanError::AddressOverflow)?;
+            }
+            let required = base.checked_add(arena_tables)
+                .ok_or(MappingPlanError::AddressOverflow)?;
+            if required <= pages {
+                return Ok(pages);
+            }
+            pages = required;
+        }
+    }
+
     /// Applies the validated inventory to the low-level page-table builder.
     /// Caller must ensure NX is enabled and the arena remains identity-mapped.
     pub fn populate(&self, builder: &mut crate::paging::PageTableBuilder<'_>)
@@ -219,6 +252,24 @@ mod tests {
             MappingKind::KernelText).unwrap();
         // PML4 + one PDPT + one PD + one PT.
         assert_eq!(plan.required_table_pages_upper_bound(), Ok(4));
+    }
+
+    #[test]
+    fn arena_upper_bound_includes_its_own_identity_mapping() {
+        let mut plan = TransitionMappingPlan::new();
+        plan.add_identity(0x20_0000, 0x20_0000, PagePermissions::READ_EXECUTE,
+            MappingKind::KernelText).unwrap();
+        let base = plan.required_table_pages_upper_bound().unwrap();
+        let closed = plan.required_table_pages_with_arena_upper_bound().unwrap();
+        assert!(closed > base);
+        // The result is a fixed point: allocating and mapping this many
+        // contiguous pages cannot require another table page at any alignment.
+        let arena_bytes = (closed as u64) * PAGE_SIZE;
+        let mut extra = 0usize;
+        for granularity in [1u64 << 21, 1u64 << 30, 1u64 << 39] {
+            extra += ((arena_bytes + granularity - PAGE_SIZE - 1) / granularity + 1) as usize;
+        }
+        assert!(closed >= base + extra);
     }
 
     #[test]
