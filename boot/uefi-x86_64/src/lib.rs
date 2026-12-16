@@ -10,6 +10,7 @@ pub mod exception_handlers;
 pub mod kernel_file;
 pub mod loader_image;
 pub mod memory_map;
+pub mod machine_state;
 pub mod paging;
 pub mod ubs;
 pub mod transition_resources;
