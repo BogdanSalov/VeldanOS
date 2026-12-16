@@ -29,22 +29,21 @@ The common data model is compatible with x86_64, AArch64, and RISC-V64. The thre
 
 The same common handoff can be used by firmware-mediated, native-loader, chainloaded, kernel-to-kernel, hypervisor, and embedded boot flows, provided each producer declares the address-space view and authority boundaries correctly.
 
-### 2.2. The current documents cannot yet be implemented interoperably
+### 2.2. Candidate ABI exists; independent interoperability is not yet established
 
-The following are still missing and are blockers for independent implementations:
+ABI design draft 0.3 now proposes a complete common root and record framing, fixed and variable layouts for all seven CHP core records (BCR, EPD, BPIR, MRID, RDR, KAD, RAD), candidate identifiers and enumerations, bounded parser limits, cross-record invariants, and x86_64/AArch64/RISC-V64 entry-state blocks. The layouts are sufficiently detailed to begin a reference parser and fixture generator, but they remain draft proposals rather than a frozen interoperability contract.
 
-1. Binary root/header layout and magic/identity validation.
-2. Byte order, integer widths, alignment, padding, and structure-size rules.
-3. Record framing, enumeration, duplicate handling, and unknown-version behavior.
-4. Exact reference encoding and address-space identifiers.
-5. Exact core record schemas and field-level requiredness.
-6. Exact profile identifiers, profile negotiation, and binary field layouts (the normative CHP logical schemas are closed, but they are not binary schemas).
-7. Exact architecture entry registers, clobbers, stack rules, and initial-state guarantees.
-8. Defined error categories and required producer/consumer failure behavior.
-9. Maximum sizes, counts, nesting, and resource budgets for untrusted input.
-10. A test corpus and independent producer/consumer interoperability tests.
+The remaining blockers for independent implementations are:
 
-These are normal specification work items, not evidence that UBS is infeasible.
+1. Review and freeze all common and extension registries, including profile, architecture, source protocol, producer, processor namespace, resource, artifact, relationship, and transition-contract identifiers.
+2. Complete architecture-manual review of entry registers, control-state encodings, address translation, cache/coherency, exception vectors, and stack rules for all initial profiles.
+3. Resolve remaining schema edge cases and verify every fixed/variable extent, offset, count, reserved field, and cross-record reference with mechanical layout checks.
+4. Define canonical parser error categories and producer/consumer failure reporting.
+5. Publish language-neutral golden binary fixtures and malformed-input vectors for every core record and architecture profile.
+6. Implement a reference Rust parser/validator and a producer-side builder, then test them independently.
+7. Verify at least two independently implemented producer/consumer pairs on emulation and real hardware before claiming interoperability.
+
+These are normal specification and verification work items, not evidence that UBS is infeasible.
 
 ### 2.3. Do not require complete hardware discovery
 
@@ -248,18 +247,17 @@ A checksum can detect accidental corruption but is not authentication. Cryptogra
 
 ## 10. Implementation roadmap
 
-The recommended order is:
+The recommended order from the current repository state is:
 
-1. Freeze common terminology and required/optional/unknown semantics.
-2. Define the minimal Core Handoff Profile.
-3. Define the binary root, record framing, identifiers, references, byte order, alignment, and limits.
-4. Define mandatory core record schemas.
-5. Define x86_64, AArch64, and RISC-V64 entry ABI supplements.
-6. Define platform profiles for UEFI, Device Tree, ACPI, Multiboot2, Limine, Linux boot protocols, U-Boot, PVH, and kexec.
-7. Implement a reference parser and validator in Rust.
-8. Build fixtures and fuzz tests for malformed handoffs.
-9. Implement one producer and one consumer independently and test interoperability.
-10. Keep the semantic baseline normative; promote ABI supplements and implementation claims only after independent conformance testing.
+1. Complete the cross-document and mechanical audit of ABI design draft 0.3; reconcile every remaining mismatch with the normative CHP semantic documents.
+2. Freeze common and extension registries, the root/profile revision rules, and all seven core record layouts.
+3. Complete architecture-manual review and freeze the initial x86_64, AArch64, and RISC-V64 entry profiles.
+4. Define canonical parser error categories and publish language-neutral golden fixtures, including malformed-input cases.
+5. Implement the reference Rust no_std parser/validator and producer-side handoff builder with compile-time layout assertions.
+6. Implement a minimal producer/adapter and validate the complete path under emulation for x86_64, then AArch64 and RISC-V64.
+7. Build a second independent producer or consumer and verify cross-implementation interoperability.
+8. Define platform adapter profiles for UEFI, Multiboot2, Limine, U-Boot, coreboot, PVH, kexec, and embedded boot.
+9. Keep the semantic baseline normative; claim binary interoperability only after independent conformance testing.
 
 ## 11. Acceptance criteria for implementability
 
