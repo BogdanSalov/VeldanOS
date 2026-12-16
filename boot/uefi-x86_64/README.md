@@ -16,7 +16,7 @@ This crate is the native UEFI application and initial UBS producer for x86_64.
 - Bounded in-memory PE32+ parser for the executing UEFI image, deriving page-granular RX/RO/RW identity mappings from section characteristics; malformed, unaligned, overlapping, and W^X sections are rejected.
 - Bounded transition mapping inventory sized for the maximum supported PE section and ELF PT_LOAD counts, plus transition stacks and descriptor tables (256 entries).
 - Fixed-point page-table arena sizing that includes the arena's own identity mapping; the UEFI entry path allocates, reserves, and populates a four-level hierarchy without activating CR3.
-- Read-only CPU paging checks: long-mode paging must already be active, CR4.LA57 must be clear for the four-level builder, NX must be supported and EFER.NXE already enabled, and every mapped physical extent must fit the CPUID-reported physical-address width. The loader does not modify EFER, CR4, or CR3.
+- Read-only CPU paging checks: long-mode paging must already be active, CR4.LA57 must be clear for the four-level builder, NX must be supported and EFER.NXE already enabled, and every mapped physical extent must fit the CPUID-reported physical-address width. Active AMD SME and Intel TME are rejected until a platform address/memory-type binding exists. The loader does not modify EFER, CR4, or CR3.
 - UEFI Loaded Image protocol integration that inventories and reserves the loader image sections in the transition plan.
 - Active firmware RSP discovery against the captured UEFI memory map; the complete containing BootServicesData descriptor is retained and mapped RW because UEFI does not publish exact stack bounds.
 - Thirty-two COFF-compatible terminal assembly exception stubs, with vector-ordered handler-address export.
