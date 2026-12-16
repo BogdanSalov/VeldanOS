@@ -1248,7 +1248,7 @@ The consumer MUST reject values exceeding limits before allocating memory or ite
 
 ## 9. Common entry-register proposal
 
-The root pointer is passed in the architecture's first integer argument register; RISC-V64 additionally passes the boot hart ID in a1:
+The UBS-defined root register is assigned independently of any platform or language calling convention; RISC-V64 additionally passes the boot hart ID in a1:
 
 | Architecture | Proposed register |
 |---|---|
