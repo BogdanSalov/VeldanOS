@@ -259,11 +259,11 @@ The common payload occupies [24,160), followed by a mandatory 128-byte architect
 
 security_state: 1 NON_SECURE_OR_NORMAL_WORLD, 2 SECURE, 3 REALM, 4 UNKNOWN, 5 NOT_APPLICABLE; zero invalid and other common values reserved. UNKNOWN is allowed only if the selected profile explicitly permits it. execution_mode and translation_regime_id use architecture-specific registries; unsupported values MUST be rejected. All mandatory state categories MUST be known; no zero sentinel silently means a default.
 
-When translation_state is DISABLED, all translation fields, count, entry size, and offset MUST be zero. When ENABLED, root address space, granule, root address, root resource ID, and a non-empty count are mandatory; count MUST be at most 4096, entry size 8, offset at least 288 and 8-byte aligned. The array MUST contain unique non-zero resource IDs in ascending order; translation_root_resource_id MUST be present in it. Each ID MUST resolve to a critical MEMORY RDR with ADDRESS_RANGE in SYSTEM_PHYSICAL or GUEST_PHYSICAL, READ access, and sufficient extent for the active translation structures. The producer MUST enumerate every table required to interpret the active mappings; a root address alone does not describe the complete structure.
+When translation_state is DISABLED, all translation fields, count, entry size, and offset MUST be zero. When ENABLED, root address space, granule, root address, root resource ID, and a non-empty count are mandatory; count MUST be at most 4096, entry size 8, offset at least 288 and 8-byte aligned. The array MUST contain unique non-zero resource IDs in ascending order; translation_root_resource_id MUST be present in it. Each ID MUST resolve to a critical MEMORY RDR with ADDRESS_RANGE in SYSTEM_PHYSICAL or GUEST_PHYSICAL, READ access, and sufficient extent for the active translation structures. translation_root_address_space_id MUST be SYSTEM_PHYSICAL or GUEST_PHYSICAL. For AArch64 with both TTBR0 and TTBR1 active, the array MUST cover both root tables and every reachable table; translation_root_address/translation_root_resource_id identify the TTBR0 root. For any future RISC-V guest profile, all active stage-1 and stage-2 tables MUST be represented. The producer MUST enumerate every table required to interpret the active mappings; a root address alone does not describe the complete structure.
 
 The stack interval is [stack_base, stack_base + stack_length), checked for overflow. stack_pointer MUST satisfy stack_base < stack_pointer <= stack_base + stack_length. stack_resource_id MUST resolve to a critical MEMORY RDR ADDRESS_RANGE in stack_address_space_id, covering the complete interval and granting READ|WRITE. The stack MUST be mapped and writable at entry. Its ownership/lifetime MUST cover stack_usage_policy; SWITCH_IMMEDIATELY is valid only where the selected profile defines when the switch is complete.
 
-root_pointer MUST equal the architecture-defined argument register and be readable in root_address_space_id. entry_address and entry_address_space_id MUST equal KAD. The actual program counter MUST equal entry_address at transfer. The metadata root's complete extent MUST be covered by the unique root-storage RDR under Section 7.12.
+root_pointer MUST equal the architecture-defined argument register and be readable in root_address_space_id. With translation enabled, root_pointer, entry_address, and stack fields use the registered CPU virtual address space; with translation disabled they use the profile's defined physical address space. x86_64 initial entry always uses KERNEL_VIRTUAL for these fields. entry_address and entry_address_space_id MUST equal KAD. The actual program counter MUST equal entry_address at transfer. The metadata root's complete extent MUST be covered by the unique root-storage RDR under Section 7.12.
 
 #### 7.2.2. x86_64 architecture-state block
 
@@ -324,7 +324,7 @@ architecture_state_kind = 2. The active register bank is selected by privilege_l
 | 96 | 4 | CACHE_MAINTENANCE_STATE |
 | 100 | 28 | RESERVED |
 
-EL1 profile requires CURRENTEL=EL1; EL2 profile requires CURRENTEL=EL2. DAIF.I and DAIF.F MUST be set in both initial profiles. The common translation fields MUST match the active ELx translation registers. EL2-only fields MUST be zero for EL1. Security state and exception routing MUST be explicit. The kernel MUST install its own VBAR and exception stacks before unmasking exception classes.
+CURRENTEL is the raw architectural register value; bits [3:2] MUST equal 0b01 for EL1 and 0b10 for EL2. The EL1 profile requires EL1; the EL2 profile requires EL2. DAIF.I and DAIF.F MUST be set in both initial profiles. The common translation fields MUST match the active ELx translation registers. EL2-only fields MUST be zero for EL1. Security state and exception routing MUST be explicit. The kernel MUST install its own VBAR and exception stacks before unmasking exception classes.
 
 #### 7.2.4. RISC-V64 architecture-state block
 
@@ -354,7 +354,7 @@ architecture_state_kind = 3. Register slots are interpreted by the selected S-mo
 | 110 | 2 | CACHE_COHERENCY_STATE |
 | 112 | 16 | RESERVED |
 
-For S-mode, privilege MUST equal 1, XLEN 64, and supervisor interrupt enable bits MUST be clear. For M-mode, privilege MUST equal 3 and machine interrupt enable MUST be clear. Translation registers MUST match common translation fields. Delegation and virtualization fields MUST reflect actual routing. The kernel MUST establish its own trap vector and interrupt policy before enabling interrupts.
+For S-mode, privilege MUST equal 1, XLEN 64, and sstatus.SIE MUST be clear. For M-mode, privilege MUST equal 3, XLEN 64, translation MUST be disabled, and mstatus.MIE MUST be clear. In S-mode, SATP mode values are 0 (Bare), 8 (Sv39), 9 (Sv48), or 10 (Sv57); any other mode is rejected unless a registered profile extension defines it. Translation registers MUST match common translation fields. Delegation and virtualization fields MUST reflect actual routing. The kernel MUST establish its own trap vector and interrupt policy before enabling interrupts.
 
 #### 7.2.5. Initial entry-profile registry
 
@@ -368,9 +368,9 @@ Candidate profile IDs, each revision 1.0:
 | 3 | 0x00030001 | RISCV64_S_MODE | S-mode, a0=root, a1=hart ID, S interrupts disabled |
 | 3 | 0x00030002 | RISCV64_M_MODE | M-mode, a0=root, a1=hart ID, M interrupts disabled |
 
-Initial profiles require little-endian execution and producer-established instruction/data visibility to the boot CPU. FP and vector states MUST be NOT_READY_KERNEL_MUST_INITIALIZE unless a future profile explicitly specifies otherwise. No profile promises all asynchronous events disabled: x86 NMI/machine-check, AArch64 SError/debug, and platform-routed RISC-V events remain possible under their respective bindings.
+Initial profiles require little-endian execution and producer-established instruction/data visibility to the boot CPU. Initial AArch64 profiles require NON_SECURE_OR_NORMAL_WORLD security state. Initial x86_64 and RISC-V64 profiles use NOT_APPLICABLE security state. Initial RISC-V profiles are non-virtualized; a VS-mode guest entry requires a separately registered profile. FP and vector states MUST be NOT_READY_KERNEL_MUST_INITIALIZE unless a future profile explicitly specifies otherwise. No profile promises all asynchronous events disabled: x86 NMI/machine-check, AArch64 SError/debug, and platform-routed RISC-V events remain possible under their respective bindings.
 
-Root register convention: x86_64 RDI; AArch64 X0; RISC-V64 a0. RISC-V64 a1 carries the boot hart ID and MUST equal BPIR.identifier_value. x86_64 BPIR MUST match the initial APIC ID obtained using the supported CPUID topology/ID mechanism. AArch64 BPIR MUST match MPIDR_EL1 under its registered namespace. The transfer is a non-returning jump with no return address. The incoming stack pointer is 16-byte aligned at the first kernel instruction for all initial profiles.
+Root register convention: x86_64 RDI; AArch64 X0; RISC-V64 a0. RISC-V64 a1 carries the boot hart ID and MUST equal BPIR.identifier_value. For AArch64, the selected namespace value MUST equal MPIDR_EL1 masked by 0x000000FF00FFFFFF. x86_64 BPIR MUST match the initial APIC ID obtained using the supported CPUID topology/ID mechanism. AArch64 BPIR MUST match MPIDR_EL1 under its registered namespace. The transfer is a non-returning jump with no return address. The incoming stack pointer is 16-byte aligned at the first kernel instruction for all initial profiles. Stack and root addresses MUST be interpreted in the active CPU address space, not inferred from their numeric values.
 
 #### 7.2.6. Cross-record validation
 
@@ -395,9 +395,9 @@ The BPIR is mandatory core type 3. Exactly one MUST exist and it MUST be critica
 | 60 | 4 | processor_record_instance_id | Optional matching Processor record; zero if no inventory |
 | 64 | 4 | reserved | Zero |
 
-Common namespace registry 1, version 1: namespace 1 X86_INITIAL_APIC_ID (32 bits); namespace 2 AARCH64_MPIDR_AFFINITY (64 bits, MPIDR_EL1 affinity identity with non-identity/reserved bits masked per registry); namespace 3 RISCV_HART_ID (64 bits, platform-defined hart ID). For registry 1, identifier_kind MUST equal namespace_id.
+Common namespace registry 1, version 1: namespace 1 X86_INITIAL_APIC_ID (32 bits); namespace 2 AARCH64_MPIDR_AFFINITY (64 bits, MPIDR_EL1 affinity identity with non-identity/reserved bits masked per registry); namespace 3 RISCV_HART_ID (64 bits, platform-defined hart ID). For registry 1, identifier_kind MUST equal namespace_id and architecture_id MUST map to exactly one corresponding namespace: x86_64 to 1, AArch64 to 2, and RISC-V64 to 3. AArch64 MPIDR affinity value is MPIDR_EL1 masked with 0x000000FF00FFFFFF, retaining Aff3, Aff2, Aff1, and Aff0 only. For x86_64, use CPUID leaf 0x1F when available, otherwise 0x0B, otherwise the 8-bit initial APIC ID field from leaf 0x01. RISC-V uses the platform hart ID supplied in a1.
 
-scope_kind: 1 MACHINE (scope_id zero), 2 GUEST, 3 PLATFORM_DOMAIN, 4 HYPERVISOR_DOMAIN (scope_id non-zero); zero invalid, 5-0x7FFF reserved, 0x8000-0xFFFF extension. Scope IDs are meaningful only within the selected namespace/profile and do not create global machine identity. If processor_record_instance_id is non-zero, it MUST resolve to exactly one matching Processor record; otherwise it MUST be zero. The identity MUST match the actual executing processor under the selected profile. If a reliable ID cannot be established, the producer cannot claim an initial profile requiring that identity.
+scope_kind: 1 MACHINE (scope_id zero), 2 GUEST, 3 PLATFORM_DOMAIN, 4 HYPERVISOR_DOMAIN (scope_id non-zero); zero invalid, 5-0x7FFF reserved, 0x8000-0xFFFF extension. Scope IDs are meaningful only within the selected namespace/profile and do not create global machine identity. If processor_record_instance_id is non-zero, it MUST resolve to exactly one Processor record type defined by a supported processor-inventory schema/extension, with matching namespace, value, and scope; otherwise it MUST be zero. A producer MUST NOT invent a generic Processor record type that is not registered. The identity MUST match the actual executing processor under the selected profile. If a reliable ID cannot be established, the producer cannot claim an initial profile requiring that identity.
 
 ### 7.8. Resource Description Record (RDR) — candidate schema
 
@@ -472,7 +472,7 @@ Candidate locator kinds:
 | 0 | INVALID | — | Invalid |
 | 1 | ADDRESS_RANGE | address_space_id, unit_id, base, length | Half-open address range [base, base + length) |
 | 2 | IDENTIFIER_RANGE | unit_id, base, length | Half-open numeric identifier range |
-| 3 | RESERVED_OPAQUE_BYTES | — | Not supported in ABI draft 0.1; MUST be rejected |
+| 3 | RESERVED_OPAQUE_BYTES | — | Not supported in candidate ABI 1.0; MUST be rejected |
 | 4 | OPAQUE_ID | base as opaque u64 token, address_space_id=0, unit_id=0, length=0 | Opaque scalar identifier, meaningful only under the resource-kind contract |
 | 5-0x7FFF | Reserved | — | MUST be rejected |
 | 0x8000-0xFFFF | Extension | Extension-defined | Requires the corresponding registered locator definition |
@@ -646,7 +646,7 @@ Candidate common attribute types:
 | Value | Name | Value encoding |
 |---:|---|---|
 | 1 | CACHE_POLICY | u16 enum |
-| 2 | RESERVED | MUST NOT be emitted; consumers MUST reject it in ABI draft 0.1. CPU access rights are defined exclusively by access_flags |
+| 2 | RESERVED | MUST NOT be emitted; consumers MUST reject it in candidate ABI 1.0. CPU access rights are defined exclusively by access_flags |
 | 3 | COHERENCY | u16 enum |
 | 4 | PERSISTENCE | u16 enum |
 | 5 | ENCRYPTION_STATE | u16 enum |
@@ -657,10 +657,10 @@ Candidate common attribute types:
 | 10 | MEMORY_RELIABILITY | u16 enum |
 | 11 | RELEASE_AFTER_ARTIFACT_ID | u64 artifact_id; repeatable |
 | 12 | RELEASE_AFTER_SUBSYSTEM | 16-byte tuple: registry_id:u32, registry_version:u16, reserved:u16, subsystem_id:u64 |
-| 13 | FUTURE_OWNER | 24-byte tuple: future_owner_kind:u16, transition_event:u16, future_owner_id:u64, authority_kind:u16, reserved:u16, authority_id:u64 |
+| 13 | FUTURE_OWNER | 32-byte tuple: future_ownership_state:u16, future_owner_kind:u16, transition_event:u16, future_sharing_policy:u16, future_owner_id:u64, future_access_flags:u32, authority_kind:u16, reserved:u16, authority_id:u64 |
 | 0x8000-0xFFFF | Extension | Extension-defined |
 
-Each common attribute MUST have exactly the value_length defined by its encoding. SUBALLOCATION_ALIGNMENT MUST be non-zero and is valid only for MEMORY resources. MAX_ADDRESS is valid only for ADDRESS_RANGE locators with a non-zero address_space_id, and its exclusive upper bound MUST be greater than locator_base. Duplicate instances of a singleton attribute type MUST be rejected. RELEASE_AFTER_ARTIFACT_ID is the only repeatable common attribute in ABI draft 0.1; its values MUST be non-zero, unique, and sorted by ascending artifact_id. RELEASE_AFTER_SUBSYSTEM MUST occur at most once; registry_id, registry_version, and subsystem_id MUST be non-zero and reserved MUST be zero. Both release-target attributes and FUTURE_OWNER MUST have the CRITICAL attribute flag set. FUTURE_OWNER MUST occur at most once and have value_length 24. future_owner_kind and authority_kind MUST be defined non-NONE owner kinds; their IDs MUST satisfy the namespace rules. transition_event MUST be a defined non-NONE release event compatible with the RDR lifetime/release_event. ARTIFACT_CONSUMED requires the complete RELEASE_AFTER_ARTIFACT_ID set; SUBSYSTEM_INITIALIZED requires exactly one RELEASE_AFTER_SUBSYSTEM; EXTERNAL_AUTHORITY_RELEASE requires exactly one RELEASE_AUTHORITY relationship; HANDOFF_CONSUMED and EXPLICIT_KERNEL_RELEASE require no release target. FUTURE_OWNER describes ownership only after that event has been satisfied by the named authority. Until then, current ownership and access remain in force. It grants no access, ALLOCATE, or RECLAIM right. Unknown non-critical attribute values are skipped using value_length and alignment. Attribute-specific enum registries and full value semantics are a follow-up registry task; consumers MUST NOT infer defaults for absent attributes.
+Each common attribute MUST have exactly the value_length defined by its encoding. SUBALLOCATION_ALIGNMENT MUST be non-zero and is valid only for MEMORY resources. MAX_ADDRESS is valid only for ADDRESS_RANGE locators with a non-zero address_space_id, and its exclusive upper bound MUST be greater than locator_base. Duplicate instances of a singleton attribute type MUST be rejected. RELEASE_AFTER_ARTIFACT_ID is the only repeatable common attribute in candidate ABI 1.0; its values MUST be non-zero, unique, and sorted by ascending artifact_id. RELEASE_AFTER_SUBSYSTEM MUST occur at most once; registry_id, registry_version, and subsystem_id MUST be non-zero and reserved MUST be zero. Both release-target attributes and FUTURE_OWNER MUST have the CRITICAL attribute flag set. FUTURE_OWNER MUST occur at most once and have value_length 32. future_ownership_state MUST be a defined ownership state other than UNASSIGNED; future_owner_kind and authority_kind MUST be defined non-NONE owner kinds; their IDs MUST satisfy the namespace rules. The future ownership state/owner-kind combination MUST obey the same consistency rules as the current ownership_state/owner_kind pair. transition_event MUST equal the RDR release_event and MUST be non-NONE. future_sharing_policy MUST be a defined sharing policy compatible with future_ownership_state. future_access_flags uses the same bit assignments and validity rules as access_flags and describes the kernel consumer's rights after the ownership transition; it grants no right before that transition. ARTIFACT_CONSUMED requires the complete RELEASE_AFTER_ARTIFACT_ID set; SUBSYSTEM_INITIALIZED requires exactly one RELEASE_AFTER_SUBSYSTEM; EXTERNAL_AUTHORITY_RELEASE requires exactly one RELEASE_AUTHORITY relationship; HANDOFF_CONSUMED and EXPLICIT_KERNEL_RELEASE require no release target. FUTURE_OWNER describes ownership only after that event has been satisfied by the named authority. Until then, current ownership and access remain in force. The future_access_flags field describes only post-transition kernel rights; ALLOCATE and RECLAIM remain subject to the resource's classification, extent, lifetime, authority, and all other RDR rules. Unknown non-critical attribute values are skipped using value_length and alignment. Attribute-specific enum registries and full value semantics are a follow-up registry task; consumers MUST NOT infer defaults for absent attributes.
 
 #### 7.8.12. Relationship array
 
@@ -692,7 +692,7 @@ Every target_resource_id MUST resolve to exactly one RDR. Self-reference is inva
 
 #### 7.8.13. Variable-data placement and overlap
 
-The attribute sequence and relationship array MUST each lie wholly within the record payload. They MUST NOT overlap each other. Any OPAQUE_BYTES locator uses a separately defined bounded locator-data field in a future schema revision; ABI draft 0.1 therefore does not permit OPAQUE_BYTES until that field is added. Producers MUST use OPAQUE_ID or an extension locator instead. This avoids overloading attributes_offset with two meanings.
+The attribute sequence and relationship array MUST each lie wholly within the record payload. They MUST NOT overlap each other. Any OPAQUE_BYTES locator uses a separately defined bounded locator-data field in a future schema revision; candidate ABI 1.0 therefore does not permit OPAQUE_BYTES until that field is added. Producers MUST use OPAQUE_ID or an extension locator instead. This avoids overloading attributes_offset with two meanings.
 
 All bytes in gaps between fixed payload and variable regions, and all alignment padding inside those regions, MUST be zero. The consumer MUST validate offsets, lengths, counts, multiplications, and aligned extents with checked arithmetic before reading any variable data.
 
@@ -723,13 +723,13 @@ The MRID MUST occur exactly once in a conforming CHP handoff. Its record critica
 
 #### 7.9.1. Fixed payload
 
-The common 24-byte record header is followed by a 40-byte fixed payload ending at record offset 64. Because ABI draft 0.1 requires at least one 40-byte coverage entry, the minimum valid MRID record_size is 104 bytes.
+The common 24-byte record header is followed by a 40-byte fixed payload ending at record offset 64. Because candidate ABI 1.0 requires at least one 40-byte coverage entry, the minimum valid MRID record_size is 104 bytes.
 
 All fields are little-endian. Offsets in this table are relative to the beginning of the MRID record.
 
 | Offset | Size | Field | Meaning |
 |---:|---:|---|---|
-| 24 | 4 | inventory_flags | Inventory-wide flags; MUST be zero in ABI draft 0.1 |
+| 24 | 4 | inventory_flags | Inventory-wide flags; MUST be zero in candidate ABI 1.0 |
 | 28 | 2 | coverage_entry_size | MUST equal 40 |
 | 30 | 2 | coverage_entry_count | Number of coverage entries; MUST be non-zero |
 | 32 | 8 | coverage_offset | Record-relative offset to the coverage-entry array |
@@ -753,7 +753,7 @@ Each entry describes one explicit scope within one address space. The array is a
 | 2 | 2 | coverage_kind | Shape of the declared scope |
 | 4 | 2 | completeness | Completeness within this exact scope |
 | 6 | 2 | provenance_kind | Known source/derivation of this scope's inventory |
-| 8 | 4 | coverage_flags | MUST be zero in ABI draft 0.1 |
+| 8 | 4 | coverage_flags | MUST be zero in candidate ABI 1.0 |
 | 12 | 4 | reserved | MUST be zero |
 | 16 | 8 | scope_base | Base for BOUNDED_RANGE; otherwise zero |
 | 24 | 8 | scope_length | Length for BOUNDED_RANGE; otherwise zero |
@@ -814,7 +814,7 @@ Candidate unreported_range_policy values:
 | 3-0x7FFF | Reserved | MUST be rejected |
 | 0x8000-0xFFFF | Extension | Extension-defined |
 
-For UNAVAILABLE, unreported_policy_contract_id MUST be zero. For EXTERNAL_CONTRACT, the identifier MUST be non-zero and MUST resolve through a contract mechanism defined by the selected profile or a supported extension. If that contract is unavailable or unsupported, the consumer MUST fall back to treating all unreported physical ranges as unavailable. ABI draft 0.1 producers SHOULD use UNAVAILABLE.
+For UNAVAILABLE, unreported_policy_contract_id MUST be zero. For EXTERNAL_CONTRACT, the identifier MUST be non-zero and MUST resolve through a contract mechanism defined by the selected profile or a supported extension. If that contract is unavailable or unsupported, the consumer MUST fall back to treating all unreported physical ranges as unavailable. candidate ABI 1.0 producers SHOULD use UNAVAILABLE.
 
 The policy MUST NOT be used to infer that an unreported range is RAM, accessible, owned by the kernel, or safe to map. It only defines the conservative treatment of omissions. A policy other than UNAVAILABLE MUST NOT weaken any explicit RDR ownership, access, lifetime, or classification requirement.
 
@@ -875,7 +875,7 @@ The KAD describes the image that is executing the CHP consumer entry. A compatib
 
 #### 7.10.1. Fixed payload
 
-The common record header is 24 bytes and the KAD fixed payload is 88 bytes, ending at record offset 112. Because ABI draft 0.1 requires at least one 56-byte segment descriptor, the minimum valid KAD record_size is 168 bytes.
+The common record header is 24 bytes and the KAD fixed payload is 88 bytes, ending at record offset 112. Because candidate ABI 1.0 requires at least one 56-byte segment descriptor, the minimum valid KAD record_size is 168 bytes.
 
 All fields are little-endian. Offsets are relative to the beginning of the KAD record.
 
@@ -887,7 +887,7 @@ All fields are little-endian. Offsets are relative to the beginning of the KAD r
 | 40 | 4 | format_version | Format revision/compatibility value |
 | 44 | 2 | architecture_id | Architecture identity of the loaded image |
 | 46 | 2 | representation_kind | Loaded representation |
-| 48 | 4 | descriptor_flags | KAD flags; MUST be zero in ABI draft 0.1 |
+| 48 | 4 | descriptor_flags | KAD flags; MUST be zero in candidate ABI 1.0 |
 | 52 | 2 | integrity_status | Availability of integrity evidence |
 | 54 | 2 | entry_address_space_id | Address space used by entry_address |
 | 56 | 8 | logical_size | Logical image size in bytes |
@@ -902,13 +902,13 @@ All fields are little-endian. Offsets are relative to the beginning of the KAD r
 | 100 | 4 | reserved | MUST be zero |
 | 104 | 8 | source_copies_offset | Record-relative offset to the u64 resource_id array; zero when count is zero |
 
-The fixed payload occupies [24,112). ABI draft 0.1 requires segment_count to be non-zero and no greater than 4,096; segment_entry_size MUST equal 56. segments_offset MUST be at or after 112, MUST be 8-byte aligned, and the complete array MUST lie within record_size. The array contains exactly segment_count entries. source_copy_count MUST NOT exceed 4,096. When source_copy_count is zero, source_copy_entry_size and source_copies_offset MUST both be zero. When non-zero, source_copy_entry_size MUST equal 8, source_copies_offset MUST be at or after 112 and 8-byte aligned, and the complete u64 resource_id array MUST lie within record_size. The segment and source-copy arrays MUST NOT overlap. No unaccounted trailing data is permitted; gaps and padding MUST be zero.
+The fixed payload occupies [24,112). candidate ABI 1.0 requires segment_count to be non-zero and no greater than 4,096; segment_entry_size MUST equal 56. segments_offset MUST be at or after 112, MUST be 8-byte aligned, and the complete array MUST lie within record_size. The array contains exactly segment_count entries. source_copy_count MUST NOT exceed 4,096. When source_copy_count is zero, source_copy_entry_size and source_copies_offset MUST both be zero. When non-zero, source_copy_entry_size MUST equal 8, source_copies_offset MUST be at or after 112 and 8-byte aligned, and the complete u64 resource_id array MUST lie within record_size. The segment and source-copy arrays MUST NOT overlap. No unaccounted trailing data is permitted; gaps and padding MUST be zero.
 
 artifact_id is unique across the shared KAD/RAD artifact identity namespace in the handoff and MUST be non-zero. It is distinct from RDR resource_id and record instance_id. The KAD artifact identity MUST be the identity used by any artifact relationships or integrity evidence that refers to the loaded kernel.
 
 format_registry_id, format_id, and format_version identify the content/image format where known. Registry ID zero is reserved for an explicitly opaque format designation; in that case format_id and format_version MUST both be zero and the consumer MUST NOT infer an executable format. For a known format, all three values MUST be non-zero and the registry/version MUST be supported if format interpretation is required by the selected profile. An unknown non-critical format may be retained as opaque metadata only where the consumer does not need to interpret it to satisfy the mandatory entry contract.
 
-architecture_id MUST identify the same architecture as the root and selected architecture binding. The image format's architecture compatibility MUST be validated independently. ABI draft 0.1 uses the common architecture registry; zero and unregistered values are invalid.
+architecture_id MUST identify the same architecture as the root and selected architecture binding. The image format's architecture compatibility MUST be validated independently. candidate ABI 1.0 uses the common architecture registry; zero and unregistered values are invalid.
 
 Candidate representation_kind values:
 
@@ -920,7 +920,7 @@ Candidate representation_kind values:
 | 3-0x7FFF | Reserved | MUST be rejected |
 | 0x8000-0xFFFF | Extension | Extension-defined |
 
-CONTIGUOUS requires exactly one segment, whose logical_offset is zero and whose memory_length equals loaded_size. SEGMENTED requires at least two segments. Segment ordering is canonical by ascending logical_offset, not record order. Gaps in logical image space are permitted only where the identified image format defines them; they MUST NOT be silently interpreted as backing memory. ABI draft 0.1 does not encode segment-alias relationships, so logical occupied intervals and runtime intervals in the same address space MUST NOT overlap. An image format that requires overlapping/aliased mappings needs a future schema revision or a supported extension; a producer MUST normalize the loaded representation into non-overlapping segments where possible. Every occupied byte of the loaded image MUST be covered by exactly one segment.
+CONTIGUOUS requires exactly one segment, whose logical_offset is zero and whose memory_length equals loaded_size. SEGMENTED requires at least two segments. Segment ordering is canonical by ascending logical_offset, not record order. Gaps in logical image space are permitted only where the identified image format defines them; they MUST NOT be silently interpreted as backing memory. candidate ABI 1.0 does not encode segment-alias relationships, so logical occupied intervals and runtime intervals in the same address space MUST NOT overlap. An image format that requires overlapping/aliased mappings needs a future schema revision or a supported extension; a producer MUST normalize the loaded representation into non-overlapping segments where possible. Every occupied byte of the loaded image MUST be covered by exactly one segment.
 
 Candidate integrity_status values:
 
@@ -974,7 +974,7 @@ For every segment:
 - ZERO_FILL_TAIL MUST be set if content_length < memory_length; when set, the producer MUST establish that the entire tail is zero before entry. If content_length equals memory_length, ZERO_FILL_TAIL MUST be clear.
 - If content_length is zero, ZERO_FILL_TAIL MUST be set and the image format MUST permit a pure zero-initialized segment.
 - Segment entries MUST be sorted by ascending logical_offset. Logical occupied intervals [logical_offset, logical_offset + memory_length) MUST NOT overlap.
-- Runtime intervals in the same address space MUST NOT overlap. ABI draft 0.1 has no segment-level alias descriptor; formats requiring overlapping/aliased runtime mappings need a future schema revision or a supported extension. Different address spaces are not assumed to alias or translate identically.
+- Runtime intervals in the same address space MUST NOT overlap. candidate ABI 1.0 has no segment-level alias descriptor; formats requiring overlapping/aliased runtime mappings need a future schema revision or a supported extension. Different address spaces are not assumed to alias or translate identically.
 
 The resource_id and resource_offset identify backing storage through the RDR. They do not assert that the resource's base address equals runtime_base. This distinction permits a physical backing extent to be mapped at a different kernel virtual address. A segment whose runtime address space is physical may use the same numeric value for runtime_base and the resource's physical location only when that equality is actually true and validated.
 
@@ -1050,7 +1050,7 @@ The common 24-byte record header is followed by a 96-byte fixed payload. The min
 | 54 | 2 | availability | Payload availability |
 | 56 | 2 | requiredness | Required or optional in this handoff |
 | 58 | 2 | integrity_status | Availability of integrity evidence |
-| 60 | 4 | descriptor_flags | MUST be zero in ABI draft 0.1 |
+| 60 | 4 | descriptor_flags | MUST be zero in candidate ABI 1.0 |
 | 64 | 8 | logical_size | Size after any declared decoding/transformation |
 | 72 | 8 | stored_size | Size of the supplied representation |
 | 80 | 2 | segment_entry_size | MUST equal 32 |
@@ -1071,7 +1071,7 @@ artifact_id MUST be non-zero and unique across the KAD and all RAD records. It i
 
 #### 7.11.2. Role, format, and status registries
 
-role_registry_id and role_id identify the semantic purpose of the artifact. Both MUST be non-zero. ABI draft 0.1 reserves role_registry_id = 1 for the common UBS role registry. Candidate common role_id values are:
+role_registry_id and role_id identify the semantic purpose of the artifact. Both MUST be non-zero. candidate ABI 1.0 reserves role_registry_id = 1 for the common UBS role registry. Candidate common role_id values are:
 
 | Value | Name | Meaning |
 |---:|---|---|
@@ -1109,7 +1109,7 @@ Candidate representation_kind values:
 | 7-0x7FFF | Reserved | MUST be rejected |
 | 0x8000-0xFFFF | Extension | Extension-defined |
 
-ABI draft 0.1 does not encode inline/embedded payload bytes inside the metadata blob. A producer MUST NOT treat RAD variable-data fields, padding, or neighboring records as embedded payload storage. Payload bytes MUST use a supported RDR-backed representation or a registered extension that defines its own bounded payload location and access contract. This is an ABI limitation, not a claim that the semantic artifact model forbids embedded representations.
+candidate ABI 1.0 does not encode inline/embedded payload bytes inside the metadata blob. A producer MUST NOT treat RAD variable-data fields, padding, or neighboring records as embedded payload storage. Payload bytes MUST use a supported RDR-backed representation or a registered extension that defines its own bounded payload location and access contract. This is an ABI limitation, not a claim that the semantic artifact model forbids embedded representations.
 
 Candidate availability values are PRESENT = 1, UNAVAILABLE = 2, and UNKNOWN = 3. PRESENT means the payload is available through the declared representation; it need not be directly CPU-dereferenceable if a supported referenced-resource contract defines access. UNSPECIFIED MUST NOT be used with PRESENT. PRESENT requires a valid representation and all referenced resources. UNAVAILABLE means the producer knows the payload cannot be obtained by the consumer under this handoff contract; it requires segment_count = 0 and segments_offset = 0. UNKNOWN means the producer cannot establish whether the payload is available; it also requires segment_count = 0 and segments_offset = 0. For UNAVAILABLE or UNKNOWN, declared sizes MAY be zero when unknown and MUST NOT be interpreted as evidence of an empty payload. A REQUIRED artifact marked UNAVAILABLE or UNKNOWN invalidates the CHP handoff. An optional unavailable or unknown artifact may be retained as metadata but cannot be consumed. METADATA_ONLY requires PRESENT, segment_count = 0, segments_offset = 0, logical_size = 0, and stored_size = 0. EMPTY_PAYLOAD requires PRESENT, segment_count = 0, segments_offset = 0, logical_size = 0, and stored_size = 0; the artifact's role/format contract MUST explicitly permit an empty payload. METADATA_ONLY and EMPTY_PAYLOAD are semantically distinct. CONTIGUOUS_MEMORY, SEGMENTED_MEMORY, and REFERENCED_RESOURCE require PRESENT, non-zero logical_size and stored_size, and their representation-specific non-empty extent rules.
 
@@ -1148,7 +1148,7 @@ Each dependency descriptor is 24 bytes:
 |---:|---:|---|---|
 | 0 | 8 | target_artifact_id | Identity of the related KAD/RAD artifact |
 | 8 | 2 | relationship_kind | Typed relationship |
-| 10 | 2 | relationship_flags | MUST be zero in ABI draft 0.1 |
+| 10 | 2 | relationship_flags | MUST be zero in candidate ABI 1.0 |
 | 12 | 2 | consumer_phase | Phase value defined by relationship/profile contract; zero means not specified |
 | 14 | 2 | reserved | MUST be zero |
 | 16 | 4 | extension_registry_id | Zero for common relationships; otherwise registered extension namespace |
@@ -1213,8 +1213,6 @@ The following cross-record requirements apply to every conforming CHP handoff:
 8. A resource whose lifetime is UNTIL_ARTIFACT_CONSUMED MUST identify every KAD/RAD artifact that directly references it through the required release-target attributes. Reclamation is permitted only after all such artifacts are consumed and RDR grants RECLAIM.
 9. Unknown non-critical records and safely discardable malformed optional records MUST NOT be referenced by mandatory records or be required to establish a mandatory guarantee. If discarding a record makes a required reference unresolved or makes resource ownership/lifetime ambiguous, the handoff MUST be rejected.
 10. No record order, numeric ID ordering, physical adjacency, or filename/name value carries semantic priority or resolves a conflict.
-
-Minimum valid record sizes in ABI draft 0.1, including mandatory variable arrays, are: RDR 136 bytes; MRID 104 bytes; KAD 168 bytes; RAD 120 bytes. The common 24-byte record header is included in each size. A type-specific minimum MUST be checked after generic framing and before reading that record's fields.
 
 Candidate schema 1.0 minimum valid record sizes, including mandatory fixed payloads, are BCR 88 bytes, EPD 288 bytes (plus the translation-resource array when translation is enabled), BPIR 68 bytes, RDR 136 bytes, MRID 104 bytes, KAD 168 bytes, and RAD 120 bytes. The EPD architecture-state block is mandatory. The BCR selected-coverage index array and EPD translation-resource array are each subject to the common 4,096-entry and checked-arithmetic limits.
 
