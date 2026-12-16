@@ -209,7 +209,7 @@ All fields are little-endian. The common record header's record_size bounds the 
 
 resource_id is distinct from the common record instance_id. instance_id identifies this metadata record and is used for generic record references. resource_id identifies the resource itself and is used by resource relationships and references from other resource-aware schemas.
 
-resource_id MUST be non-zero and unique among all Resource Description records in the handoff. A consumer MUST reject duplicate resource_id values. A resource reference MUST identify a resource_id, not an RDR instance_id, unless the referring field explicitly says record_instance_id.
+resource_id MUST be non-zero and unique among all Resource Description records in the handoff. A consumer MUST reject duplicate resource_id values. An RDR that backs the KAD, a REQUIRED RAD, the active stack, the handoff root/records, active translation structures, or any other mandatory CHP guarantee MUST have CRITICAL set. An RDR that is purely optional and is not needed to resolve any mandatory reference MAY be non-critical. A mandatory reference MUST NOT rely on a non-critical RDR. A resource reference MUST identify a resource_id, not an RDR instance_id, unless the referring field explicitly says record_instance_id.
 
 Resource IDs are local to one handoff snapshot. They are not persistent hardware identifiers and MUST NOT be assumed stable across boots.
 
@@ -407,7 +407,7 @@ Each TLV has an 8-byte header. A single RDR MUST contain no more than 4,096 TLVs
 | 2 | 2 | attribute_flags |
 | 4 | 4 | value_length |
 
-The value immediately follows the header. Each TLV's total occupied extent is align_up(8 + value_length, 8); inter-TLV padding MUST be zero. The sequence MUST be consumed exactly with no trailing bytes. Bit 0 of attribute_flags is CRITICAL; all other bits are reserved and zero. Unknown non-critical attributes MAY be skipped; unknown critical attributes MUST cause rejection of this RDR if the record is critical, otherwise the record MUST be discarded if it can be safely isolated.
+The value immediately follows the header. Each TLV's total occupied extent is align_up(8 + value_length, 8); inter-TLV padding MUST be zero. The sequence MUST be consumed exactly with no trailing bytes. Bit 0 of attribute_flags is CRITICAL; all other bits are reserved and zero. Unknown non-critical attributes MAY be skipped; unknown critical attributes MUST cause rejection of this RDR if the record is critical, otherwise the record MUST be discarded if it can be safely isolated. TLVs MUST be ordered by ascending attribute_type; repeated RELEASE_AFTER_ARTIFACT_ID values are ordered by ascending artifact_id.
 
 Candidate common attribute types:
 
