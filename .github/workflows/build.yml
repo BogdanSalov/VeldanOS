@@ -13,7 +13,7 @@ jobs:
       - name: Install Rust targets
         run: rustup target add x86_64-unknown-uefi x86_64-unknown-none
       - name: Build UEFI loader
-        run: cargo build --workspace --release --target x86_64-unknown-uefi -p veldan-uefi-x86_64
+        run: cargo build --release --target x86_64-unknown-uefi -p veldan-uefi-x86_64
       - name: Check Auren freestanding crate
         run: cargo check -p auren --target x86_64-unknown-none
       - name: Stage EFI application
