@@ -21,8 +21,7 @@ fn main() -> Status {
     };
 
     // Enforce the initial relocation-free, identity-linked, W^X load policy.
-    // This produces a bounded plan but does not yet allocate physical pages
-    // or establish virtual mappings, so control transfer remains disabled.
+    // The plan is bounded and rejects relocation, W^X, and page-overlap hazards.
     let plan = match ElfLoadPlan::build(&image) {
         Ok(plan) => plan,
         Err(_) => return Status::LOAD_ERROR,
