@@ -430,3 +430,20 @@ These details must be based on the relevant architecture manuals and platform st
 This document is an architectural design proposal. It establishes the separation and intended semantics of x86_64, AArch64, and RISC-V64 bindings. It does not define a frozen register ABI or binary handoff format.
 
 The next specification stage should define the common binary handoff ABI and then separate architecture ABI supplements, using these bindings as the semantic source of truth.
+
+## 14. Normative architecture-binding requirements
+
+The common entry descriptor is defined in [CHP Mandatory Semantic Schema](chp-mandatory-semantic-schema.md).
+
+- **UBS-ARCH-001:** Every CHP handoff MUST select exactly one supported architecture binding and entry-profile revision.
+- **UBS-ARCH-002:** A binding MUST define root-passing convention, entry semantics, stack, privilege/mode, translation, and required initial control/register state.
+- **UBS-ARCH-003:** The binding MUST define address-space interpretation of the root and entry references; dereference MUST wait until access/translation conditions are satisfied.
+- **UBS-ARCH-004:** Cache maintenance, coherency, barriers, and instruction synchronization required for handoff data/code MUST be specified.
+- **UBS-ARCH-005:** Interrupt/exception guarantees MUST enumerate masked, enabled, and still-possible event classes; one mask bit MUST NOT imply all events are masked.
+- **UBS-ARCH-006:** FP/SIMD/vector presence, permission/trap state, and initial-state validity MUST be distinct.
+- **UBS-ARCH-007:** The binding MUST define executing-processor identification and correlation with the mandatory boot identity.
+- **UBS-ARCH-008:** The producer MUST establish actual machine state before transfer; metadata cannot waive a failed precondition.
+- **UBS-ARCH-009:** Secondary startup is optional unless separately profiled; if advertised, mechanism, state, resources, ownership, synchronization, and failure behavior MUST be defined.
+- **UBS-ARCH-010:** Architecture-specific exceptions to generic assumptions MUST be explicit for x86_64, AArch64, and RISC-V64.
+- **UBS-ARCH-011:** Entry conformance MUST be tested on the actual entry path, not inferred from metadata alone.
+- **UBS-ARCH-012:** Exact registers, encodings, and transition sequences remain ABI supplement requirements; independent binary interoperability MUST NOT be claimed before they are frozen.
