@@ -408,26 +408,24 @@ A consumer claiming conformance must:
 
 Conformance testing must include both valid and adversarial inputs: unsupported profiles, inconsistent translation claims, inaccessible handoff regions, invalid stacks, unknown processor identifiers, contradictory capability/state reports, and malformed architecture-specific records.
 
-## 12. Deferred ABI decisions
+## 12. Remaining architecture ABI decisions
 
-The following decisions must be resolved in a later ABI specification for each architecture:
+The ABI design document now proposes common root-register conventions, boot-processor correlation, entry-profile identifiers, stack alignment, and fixed architecture-state wire blocks for x86_64, AArch64, and RISC-V64. These are candidate ABI 1.0 definitions, not frozen architecture contracts.
 
-- exact handoff-root register and boot-processor identity register conventions;
-- exact entry register clobber and preservation rules;
-- stack alignment and entry-frame details;
-- exact privilege and exception-state requirements;
-- supported translation profiles and page-table transition requirements;
-- required cache-maintenance and serialization operations;
-- treatment of debug, performance-monitoring, and optional execution state;
-- secondary-processor startup interfaces and mailbox formats;
-- architecture-specific record identifiers and binary encoding;
-- interaction with platform ABIs and firmware standards.
+The following work remains before those candidate definitions can be frozen:
 
-These details must be based on the relevant architecture manuals and platform standards and validated with independent producer and consumer implementations. They must not be guessed from the behavior of a single bootloader.
+- verify every encoded register and bit interpretation against the applicable architecture manuals and supported revision baseline;
+- finalize profile-specific register clobber/preservation rules and the exact state that must be initialized by the kernel;
+- finalize physical/virtual address-width, page-table coverage, memory-type, cache-maintenance, and serialization constraints for each profile;
+- define optional debug, performance-monitoring, and extension-state handling where a supported profile needs it;
+- define secondary-processor startup interfaces and mailbox formats;
+- define platform-specific interrupt routing, firmware services, and interactions with platform ABIs.
+
+These details must be based on architecture manuals and platform standards and validated with independent producer and consumer implementations. They must not be guessed from one bootloader.
 
 ## 13. Status
 
-This document defines the normative architecture-specific semantic requirements for x86_64, AArch64, and RISC-V64 CHP entry. It does not freeze exact register assignments, numeric entry-profile identifiers, machine encodings, or a binary handoff format. Those details belong to architecture ABI supplements and MUST preserve the semantic requirements in this document.
+This document defines the normative architecture-specific semantic requirements for x86_64, AArch64, and RISC-V64 CHP entry. Candidate wire encodings and entry profiles are proposed in [UBS Binary ABI Design](abi-design.md), but they are not frozen. The ABI MUST preserve every semantic requirement in this document.
 
 ## 14. Normative architecture-binding requirements
 
