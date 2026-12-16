@@ -20,12 +20,14 @@ const MAX_PHYSICAL_ADDRESS: u64 = (1 << 52) - 1;
 pub struct PagePermissions {
     pub writable: bool,
     pub executable: bool,
+    /// Index into the active IA32_PAT MSR (0..=7); index 0 must be WB.
+    pub pat_index: u8,
 }
 
 impl PagePermissions {
-    pub const READ_ONLY: Self = Self { writable: false, executable: false };
-    pub const READ_WRITE: Self = Self { writable: true, executable: false };
-    pub const READ_EXECUTE: Self = Self { writable: false, executable: true };
+    pub const READ_ONLY: Self = Self { writable: false, executable: false, pat_index: 0 };
+    pub const READ_WRITE: Self = Self { writable: true, executable: false, pat_index: 0 };
+    pub const READ_EXECUTE: Self = Self { writable: false, executable: true, pat_index: 0 };
 }
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
@@ -45,6 +47,7 @@ pub enum PagingError {
     VirtualAddressOverflow,
     PhysicalRangeOverflow,
     WritableExecutableMapping,
+    InvalidPatIndex,
     MappingConflict,
     OutOfPageTableMemory,
     InvalidPageTableEntry,
@@ -139,6 +142,9 @@ impl<'a> PageTableBuilder<'a> {
         if permissions.writable && permissions.executable {
             return Err(PagingError::WritableExecutableMapping);
         }
+        if permissions.pat_index > 7 {
+            return Err(PagingError::InvalidPatIndex);
+        }
         let virtual_end = virtual_start
             .checked_add(length)
             .ok_or(PagingError::VirtualAddressOverflow)?;
@@ -195,6 +201,10 @@ impl<'a> PageTableBuilder<'a> {
         if !permissions.executable {
             flags |= NO_EXECUTE;
         }
+        // IA32_PAT index bits for a 4 KiB PTE: PAT:PCD:PWT = bits 7:4:3.
+        if permissions.pat_index & 1 != 0 { flags |= 1 << 3; }
+        if permissions.pat_index & 2 != 0 { flags |= 1 << 4; }
+        if permissions.pat_index & 4 != 0 { flags |= 1 << 7; }
         self.arena[leaf] = (physical_address & ADDRESS_MASK) | flags;
         Ok(())
     }
@@ -299,7 +309,7 @@ mod tests {
         let mut memory = AlignedArena([0; 4096]);
         let mut builder = PageTableBuilder::new(&mut memory.0, 0x10_0000, true).unwrap();
         assert_eq!(builder.map_range(0x20_0000, 0x20_0000, PAGE_SIZE,
-            PagePermissions { writable: true, executable: true }),
+            PagePermissions { writable: true, executable: true, pat_index: 0 }),
             Err(PagingError::WritableExecutableMapping));
     }
 
