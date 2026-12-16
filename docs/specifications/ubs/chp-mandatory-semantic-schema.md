@@ -23,7 +23,7 @@ A CHP handoff MUST contain the following logical objects. A logical object may b
 | CHP-SCH-003 | Entry profile descriptor | Exactly 1 | Identifies the architecture-specific entry contract actually satisfied. |
 | CHP-SCH-004 | Boot processor identity | Exactly 1 | Identifies the processor executing the CHP consumer entry. |
 | CHP-SCH-005 | Memory/resource inventory descriptor | Exactly 1 | Declares inventory address-space scope and completeness. |
-| CHP-SCH-006 | Required resource descriptions | One or more as required | Accounts for every resource necessary to preserve the kernel, handoff, entry stack, active translation state, and required artifacts; also every range offered as allocatable. |
+| CHP-SCH-006 | Required resource descriptions | One or more | Accounts for every resource necessary to preserve the kernel, handoff, entry stack, active translation state, and required artifacts; also every range offered as allocatable. |
 | CHP-SCH-007 | Kernel artifact descriptor | Exactly 1 | Describes the loaded kernel image and correlates its occupied extents to resource descriptions. |
 | CHP-SCH-008 | Required artifact descriptors | Zero or more | Describes each additional artifact required by the selected boot contract or declared necessary for initial kernel operation. |
 
