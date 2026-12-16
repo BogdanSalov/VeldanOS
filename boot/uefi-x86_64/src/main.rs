@@ -333,9 +333,21 @@ fn main() -> Status {
     if transition_mappings.populate(&mut page_table_builder).is_err() {
         return Status::LOAD_ERROR;
     }
-    if page_table_builder.allocated_table_pages() > page_table_pages {
+    let page_table_layout = page_table_builder.layout();
+    if page_table_layout.used_pages == 0
+        || page_table_layout.used_pages > page_table_pages
+        || page_table_layout.capacity_pages != page_table_pages
+        || page_table_layout.root_physical_address != page_table_allocation.physical_start()
+        || page_table_layout.used_length().is_none_or(|length| length > page_table_allocation.length())
+    {
         return Status::LOAD_ERROR;
     }
+
+    // The hierarchy's exact used extent and CR3 root are now known. The
+    // allocation remains larger when the fixed-point upper bound exceeded
+    // actual use; the complete arena is still reserved and mapped, while a
+    // future RDR can describe the used table extent precisely.
+    let _prepared_page_table_layout = page_table_layout;
 
     // Page tables now exist in a retained, identity-mapped arena, but are not
     // activated. Firmware/system-table dependencies, handoff records, the
