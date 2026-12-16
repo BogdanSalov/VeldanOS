@@ -245,7 +245,7 @@ Candidate locator kinds:
 | 5-0x7FFF | Reserved | — | MUST be rejected |
 | 0x8000-0xFFFF | Extension | Extension-defined | Requires the corresponding registered locator definition |
 
-For ADDRESS_RANGE, address_space_id MUST be non-zero, unit_id MUST be BYTE, and locator_length MUST be non-zero. The endpoint is computed with checked addition; overflow MUST reject the handoff. For IDENTIFIER_RANGE, address_space_id MUST be zero, unit_id MUST identify the identifier namespace/unit, and locator_length MUST be non-zero. OPAQUE_ID MUST NOT be treated as an address. Opaque byte-sequence locators are intentionally deferred until a distinct locator-data offset/length pair is added; attributes_offset MUST never be overloaded for locator bytes.
+For ADDRESS_RANGE, address_space_id MUST be non-zero, unit_id MUST match the unit defined by that address-space registry entry, and locator_length MUST be non-zero. SYSTEM_PHYSICAL, GUEST_PHYSICAL, KERNEL_VIRTUAL, and DEVICE_ADDRESS use BYTE; IO_PORT uses IO_PORT. The endpoint is computed with checked addition in the declared unit; overflow MUST reject the handoff. For IDENTIFIER_RANGE, address_space_id MUST be zero, unit_id MUST identify the identifier namespace/unit (for example INTERRUPT_ID), and locator_length MUST be non-zero. OPAQUE_ID MUST NOT be treated as an address. Opaque byte-sequence locators are intentionally deferred until a distinct locator-data offset/length pair is added; attributes_offset MUST never be overloaded for locator bytes.
 
 Candidate unit IDs:
 
@@ -258,7 +258,7 @@ Candidate unit IDs:
 | 4-0x7FFF | Reserved |
 | 0x8000-0xFFFF | Extension-defined |
 
-A range length is a count of units, never an inclusive end. For BYTE ranges, length is bytes. The ABI does not permit a single range record to encode a discontiguous extent.
+A range length is a count of units, never an inclusive end. For BYTE ranges, length is bytes. Address-space and unit combinations not explicitly defined by the common registry require a supported extension. The ABI does not permit a single range record to encode a discontiguous extent.
 
 #### 7.8.5. Address-space registry
 
@@ -311,7 +311,7 @@ Candidate ownership states:
 | 5-0x7FFF | Reserved | MUST be rejected |
 | 0x8000-0xFFFF | Extension | Extension-defined |
 
-owner_kind identifies the authority namespace, not a claim of trust. Candidate values are NONE=0, PRODUCER=1, FIRMWARE=2, HYPERVISOR=3, PLATFORM=4, KERNEL=5, DEVICE=6; 7-0x7FFF are reserved and 0x8000-0xFFFF are extension-defined. owner_id is interpreted only inside that namespace. For owner_kind NONE, owner_id MUST be zero; otherwise owner_id MUST be non-zero unless that namespace explicitly defines zero as a valid authority identifier.
+owner_kind identifies the authority namespace, not a claim of trust. Candidate values are NONE=0, PRODUCER=1, FIRMWARE=2, HYPERVISOR=3, PLATFORM=4, KERNEL=5, DEVICE=6; 7-0x7FFF are reserved and 0x8000-0xFFFF are extension-defined. consumer_scope_id zero denotes the CHP kernel consumer; non-zero values require a profile-defined consumer-scope registry and MUST be rejected when that registry is unsupported. owner_id is interpreted only inside that namespace. For owner_kind NONE, owner_id MUST be zero; otherwise owner_id MUST be non-zero unless that namespace explicitly defines zero as a valid authority identifier.
 
 access_flags are rights granted to the kernel consumer, independent of ownership:
 
