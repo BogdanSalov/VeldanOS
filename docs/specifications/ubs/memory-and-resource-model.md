@@ -210,11 +210,11 @@ Each resource MUST have an ownership state at the handoff boundary. The common o
 
 The ABI MAY use different numeric encodings, but it MUST preserve these semantic distinctions.
 
-A resource may have a current owner and a future owner. The model should describe transfer timing or conditions where ownership does not change exactly at the handoff boundary.
+A resource MAY have a current owner and a future owner. When ownership changes after the handoff boundary, the description MUST state the transfer event or condition, the responsible authority, and the point at which the consumer may rely on the new ownership state. Until that condition is satisfied, the current ownership and access rules remain in force.
 
 ### 6.2. Access rights are independent
 
-Access permissions must be described independently from ownership. The model should support at least:
+Access permissions must be described independently from ownership. The model MUST support at least:
 
 - read;
 - write;
