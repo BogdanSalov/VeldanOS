@@ -16,6 +16,8 @@ jobs:
         run: cargo build --release --target x86_64-unknown-uefi -p veldan-uefi-x86_64
       - name: Check Auren freestanding crate
         run: cargo check -p auren --target x86_64-unknown-none
+      - name: Run UEFI loader unit tests
+        run: cargo test -p veldan-uefi-x86_64 --lib
       - name: Stage EFI application
         run: |
           mkdir -p build/uefi
