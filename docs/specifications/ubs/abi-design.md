@@ -427,7 +427,7 @@ Candidate common attribute types:
 | 12 | RELEASE_AFTER_SUBSYSTEM | 16-byte tuple: registry_id:u32, registry_version:u16, reserved:u16, subsystem_id:u64 |
 | 0x8000-0xFFFF | Extension | Extension-defined |
 
-Duplicate instances of a singleton attribute type MUST be rejected. RELEASE_AFTER_ARTIFACT_ID is the only repeatable common attribute in ABI draft 0.1; its values MUST be non-zero, unique, and sorted by ascending artifact_id. RELEASE_AFTER_SUBSYSTEM MUST occur at most once; registry_id, registry_version, and subsystem_id MUST be non-zero and reserved MUST be zero. Both release-target attributes MUST have the CRITICAL attribute flag set. Unknown non-critical attribute values are skipped using value_length and alignment. Attribute-specific enum registries and full value semantics are a follow-up registry task; consumers MUST NOT infer defaults for absent attributes.
+Each common attribute MUST have exactly the value_length defined by its encoding. SUBALLOCATION_ALIGNMENT MUST be non-zero and is valid only for MEMORY resources. MAX_ADDRESS is valid only for ADDRESS_RANGE locators with a non-zero address_space_id, and its exclusive upper bound MUST be greater than locator_base. Duplicate instances of a singleton attribute type MUST be rejected. RELEASE_AFTER_ARTIFACT_ID is the only repeatable common attribute in ABI draft 0.1; its values MUST be non-zero, unique, and sorted by ascending artifact_id. RELEASE_AFTER_SUBSYSTEM MUST occur at most once; registry_id, registry_version, and subsystem_id MUST be non-zero and reserved MUST be zero. Both release-target attributes MUST have the CRITICAL attribute flag set. Unknown non-critical attribute values are skipped using value_length and alignment. Attribute-specific enum registries and full value semantics are a follow-up registry task; consumers MUST NOT infer defaults for absent attributes.
 
 #### 7.8.12. Relationship array
 
@@ -969,7 +969,7 @@ Numeric equality between values from different namespaces is permitted and has n
 
 The following cross-record requirements apply to every conforming CHP handoff:
 
-1. Exactly one critical record of each type 1, 2, 3, 4, and 6 MUST exist; at least one type-5 RDR MUST exist; type-7 RAD records are repeatable and may be absent only when no additional artifact is required or supplied.
+1. Exactly one critical record of each type 1, 2, 3, 4, and 6 MUST exist; at least one type-5 RDR MUST exist, and every RDR satisfying a mandatory resource requirement MUST be critical; type-7 RAD records are repeatable and may be absent only when no additional artifact is required or supplied.
 2. Every mandatory resource reference from the handoff, KAD, RAD, or another supported core/extension record MUST resolve to exactly one RDR. The referenced RDR MUST satisfy the referring record's resource-kind, locator, access, extent, ownership, sharing, and lifetime requirements.
 3. Every RDR with locator_kind ADDRESS_RANGE MUST be contained in exactly one MRID coverage entry with the same address_space_id. This includes non-memory address ranges; coverage is not limited to physical RAM.
 4. Every KAD segment backing resource and every RAD memory-backed payload extent MUST resolve to a MEMORY RDR with an ADDRESS_RANGE locator in SYSTEM_PHYSICAL or GUEST_PHYSICAL, and the referenced subrange MUST fit within that RDR locator.
