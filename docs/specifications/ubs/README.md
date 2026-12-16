@@ -4,6 +4,7 @@ This directory contains the design documents that elaborate the [Unified Boot Sp
 
 ## Documents
 
+- [CHP Mandatory Semantic Schema](chp-mandatory-semantic-schema.md) — exact mandatory CHP logical schemas, cardinalities, invariants, and failure behavior.
 - [Core Handoff Profile](core-handoff-profile.md) — minimum mandatory loader-to-kernel handoff semantics, producer/consumer obligations, validation, resource accounting, and baseline conformance.
 - [Architecture Bindings](architecture-bindings.md) — architecture-specific entry contracts for x86_64, AArch64, and RISC-V64, including privilege state, translation, interrupts, coherency, and processor startup boundaries.
 - [Handoff Data Model](handoff-data-model.md) — logical organization of the handoff root, typed records, references, criticality, provenance, snapshot consistency, and validation.
