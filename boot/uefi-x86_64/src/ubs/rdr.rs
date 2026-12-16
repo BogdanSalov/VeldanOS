@@ -178,12 +178,18 @@ fn validate(r: &ResourceDescription<'_>) -> Result<(), RdrError> {
     }
     if r.sharing_policy==1 && r.access_flags&2!=0
         || r.access_flags&4!=0 && r.resource_kind!=1
-        || r.access_flags&0x10!=0 && (r.resource_kind!=1 || r.ownership_state!=2)
-        || r.access_flags&0x20!=0 && !matches!(r.lifetime_class,2..=6) {
+        || r.access_flags&0x10!=0
+            && (r.resource_kind!=1 || r.classification!=1 || r.ownership_state!=2)
+        || r.access_flags&0x20!=0
+            && (r.ownership_state!=2 || !matches!(r.lifetime_class,2..=6))
+        || r.resource_flags & (1 << 3) != 0 && r.access_flags & (1 << 3) == 0
+        || r.resource_flags & (1 << 5) != 0
+            && (r.resource_kind!=1 || r.resource_flags & (1 << 4) == 0) {
         return Err(RdrError::InvalidAccess);
     }
     match r.lifetime_class {
         0|1|7 if r.release_event!=0 || r.access_flags&0x20!=0 => return Err(RdrError::InvalidLifetime),
+        2 if !matches!(r.release_event,0|4) => return Err(RdrError::InvalidLifetime),
         3 if r.release_event!=1 => return Err(RdrError::InvalidLifetime),
         4 if r.release_event!=2 => return Err(RdrError::InvalidLifetime),
         5 if r.release_event!=3 => return Err(RdrError::InvalidLifetime),
@@ -266,6 +272,20 @@ mod tests{
  #[test]fn rejects_overflow_and_bad_owner(){let mut x=sample();x.locator_base=u64::MAX-2;
   assert_eq!(x.encode(&mut[0;256]),Err(RdrError::InvalidLocator));
   let mut x=sample();x.owner_kind=1;assert_eq!(x.encode(&mut[0;256]),Err(RdrError::InvalidOwnership));}
+ #[test]fn enforces_resource_flag_and_access_contracts(){
+  let mut x=sample();x.resource_flags|=1<<3;
+  assert_eq!(x.encode(&mut[0;256]),Err(RdrError::InvalidAccess));
+  let mut x=sample();x.resource_flags|=1<<5;
+  assert_eq!(x.encode(&mut[0;256]),Err(RdrError::InvalidAccess));
+  let mut x=sample();x.access_flags|=1<<4;x.classification=2;
+  assert_eq!(x.encode(&mut[0;256]),Err(RdrError::InvalidAccess));
+  let mut x=sample();x.access_flags|=1<<5;x.lifetime_class=2;x.release_event=0;
+  assert_eq!(x.encode(&mut[0;256]),Err(RdrError::InvalidLifetime));
+ }
+ #[test]fn accepts_kernel_lifetime_reclaim_only_with_explicit_release(){
+  let mut x=sample();x.access_flags|=1<<5;x.release_event=4;
+  assert!(x.encode(&mut[0;256]).is_ok());
+ }
  #[test]fn x86_ram_requires_critical_effective_cache_policy(){
   let mut attr=[0u8;16];attr[..2].copy_from_slice(&1u16.to_le_bytes());
   attr[2..4].copy_from_slice(&1u16.to_le_bytes());attr[4..8].copy_from_slice(&2u32.to_le_bytes());
