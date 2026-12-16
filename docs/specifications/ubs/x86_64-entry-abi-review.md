@@ -1,7 +1,7 @@
 # x86_64 Entry ABI Cross-Review
 
-**Review status:** Partial; one critical contradiction corrected  
-**Reviewed supplement:** x86_64 Entry ABI Supplement 0.1, updated to 0.2  
+**Review status:** Partial; CR0/CR3/CR4/EFER cross-review findings recorded; one critical contradiction corrected  
+**Reviewed supplement:** x86_64 Entry ABI Supplement 0.1, updated through 0.3  
 **Target profile:** `X86_64_LONG_MODE_CPL0_BARE_METAL`  
 **Purpose:** Record externally verified architectural findings. This review is not a complete certification of the profile.
 
@@ -20,10 +20,53 @@ Intel's SDM defines CR4.MCE as Machine-Check Enable: setting it enables the mach
 - The text distinguishes enabling architectural #MC delivery from enabling every individual machine-check reporting source/bank. The profile does not promise that every hardware fault source is configured to report.
 
 Sources:
-- Intel 64 and IA-32 Architectures Software Developer's Manual, CR4.MCE definition: https://cdrdv2-public.intel.com/874240/325462-090-sdm-vol-1-2abcd-3abcd-4.pdf
-- AMD64 Architecture Programmer's Manual, Volume 2, CR4.MCE definition: https://www.scs.stanford.edu/~zyedidia/docs/x86/amd-manual.pdf
+- Intel SDM Volume 3A, December 2024, CR4.MCE: https://cdrdv2-public.intel.com/843836/325384-sdm-vol-3abcd-dec-24.pdf
+- AMD64 APM Volume 2, Revision 3.42, March 2024: https://www.amd.com/content/dam/amd/en/documents/processor-tech-docs/programmer-references/24593.pdf
 
-## 2. UEFI ExitBootServices review
+## 2. CR0 reserved-bit semantics
+
+AMD APM Volume 2, Section 3.1.1, distinguishes CR0[63:32] (MBZ) from low reserved fields at bits 28:19, 17, and 15:6, which are marked "do not change". It explicitly directs software to preserve the values observed on a prior CR0 read and not rely on those reserved values. Intel SDM Volume 3A states that reserved CR0 bits must be written as zero.
+
+The common producer rule in supplement 0.3 is therefore conservative:
+- CR0[63:32] MUST be zero.
+- The producer MUST preserve the low reserved fields as read before changing CR0 and MUST NOT normalize them.
+- The consumer MUST ignore those low reserved positions and validate only architecturally defined CR0 fields.
+- No reserved bit may be treated as a capability or state indicator.
+
+This avoids requiring an AMD producer to modify fields the AMD manual says not to change, while still complying with Intel's zero-write rule on Intel processors.
+
+## 3. CR3 and LAM closure
+
+The Intel SDM now defines CR3.LAM_U48 and CR3.LAM_U57 controls for user-pointer masking. The prior supplement described CR3 address and PCID decoding but did not exclude these newer CR3 controls. It also did not define a baseline value for CR3.PWT/PCD when PCIDE is clear.
+
+Supplement 0.3 now requires:
+- CR3.LAM_U48=0 and CR3.LAM_U57=0.
+- CR4.LAM_SUP=0.
+- CR3.PWT=0 and CR3.PCD=0 when PCIDE=0; CR3[11:5]=0 in that mode.
+- PCID is preserved as CR3[11:0] only when PCIDE=1; enabling PCIDE must obey the architectural transition precondition that CR3[11:0] is zero at the transition.
+- CR3 bit 63 is zero in the stored register snapshot; the MOV-to-CR3 no-flush input bit is not persistent register state.
+
+These rules deliberately exclude Linear Address Masking from the first ABI profile so that the published canonical-address checks remain literal and deterministic.
+
+## 4. Feature-state capability gates
+
+Supplement 0.3 adds CPUID gates for any enabled optional translation feature:
+- LA57 requires CPUID leaf 7 subleaf 0 ECX[16].
+- PCID requires CPUID leaf 1 ECX[17].
+- SMEP requires CPUID leaf 7 subleaf 0 EBX[7].
+- SMAP requires CPUID leaf 7 subleaf 0 EBX[20].
+- NXE requires extended CPUID leaf 0x80000001 EDX[20].
+- Long mode requires extended CPUID leaf 0x80000001 EDX[29].
+
+The producer must check maximum supported CPUID leaves before querying them. A disabled feature does not need to be supported; an enabled feature must be both supported and active. Vendor-specific feature enumeration must be followed where the architecture manuals define a vendor-specific qualification.
+
+## 5. EFER vendor-defined fields
+
+Intel's IA32_EFER baseline exposes SCE, LME, LMA, and NXE. AMD APM Volume 2 defines additional EFER controls, including SVME, LMSLE, FFXSR, TCE, and newer model-dependent controls. Supplement 0.3 explicitly requires all vendor-defined writable EFER feature bits outside LME/LMA/NXE to be zero for this baseline. LMA is hardware-maintained status and is observed, not enabled by software.
+
+This is intentionally stricter than merely clearing the Intel-defined bits, and prevents an AMD producer from handing off with SVM or AMD-specific EFER behavior silently enabled.
+
+## 6. UEFI ExitBootServices review
 
 The supplement's central requirements are consistent with UEFI 2.11: the loader obtains the current memory map and passes its matching MapKey to ExitBootServices; after success, Boot Services and device-handle protocols are unavailable. The specification also warns that the map may change between GetMemoryMap and ExitBootServices, and a failed first attempt may leave firmware in a partially shut-down state.
 
@@ -35,14 +78,14 @@ Implementation consequence:
 
 Source: UEFI Specification 2.11, Boot Services / ExitBootServices: https://uefi.org/specs/UEFI/2.11/07_Services_Boot_Services.html
 
-## 3. Remaining mandatory review
+## 7. Remaining mandatory review
 
 The following items have not yet received a complete register-by-register and vendor-by-vendor sign-off. They remain ABI freeze blockers:
 
-1. CR0 fixed/reserved bits and exact writable mask across supported Intel and AMD generations.
-2. CR3 address-field decoding, PCID/PWT/PCD handling, MAXPHYADDR, and platform memory-encryption C-bit treatment.
-3. CR4 feature availability and transition preconditions for PCIDE, LA57, SMEP, and SMAP.
-4. EFER defined-bit differences and writable/read-only behavior across Intel and AMD.
+1. Verify the CR0 reserved-field preservation rule against additional AMD and Intel processor generations and errata.
+2. Verify CR3 physical-address and encryption-bit decoding for AMD SME/SEV and Intel TME/TDX configurations; the generic profile still requires an explicit platform binding for encryption metadata.
+3. Add vendor-specific CPUID qualification fixtures for LA57, PCID, SMEP, SMAP, NX, and long mode.
+4. Verify the full current AMD EFER field inventory and Intel EFER model-specific extensions against supported processor generations; future vendor-defined bits remain excluded unless explicitly added to a new profile revision.
 5. CPUID topology leaf validity and the legacy/x2APIC identity fallback under all supported APIC modes.
 6. PAT/MTRR consistency, reserved encodings, and effective memory-type calculation.
 7. Descriptor-table, null-SS, TR, IDT gate, and exception-delivery corner cases.
@@ -50,6 +93,6 @@ The following items have not yet received a complete register-by-register and ve
 9. UEFI x64 calling convention and post-ExitBootServices transition sequence on real firmware.
 10. Actual first-instruction verification of RDI, RSP, RFLAGS, CR state, descriptor state, and #MC/NMI gates in QEMU/OVMF and hardware.
 
-## 4. Decision
+## 8. Decision
 
 The CR4.MCE contradiction is corrected in supplement 0.2. This removes one critical internal inconsistency but does not approve ABI freeze or prove hardware conformance. The next gate is a complete manual review followed by compile-time assertions, negative/positive conformance fixtures, and emulator execution tests.
