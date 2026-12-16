@@ -221,3 +221,124 @@ mod tests {
         assert!(!map.is_conventional_range(0xffff_ffff_ffff_f000, 0x2000));
     }
 }
+
+
+pub const MAX_TRANSITION_RESERVATIONS: usize = 64;
+
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub enum ReservationKind {
+    LoaderImage,
+    ActiveStack,
+    KernelImage,
+    KernelFileBuffer,
+    HandoffRecords,
+    DescriptorTables,
+    ExceptionHandlers,
+    ExceptionStack,
+    PageTables,
+    MemoryMapBuffer,
+    Other,
+}
+
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub struct MemoryReservation {
+    pub physical_start: u64,
+    pub length: u64,
+    pub kind: ReservationKind,
+}
+
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub enum TransitionPlanError {
+    ZeroLength,
+    UnalignedRange,
+    AddressOverflow,
+    OutsideMemoryMap,
+    NotLoaderOwned,
+    OverlappingReservations,
+    TooManyReservations,
+}
+
+/// Explicit ledger for resources that must remain unavailable to the kernel's
+/// general physical allocator during the transition. The caller supplies the
+/// actual addresses of every live object; this type never guesses them.
+pub struct TransitionMemoryPlan {
+    reservations: [Option<MemoryReservation>; MAX_TRANSITION_RESERVATIONS],
+    count: usize,
+}
+
+impl TransitionMemoryPlan {
+    pub const fn new() -> Self {
+        Self {
+            reservations: [None; MAX_TRANSITION_RESERVATIONS],
+            count: 0,
+        }
+    }
+
+    /// Adds a live loader reservation. The complete range must be contained in
+    /// one LOADER_CODE or LOADER_DATA descriptor from the supplied snapshot.
+    /// This rejects accidental reservations of MMIO, runtime, firmware-owned,
+    /// or unaccepted ranges.
+    pub fn reserve(
+        &mut self,
+        map: &MemoryMapSnapshot,
+        kind: ReservationKind,
+        physical_start: u64,
+        length: u64,
+    ) -> Result<(), TransitionPlanError> {
+        if length == 0 {
+            return Err(TransitionPlanError::ZeroLength);
+        }
+        if physical_start % PAGE_SIZE != 0 || length % PAGE_SIZE != 0 {
+            return Err(TransitionPlanError::UnalignedRange);
+        }
+        let end = physical_start.checked_add(length)
+            .ok_or(TransitionPlanError::AddressOverflow)?;
+
+        let owned_by_loader = map.regions[..map.count].iter().flatten().any(|region| {
+            matches!(region.kind, MemoryRegionKind::LoaderCode | MemoryRegionKind::LoaderData)
+                && physical_start >= region.physical_start
+                && region.physical_end().is_some_and(|region_end| end <= region_end)
+        });
+        if !owned_by_loader {
+            let in_map = map.regions[..map.count].iter().flatten().any(|region| {
+                physical_start >= region.physical_start
+                    && region.physical_end().is_some_and(|region_end| end <= region_end)
+            });
+            return Err(if in_map {
+                TransitionPlanError::NotLoaderOwned
+            } else {
+                TransitionPlanError::OutsideMemoryMap
+            });
+        }
+
+        if self.count == MAX_TRANSITION_RESERVATIONS {
+            return Err(TransitionPlanError::TooManyReservations);
+        }
+        for previous in self.reservations[..self.count].iter().flatten() {
+            let previous_end = previous.physical_start.checked_add(previous.length)
+                .ok_or(TransitionPlanError::AddressOverflow)?;
+            if physical_start < previous_end && previous.physical_start < end {
+                return Err(TransitionPlanError::OverlappingReservations);
+            }
+        }
+
+        self.reservations[self.count] = Some(MemoryReservation {
+            physical_start,
+            length,
+            kind,
+        });
+        self.count += 1;
+        Ok(())
+    }
+
+    pub const fn len(&self) -> usize { self.count }
+    pub const fn is_empty(&self) -> bool { self.count == 0 }
+
+    pub fn reservation(&self, index: usize) -> Option<MemoryReservation> {
+        self.reservations.get(index).copied().flatten()
+    }
+}
+
+impl Default for TransitionMemoryPlan {
+    fn default() -> Self { Self::new() }
+}
