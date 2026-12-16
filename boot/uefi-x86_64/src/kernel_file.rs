@@ -84,7 +84,7 @@ pub fn load_kernel(path: &uefi::CStr16) -> Result<LoadedKernel, Status> {
         let count = file.read(&mut destination[offset..])
             .map_err(|_| Status::DEVICE_ERROR)?;
         if count == 0 {
-            return Err(Status::END_OF_FILE);
+            return Err(Status::LOAD_ERROR);
         }
         offset = offset.checked_add(count).ok_or(Status::LOAD_ERROR)?;
     }
