@@ -80,6 +80,18 @@ Both require:
 
 Profile 0x00010001 requires BCR execution_environment BARE_METAL. Profile 0x00010002 requires GUEST. The producer MUST NOT choose a profile based solely on firmware type or a CPUID hypervisor-present bit; it must establish the execution environment from its boot/platform contract.
 
+## 3.1. Boot processor identity
+
+BPIR MUST identify the executing logical processor in the x86 APIC-ID namespace. The producer MUST select the ID as follows:
+
+1. Check CPUID.00H:EAX for the maximum supported basic leaf.
+2. If leaf 0x1F is supported and subleaf 0 reports both a non-zero level type (ECX[15:8]) and non-zero logical-processor count (EBX[15:0]), use EDX from that subleaf as the 32-bit x2APIC ID.
+3. Otherwise, if leaf 0x0B is supported and subleaf 0 reports both fields non-zero, use EDX from that subleaf.
+4. Otherwise, if IA32_APIC_BASE indicates x2APIC mode, read IA32_X2APIC_APICID (MSR 0x802).
+5. Otherwise, use CPUID.01H:EBX[31:24], zero-extended to 32 bits.
+
+The resulting identifier MUST be unique within BPIR.scope_id. If the producer cannot establish uniqueness using the applicable platform/APIC contract, it MUST NOT claim this profile. The CPUID leaf-0x01 fallback is valid only when the processor is operating with the legacy 8-bit APIC-ID namespace; it MUST NOT be used as a substitute for a 32-bit x2APIC ID.
+
 ## 4. Control-register and flags invariants
 
 ### 4.1 CR0
