@@ -1,6 +1,7 @@
 # CHP Mandatory Semantic Schema
 
 **Status:** Normative semantic supplement to the UBS Core Handoff Profile  
+**CHP revision:** 1.0 (candidate semantic revision; must match the Core Handoff Profile revision)  
 **Scope:** Exact logical content, cardinality, field semantics, and validation obligations for a conforming Core Handoff Profile (CHP) handoff  
 **ABI status:** This document does not define serialization, numeric record tags, field widths, offsets, or register assignments.
 
