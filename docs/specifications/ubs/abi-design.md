@@ -240,12 +240,12 @@ Candidate locator kinds:
 | 0 | INVALID | — | Invalid |
 | 1 | ADDRESS_RANGE | address_space_id, unit_id, base, length | Half-open address range [base, base + length) |
 | 2 | IDENTIFIER_RANGE | unit_id, base, length | Half-open numeric identifier range |
-| 3 | OPAQUE_BYTES | attributes-style bounded byte payload | Locator is opaque bytes in the record's variable-data area |
+| 3 | RESERVED_OPAQUE_BYTES | — | Not supported in ABI draft 0.1; MUST be rejected |
 | 4 | OPAQUE_ID | base as opaque u64 token, address_space_id=0, unit_id=0, length=0 | Opaque scalar identifier, meaningful only under the resource-kind contract |
 | 5-0x7FFF | Reserved | — | MUST be rejected |
 | 0x8000-0xFFFF | Extension | Extension-defined | Requires the corresponding registered locator definition |
 
-For ADDRESS_RANGE, address_space_id MUST be non-zero, unit_id MUST be BYTE, and locator_length MUST be non-zero. The endpoint is computed with checked addition; overflow MUST reject the handoff. For IDENTIFIER_RANGE, address_space_id MUST be zero, unit_id MUST identify the identifier namespace/unit, and locator_length MUST be non-zero. OPAQUE_BYTES uses attributes_offset/attributes_length as the opaque locator byte sequence and MUST NOT simultaneously interpret that same byte sequence as ordinary attributes; the record's resource-kind extension defines its internal meaning. OPAQUE_ID MUST NOT be treated as an address.
+For ADDRESS_RANGE, address_space_id MUST be non-zero, unit_id MUST be BYTE, and locator_length MUST be non-zero. The endpoint is computed with checked addition; overflow MUST reject the handoff. For IDENTIFIER_RANGE, address_space_id MUST be zero, unit_id MUST identify the identifier namespace/unit, and locator_length MUST be non-zero. OPAQUE_ID MUST NOT be treated as an address. Opaque byte-sequence locators are intentionally deferred until a distinct locator-data offset/length pair is added; attributes_offset MUST never be overloaded for locator bytes.
 
 Candidate unit IDs:
 
@@ -538,8 +538,8 @@ A checksum is not included in the initial root: it is not authentication and doe
 ## 12. Open decisions before ABI freeze
 
 1. Freeze the seven core record payload layouts and all enumerations.
-2. Define the address-space registry and permitted address-space kinds per record.
-3. Define resource identity width/scope, ownership/access/lifetime enumerations, and overlap/alias rules at wire level.
+2. Review and freeze the candidate address-space registry and permitted address-space kinds in Section 7.8.
+3. Review and freeze the candidate u64 handoff-local resource identity, ownership/access/lifetime enumerations, and overlap/alias rules in Section 7.8.
 4. Define artifact segment descriptors and the relationship between artifact and resource identities.
 5. Define exact architecture entry profiles and register/stack/control-state requirements for all three architectures.
 6. Verify little-endian-only operation against the supported platform scope and document unsupported big-endian environments.
