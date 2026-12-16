@@ -24,7 +24,7 @@ pub enum DescriptorError {
 }
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
-#[repr(C, align(16)))]
+#[repr(C, align(16))]
 pub struct AlignedTss(pub [u8; TSS_SIZE]);
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
