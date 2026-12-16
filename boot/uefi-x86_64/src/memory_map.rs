@@ -402,6 +402,7 @@ mod transition_plan_tests {
             physical_start: 0x10_0000,
             length: 0x20_000,
             kind,
+            attributes: 0,
         });
         MemoryMapSnapshot {
             regions,
