@@ -4,6 +4,7 @@ This directory contains the design documents that elaborate the [Unified Boot Sp
 
 ## Documents
 
+- [CHP Semantic Closure Review](semantic-closure-review.md) — final cross-document semantic reconciliation and decision to proceed to ABI design.
 - [CHP Mandatory Semantic Schema](chp-mandatory-semantic-schema.md) — exact mandatory CHP logical schemas, cardinalities, invariants, and failure behavior.
 - [Core Handoff Profile](core-handoff-profile.md) — minimum mandatory loader-to-kernel handoff semantics, producer/consumer obligations, validation, resource accounting, and baseline conformance.
 - [Architecture Bindings](architecture-bindings.md) — architecture-specific entry contracts for x86_64, AArch64, and RISC-V64, including privilege state, translation, interrupts, coherency, and processor startup boundaries.
@@ -15,8 +16,8 @@ This directory contains the design documents that elaborate the [Unified Boot Sp
 - [Artifacts and Boot Modules Model](artifacts-and-boot-modules-model.md) — artifact identity and roles, payload representations, kernel images, modules, initial filesystems, configuration, dependencies, integrity, ownership, lifetime, and compatibility.
 
 - [Specification Quality and Feasibility Review](specification-quality-review.md) — cross-document consistency findings, adapter-only compatibility boundaries, loader-change criteria, and normative-publication requirements.
-- [Implementation and Compatibility Review](implementation-and-compatibility-review.md) — feasibility assessment, compatibility paths for existing boot protocols, minimal conformance structure, implementation roadmap, and unresolved ABI blockers.
+- [Implementation and Compatibility Review](implementation-and-compatibility-review.md) — feasibility assessment, compatibility paths for existing boot protocols, minimal conformance structure, implementation roadmap, and remaining ABI blockers.
 
 ## Design status
 
-The Core Handoff Profile and CHP Mandatory Semantic Schema define the normative semantic baseline for CHP. The referenced model documents define normative requirements for the concepts they govern, including optional data when present. The feasibility and quality reviews are non-normative. None of these documents freezes the binary ABI; numeric tags, wire layouts, primitive widths, reference encoding, parser limits, and exact architecture register conventions remain separate ABI work.
+The Core Handoff Profile and CHP Mandatory Semantic Schema define the normative semantic baseline for CHP. The completed [CHP Semantic Closure Review](semantic-closure-review.md) records the final cross-document reconciliation and readiness decision. The referenced model documents define normative requirements for the concepts they govern, including optional data when present. The feasibility and quality reviews are non-normative. None of these documents freezes the binary ABI; numeric tags, wire layouts, primitive widths, reference encoding, parser limits, and exact architecture register conventions remain separate ABI work.
