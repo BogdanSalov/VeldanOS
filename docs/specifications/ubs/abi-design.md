@@ -375,7 +375,7 @@ release_event refines conditional lifetimes:
 | 6-0x7FFF | Reserved | MUST be rejected |
 | 0x8000-0xFFFF | Extension | Extension-defined |
 
-UNSPECIFIED MUST be treated conservatively as non-reclaimable. PERMANENT and EXTERNALLY_MANAGED MUST NOT grant RECLAIM. Conditional lifetime classes MUST specify a compatible non-NONE release_event and its target as follows: UNTIL_HANDOFF_CONSUMED requires HANDOFF_CONSUMED and no release-target attribute; UNTIL_ARTIFACT_CONSUMED requires ARTIFACT_CONSUMED and one or more RELEASE_AFTER_ARTIFACT_ID attributes; UNTIL_SUBSYSTEM_INITIALIZED requires SUBSYSTEM_INITIALIZED and exactly one RELEASE_AFTER_SUBSYSTEM attribute; EXPLICIT_RELEASE requires EXPLICIT_KERNEL_RELEASE and no release-target attribute; EXTERNALLY_MANAGED requires EXTERNAL_AUTHORITY_RELEASE and exactly one RELEASE_AUTHORITY relationship to an RDR identifying the controlling authority. PERMANENT MUST use NONE. KERNEL_LIFETIME may use NONE or EXPLICIT_KERNEL_RELEASE. For ARTIFACT_CONSUMED, the declared artifact IDs MUST equal the complete set of KAD/RAD artifacts that directly reference the resource; reclamation is permitted only after every listed artifact's consumer contract declares it consumed. If a resource is shared by multiple artifacts, it cannot be reclaimed until all such artifacts are consumed. The actual release point is the latest applicable obligation among every object and reference backed by the resource. Reclamation permission does not imply sanitization or zero-filled contents.
+UNSPECIFIED MUST use release_event NONE, carry no release-target attributes, and be treated conservatively as non-reclaimable. PERMANENT and EXTERNALLY_MANAGED MUST NOT grant RECLAIM. Conditional lifetime classes MUST specify a compatible non-NONE release_event and its target as follows: UNTIL_HANDOFF_CONSUMED requires HANDOFF_CONSUMED and no release-target attribute; UNTIL_ARTIFACT_CONSUMED requires ARTIFACT_CONSUMED and one or more RELEASE_AFTER_ARTIFACT_ID attributes; UNTIL_SUBSYSTEM_INITIALIZED requires SUBSYSTEM_INITIALIZED and exactly one RELEASE_AFTER_SUBSYSTEM attribute; EXPLICIT_RELEASE requires EXPLICIT_KERNEL_RELEASE and no release-target attribute; EXTERNALLY_MANAGED requires EXTERNAL_AUTHORITY_RELEASE and exactly one RELEASE_AUTHORITY relationship to an RDR identifying the controlling authority. PERMANENT MUST use NONE. KERNEL_LIFETIME may use NONE or EXPLICIT_KERNEL_RELEASE. For ARTIFACT_CONSUMED, the declared artifact IDs MUST equal the complete set of KAD/RAD artifacts that directly reference the resource; reclamation is permitted only after every listed artifact's consumer contract declares it consumed. If a resource is shared by multiple artifacts, it cannot be reclaimed until all such artifacts are consumed. The lifetime class defines the earliest point at which reclamation could be safe; the independent RDR RECLAIM access right MUST also be present before the kernel may reclaim the resource. Without RECLAIM, the resource remains non-reclaimable even after the event. The actual release point is the latest applicable obligation among every object and reference backed by the resource. Reclamation permission does not imply sanitization or zero-filled contents.
 
 #### 7.8.10. Resource flags
 
@@ -427,7 +427,7 @@ Candidate common attribute types:
 | 12 | RELEASE_AFTER_SUBSYSTEM | 16-byte tuple: registry_id:u32, registry_version:u16, reserved:u16, subsystem_id:u64 |
 | 0x8000-0xFFFF | Extension | Extension-defined |
 
-Duplicate instances of a singleton attribute type MUST be rejected. RELEASE_AFTER_ARTIFACT_ID is the only repeatable common attribute in ABI draft 0.1; its values MUST be non-zero, unique, and sorted by ascending artifact_id. RELEASE_AFTER_SUBSYSTEM MUST occur at most once; registry_id, registry_version, and subsystem_id MUST be non-zero and reserved MUST be zero. Unknown non-critical attribute values are skipped using value_length and alignment. Attribute-specific enum registries and full value semantics are a follow-up registry task; consumers MUST NOT infer defaults for absent attributes.
+Duplicate instances of a singleton attribute type MUST be rejected. RELEASE_AFTER_ARTIFACT_ID is the only repeatable common attribute in ABI draft 0.1; its values MUST be non-zero, unique, and sorted by ascending artifact_id. RELEASE_AFTER_SUBSYSTEM MUST occur at most once; registry_id, registry_version, and subsystem_id MUST be non-zero and reserved MUST be zero. Both release-target attributes MUST have the CRITICAL attribute flag set. Unknown non-critical attribute values are skipped using value_length and alignment. Attribute-specific enum registries and full value semantics are a follow-up registry task; consumers MUST NOT infer defaults for absent attributes.
 
 #### 7.8.12. Relationship array
 
@@ -490,7 +490,7 @@ The MRID MUST occur exactly once in a conforming CHP handoff. Its record critica
 
 #### 7.9.1. Fixed payload
 
-The common 24-byte record header is followed by a 40-byte fixed payload. Therefore the minimum MRID record_size is 64 bytes.
+The common 24-byte record header is followed by a 40-byte fixed payload ending at record offset 64. Because ABI draft 0.1 requires at least one 40-byte coverage entry, the minimum valid MRID record_size is 104 bytes.
 
 All fields are little-endian. Offsets in this table are relative to the beginning of the MRID record.
 
@@ -872,8 +872,9 @@ Candidate representation_kind values:
 | 5 | EMPTY_PAYLOAD | Present payload whose defined logical and stored lengths are both zero |
 | 6-0x7FFF | Reserved | MUST be rejected |
 
-ABI draft 0.1 does not encode inline/embedded payload bytes inside the metadata blob. A producer MUST NOT treat RAD variable-data fields, padding, or neighboring records as embedded payload storage. Payload bytes MUST use a supported RDR-backed representation or a registered extension that defines its own bounded payload location and access contract. This is an ABI limitation, not a claim that the semantic artifact model forbids embedded representations.
 | 0x8000-0xFFFF | Extension | Extension-defined |
+
+ABI draft 0.1 does not encode inline/embedded payload bytes inside the metadata blob. A producer MUST NOT treat RAD variable-data fields, padding, or neighboring records as embedded payload storage. Payload bytes MUST use a supported RDR-backed representation or a registered extension that defines its own bounded payload location and access contract. This is an ABI limitation, not a claim that the semantic artifact model forbids embedded representations.
 
 Candidate availability values are PRESENT = 1 and UNAVAILABLE = 2. PRESENT requires a valid representation and all referenced resources. UNAVAILABLE requires segment_count = 0 and segments_offset = 0; the declared sizes MAY be zero when unknown and MUST NOT be interpreted as evidence of an empty payload. A required artifact marked UNAVAILABLE invalidates the CHP handoff. An optional unavailable artifact may be retained as metadata but cannot be consumed. METADATA_ONLY requires PRESENT, segment_count = 0, segments_offset = 0, logical_size = 0, and stored_size = 0. EMPTY_PAYLOAD requires PRESENT, segment_count = 0, segments_offset = 0, logical_size = 0, and stored_size = 0; the artifact's role/format contract MUST explicitly permit an empty payload. METADATA_ONLY and EMPTY_PAYLOAD are semantically distinct. CONTIGUOUS_MEMORY, SEGMENTED_MEMORY, and REFERENCED_RESOURCE require PRESENT, non-zero logical_size and stored_size, and their representation-specific non-empty extent rules.
 
@@ -898,7 +899,7 @@ For SEGMENTED_MEMORY, segment_count MUST be at least two and MUST NOT exceed 4,0
 
 For REFERENCED_RESOURCE, segment_count MUST equal one, logical_offset and resource_offset MUST be zero, and length MUST equal stored_size. resource_id MUST resolve to exactly one RDR whose locator_kind is OPAQUE_ID or a supported extension locator that defines byte retrieval. Because the common OPAQUE_ID locator carries no byte length or CPU address, the resource-kind contract or selected profile MUST define how the consumer obtains a bounded byte sequence and MUST guarantee that at least stored_size bytes are available and stable for the declared lifetime. If no such retrieval/extent contract is available, REFERENCED_RESOURCE is not usable and a required artifact invalidates CHP. The RAD does not turn an opaque identifier into a CPU pointer or imply that the payload is directly dereferenceable.
 
-METADATA_ONLY has no payload extent descriptors. No other representation may use a zero segment_count when availability is PRESENT.
+METADATA_ONLY and EMPTY_PAYLOAD have no payload extent descriptors. Every other PRESENT representation MUST use its specified non-zero segment_count.
 
 For every extent, length MUST be non-zero, resource_offset + length MUST be checked for overflow, and the RDR MUST grant READ access. For ADDRESS_RANGE resources, the resulting interval MUST fit wholly within the RDR locator extent. If the RDR requires explicit mapping, the applicable architecture/profile contract MUST define a usable mapping path. The RDR MUST preserve the payload for the declared consumption lifetime. Resource ownership, sharing, access, and reclamation remain exclusively governed by RDR. A consumer MUST NOT reclaim or modify a referenced payload merely because it has parsed the RAD.
 
