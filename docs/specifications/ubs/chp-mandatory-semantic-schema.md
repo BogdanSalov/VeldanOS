@@ -89,6 +89,8 @@ A partial inventory is conforming. It MUST fully describe every range it offers 
 
 ## 7. CHP-SCH-006 — Resource descriptions
 
+At least one resource description MUST be present in every conforming CHP handoff. A single resource description MAY cover one bounded resource containing multiple logical objects, and multiple metadata records MAY refer to the same backing resource by identity. The minimum cardinality MUST NOT be satisfied by a synthetic or empty resource: each description MUST identify a real resource or a valid typed non-range resource locator. The producer MUST describe every resource required by the mandatory guarantees and every range it offers as generally allocatable.
+
 Every resource extent needed to satisfy a mandatory CHP guarantee MUST be described. This includes, when present or used:
 
 - all occupied extents of the loaded kernel image;
