@@ -1,7 +1,7 @@
 # x86_64 Entry ABI Cross-Review
 
 **Review status:** Partial; CR0/CR3/CR4/EFER cross-review findings recorded; one critical contradiction corrected  
-**Reviewed supplement:** x86_64 Entry ABI Supplement 0.1, updated through 0.3  
+**Reviewed supplement:** x86_64 Entry ABI Supplement 0.1, updated through 0.4  
 **Target profile:** `X86_64_LONG_MODE_CPL0_BARE_METAL`  
 **Purpose:** Record externally verified architectural findings. This review is not a complete certification of the profile.
 
@@ -66,7 +66,34 @@ Intel's IA32_EFER baseline exposes SCE, LME, LMA, and NXE. AMD APM Volume 2 defi
 
 This is intentionally stricter than merely clearing the Intel-defined bits, and prevents an AMD producer from handing off with SVM or AMD-specific EFER behavior silently enabled.
 
-## 6. UEFI ExitBootServices review
+## 6. PAT/MTRR and memory-encryption review
+
+**Severity:** High; ABI-freeze blocker
+
+The prior supplement reported IA32_PAT and a three-state MTRR flag, but that pair is not sufficient to derive the effective memory type of each resource. PAT contributes a per-mapping selector, while MTRRs or a virtual-platform mechanism contribute the physical-region type. The resulting type is the combination of both. PAT entries are 8-bit fields; the architecturally valid encodings are UC (0), WC (1), WT (4), WP (5), WB (6), and UC- (7), with 2 and 3 reserved. The power-up/reset PAT value is 0x0007040600070406, but a loader must report the actual MSR.
+
+Supplement 0.4 now:
+- requires valid PAT encodings and PAT entry 0 = WB;
+- requires active page-table pages to be effectively WB;
+- requires one critical effective CACHE_POLICY per relevant memory/MMIO RDR, and requires RDR ranges to be split where effective type changes;
+- prohibits conflicting cacheability aliases;
+- makes clear that MTRR_STATE is status only, not an MTRR map;
+- requires producers to calculate the effective type using vendor MTRR precedence/combination rules or the selected virtual-platform contract;
+- permits omission of raw MTRR MSR snapshots only because per-resource effective cache policy is carried as the normative result.
+
+The PAT selection depends on PWT/PCD and, for mapped pages, the PAT bit in the leaf mapping entry. Page-walk accesses also have their own PAT selection. Therefore, recording IA32_PAT without constraining page-table entries and without describing the effective result for each resource is insufficient. Intel explicitly warns that aliases of one physical page with different memory types are unsupported and may cause undefined behavior. AMD also documents undefined cases for certain MTRR overlaps and large pages crossing MTRR regions.
+
+**Physical-address width correction:** PHYSICAL_ADDRESS_BITS now means the effective usable width of the address namespace represented by the handoff's physical locators, not the raw CPUID maximum. AMD SME/SEV reports the C-bit position in CPUID.8000001FH:EBX[5:0] and physical-address reduction in EBX[11:6]. Intel documents a reduction of MAXPHYADDR by IA32_TME_ACTIVATE[39:36] outside SEAM when TME is configured. These inputs must be applied before the producer emits the usable width.
+
+**Encryption handoff limitation:** the current 128-byte x86 architecture-state block has no fields for C-bit/KeyID scheme, metadata bit positions, normalization, or reconstruction. RDR ENCRYPTION_STATE is only an enum and cannot carry that complete address-encoding contract. Supplement 0.4 therefore explicitly fails closed when encryption/KeyID address encoding is active unless a registered platform binding and machine-readable handoff representation supply the complete rule. This is a deliberate scope limit, not an assumption that encrypted systems do not exist.
+
+Sources:
+- Intel SDM Vol. 3A, February 2026, paging/memory types and TME/MAXPHYADDR: https://cdrdv2-public.intel.com/874249/253668-090-sdm-vol-3a.pdf
+- Intel SDM combined Volumes, PAT entry encodings and reset value: https://cdrdv2-public.intel.com/825743/325462-sdm-vol-1-2abcd-3abcd-4.pdf
+- Linux kernel documentation, AMD SME/SEV C-bit and physical-address reduction: https://docs.kernel.org/6.14/arch/x86/amd-memory-encryption.html
+- AMD64 APM Vol. 2, Publication 24593: https://www.amd.com/content/dam/amd/en/documents/processor-tech-docs/programmer-references/24593.pdf
+
+## 7. UEFI ExitBootServices review
 
 The supplement's central requirements are consistent with UEFI 2.11: the loader obtains the current memory map and passes its matching MapKey to ExitBootServices; after success, Boot Services and device-handle protocols are unavailable. The specification also warns that the map may change between GetMemoryMap and ExitBootServices, and a failed first attempt may leave firmware in a partially shut-down state.
 
@@ -78,7 +105,7 @@ Implementation consequence:
 
 Source: UEFI Specification 2.11, Boot Services / ExitBootServices: https://uefi.org/specs/UEFI/2.11/07_Services_Boot_Services.html
 
-## 7. Remaining mandatory review
+## 8. Remaining mandatory review
 
 The following items have not yet received a complete register-by-register and vendor-by-vendor sign-off. They remain ABI freeze blockers:
 
@@ -87,12 +114,12 @@ The following items have not yet received a complete register-by-register and ve
 3. Add vendor-specific CPUID qualification fixtures for LA57, PCID, SMEP, SMAP, NX, and long mode.
 4. Verify the full current AMD EFER field inventory and Intel EFER model-specific extensions against supported processor generations; future vendor-defined bits remain excluded unless explicitly added to a new profile revision.
 5. CPUID topology leaf validity and the legacy/x2APIC identity fallback under all supported APIC modes.
-6. PAT/MTRR consistency, reserved encodings, and effective memory-type calculation.
+6. Validate the CACHE_POLICY registry values and vendor-specific effective-type calculation against Intel and AMD MTRR/PAT combination tables, including all supported generations and virtualized cases.
 7. Descriptor-table, null-SS, TR, IDT gate, and exception-delivery corner cases.
 8. Debug-register, CET, PKRU/PKRS, and other hidden-state requirements.
 9. UEFI x64 calling convention and post-ExitBootServices transition sequence on real firmware.
 10. Actual first-instruction verification of RDI, RSP, RFLAGS, CR state, descriptor state, and #MC/NMI gates in QEMU/OVMF and hardware.
 
-## 8. Decision
+## 9. Decision
 
-The CR4.MCE contradiction is corrected in supplement 0.2. This removes one critical internal inconsistency but does not approve ABI freeze or prove hardware conformance. The next gate is a complete manual review followed by compile-time assertions, negative/positive conformance fixtures, and emulator execution tests.
+The CR4.MCE contradiction is corrected in supplement 0.2. Supplement 0.4 closes the semantic gap between raw PAT/MTRR state and per-resource effective cache policy, and defines a fail-closed boundary for encrypted-address metadata. These corrections do not approve ABI freeze or prove hardware conformance. The next gate is a complete manual review followed by compile-time assertions, negative/positive conformance fixtures, and emulator execution tests.
