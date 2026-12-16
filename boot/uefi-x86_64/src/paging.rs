@@ -305,6 +305,30 @@ mod tests {
     }
 
     #[test]
+    fn encodes_pat_index_in_pte() {
+        let mut memory = AlignedArena([0; 4096]);
+        let mut builder = PageTableBuilder::new(&mut memory.0, 0x10_0000, true).unwrap();
+        builder.map_range(0x20_0000, 0x40_0000, PAGE_SIZE,
+            PagePermissions { writable: false, executable: false, pat_index: 5 }).unwrap();
+        let pdpt_page = ((builder.arena[0] & ADDRESS_MASK) - 0x10_0000) as usize / 4096;
+        let pd_page = ((builder.arena[pdpt_page * 512] & ADDRESS_MASK) - 0x10_0000) as usize / 4096;
+        let pt_page = ((builder.arena[pd_page * 512 + 1] & ADDRESS_MASK) - 0x10_0000) as usize / 4096;
+        let pte = builder.arena[pt_page * 512];
+        assert_ne!(pte & (1 << 3), 0); // PAT index bit 0 -> PWT
+        assert_eq!(pte & (1 << 4), 0); // PAT index bit 1 -> PCD
+        assert_ne!(pte & (1 << 7), 0); // PAT index bit 2 -> PAT
+    }
+
+    #[test]
+    fn rejects_pat_index_out_of_range() {
+        let mut memory = AlignedArena([0; 4096]);
+        let mut builder = PageTableBuilder::new(&mut memory.0, 0x10_0000, true).unwrap();
+        assert_eq!(builder.map_range(0x20_0000, 0x20_0000, PAGE_SIZE,
+            PagePermissions { writable: false, executable: false, pat_index: 8 }),
+            Err(PagingError::InvalidPatIndex));
+    }
+
+    #[test]
     fn rejects_writable_executable_mapping() {
         let mut memory = AlignedArena([0; 4096]);
         let mut builder = PageTableBuilder::new(&mut memory.0, 0x10_0000, true).unwrap();
