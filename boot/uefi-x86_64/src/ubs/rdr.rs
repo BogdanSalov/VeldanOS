@@ -182,7 +182,7 @@ fn validate(r: &ResourceDescription<'_>) -> Result<(), RdrError> {
         _ => {}
     }
     validate_attributes(r.attributes)?;
-    validate_relationships(r.relationships)?;
+    validate_relationships(r.relationships, r.resource_id)?;
     Ok(())
 }
 
@@ -191,7 +191,10 @@ fn validate_attributes(b:&[u8])->Result<(),RdrError>{
     while o<b.len(){
         count+=1; if count>4096 || b.len()-o<8{return Err(RdrError::InvalidAttributes);}
         let k=g16(b,o); let f=g16(b,o+2); let n=g32(b,o+4) as usize;
-        if k==0 || k<prev || f&!1!=0 || k==prev && k!=11{return Err(RdrError::InvalidAttributes);}
+        if k==0 || k<prev || f&!1!=0 || k==prev && k!=11
+            || (14..=0x7fff).contains(&k) || k>=0x8000 && f&1!=0 {
+            return Err(RdrError::InvalidAttributes);
+        }
         let raw=8usize.checked_add(n).ok_or(RdrError::SizeOverflow)?;
         let extent=align8(raw).ok_or(RdrError::SizeOverflow)?;
         let end=o.checked_add(extent).ok_or(RdrError::SizeOverflow)?;
@@ -202,12 +205,12 @@ fn validate_attributes(b:&[u8])->Result<(),RdrError>{
     }
     Ok(())
 }
-fn validate_relationships(b:&[u8])->Result<(),RdrError>{
+fn validate_relationships(b:&[u8], resource_id:u64)->Result<(),RdrError>{
     if b.len()%24!=0 || b.len()/24>4096{return Err(RdrError::InvalidRelationships);}
     for (i,e) in b.chunks_exact(24).enumerate(){
         // ABI 1.0 common relationships use global scope (zero); extension
         // scopes are not accepted until a corresponding contract is known.
-        if g64(e,0)==0 || !(1..=7).contains(&g16(e,8)) || g16(e,10)&!1!=0
+        if g64(e,0)==0 || g64(e,0)==resource_id || !(1..=7).contains(&g16(e,8)) || g16(e,10)&!1!=0
             || g32(e,12)!=0 || g64(e,16)!=0
             || b.chunks_exact(24).take(i).any(|p|p==e){
             return Err(RdrError::InvalidRelationships);
@@ -267,6 +270,19 @@ mod tests{
   rel[8..10].copy_from_slice(&1u16.to_le_bytes());rel[12..16].copy_from_slice(&1u32.to_le_bytes());
   let mut x=sample();x.relationships=&rel;
   assert_eq!(x.encode(&mut[0;256]),Err(RdrError::InvalidRelationships));
+ }
+ #[test]fn rejects_self_relationship(){
+  let mut rel=[0u8;24];rel[..8].copy_from_slice(&0x100u64.to_le_bytes());
+  rel[8..10].copy_from_slice(&1u16.to_le_bytes());let mut x=sample();x.relationships=&rel;
+  assert_eq!(x.encode(&mut[0;256]),Err(RdrError::InvalidRelationships));
+ }
+ #[test]fn rejects_reserved_and_unsupported_critical_attributes(){
+  let mut attr=[0u8;16];attr[..2].copy_from_slice(&14u16.to_le_bytes());
+  let mut x=sample();x.attributes=&attr;
+  assert_eq!(x.encode(&mut[0;256]),Err(RdrError::InvalidAttributes));
+  attr[..2].copy_from_slice(&0x8000u16.to_le_bytes());
+  attr[2..4].copy_from_slice(&1u16.to_le_bytes());x.attributes=&attr;
+  assert_eq!(x.encode(&mut[0;256]),Err(RdrError::InvalidAttributes));
  }
  #[test]fn validates_relationships(){let mut rel=[0u8;24];rel[..8].copy_from_slice(&0x200u64.to_le_bytes());
   rel[8..10].copy_from_slice(&1u16.to_le_bytes());let mut x=sample();x.relationships=&rel;
