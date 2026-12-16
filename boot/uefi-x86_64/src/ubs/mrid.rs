@@ -96,6 +96,58 @@ impl MemoryResourceInventory<'_> {
     }
 }
 
+/// Decodes and validates a wire-format MRID into caller-provided coverage storage.
+pub fn decode_record(
+    record: super::record::RecordView<'_>,
+    out: &mut [CoverageEntry],
+) -> Result<usize, MridError> {
+    if record.type_id != MRID_TYPE_ID || record.schema_major != 1 || record.schema_minor != 0
+        || record.flags & RECORD_FLAG_CRITICAL == 0 || record.record.len() < MRID_FIXED_END {
+        return Err(MridError::InvalidIdentity);
+    }
+    let b=record.record;
+    if g32(b,24)!=0 || g16(b,28) as usize!=MRID_COVERAGE_ENTRY_SIZE
+        || g64(b,32) as usize!=MRID_FIXED_END || b[56..64].iter().any(|v|*v!=0) {
+        return Err(MridError::InvalidCoverage);
+    }
+    let count=g16(b,30) as usize;
+    if count==0 || count>MRID_MAX_COVERAGE_ENTRIES || out.len()<count {
+        return Err(MridError::InvalidCoverage);
+    }
+    let expected=MRID_FIXED_END.checked_add(count.checked_mul(MRID_COVERAGE_ENTRY_SIZE)
+        .ok_or(MridError::SizeOverflow)?).ok_or(MridError::SizeOverflow)?;
+    if expected!=b.len() { return Err(MridError::InvalidCoverage); }
+    for (index,entry_bytes) in b[MRID_FIXED_END..].chunks_exact(MRID_COVERAGE_ENTRY_SIZE).enumerate() {
+        if entry_bytes[8..16].iter().any(|v|*v!=0)
+            || entry_bytes[36..40].iter().any(|v|*v!=0) {
+            return Err(MridError::InvalidCoverage);
+        }
+        out[index]=CoverageEntry {
+            address_space_id:g16(entry_bytes,0),
+            coverage_kind:g16(entry_bytes,2),
+            completeness:g16(entry_bytes,4),
+            provenance_kind:g16(entry_bytes,6),
+            scope_base:g64(entry_bytes,16),
+            scope_length:g64(entry_bytes,24),
+            provenance_source_id:g32(entry_bytes,32),
+        };
+    }
+    let inventory=MemoryResourceInventory {
+        instance_id:record.instance_id,
+        classification_registry_id:g32(b,40),
+        classification_registry_version:g16(b,44),
+        unreported_range_policy:g16(b,46),
+        unreported_policy_contract_id:g64(b,48),
+        coverage:&out[..count],
+    };
+    validate(&inventory)?;
+    Ok(count)
+}
+
+fn g16(b:&[u8],o:usize)->u16 { u16::from_le_bytes([b[o],b[o+1]]) }
+fn g32(b:&[u8],o:usize)->u32 { u32::from_le_bytes(b[o..o+4].try_into().unwrap()) }
+fn g64(b:&[u8],o:usize)->u64 { u64::from_le_bytes(b[o..o+8].try_into().unwrap()) }
+
 fn validate(m: &MemoryResourceInventory<'_>) -> Result<(), MridError> {
     if m.instance_id == 0 { return Err(MridError::InvalidIdentity); }
     if m.classification_registry_id == 0 || m.classification_registry_version == 0 {
