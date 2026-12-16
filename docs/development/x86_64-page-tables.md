@@ -39,8 +39,10 @@ The inventory computes a fixed-point arena size that includes the page-table
 pages needed to map the arena itself. The entry path allocates that contiguous
 arena as loader-owned memory, takes a fresh memory-map snapshot to validate and
 reserve the allocation, and populates a four-level hierarchy using the
-standalone builder. It checks that NX is supported and EFER.NXE is already
-enabled; it does not modify EFER.
+standalone builder. It checks that long-mode paging is active, CR4.LA57 is clear (the builder is
+four-level only), NX is supported and EFER.NXE is already enabled, and every
+mapped physical extent fits the CPUID-reported physical-address width. These
+checks are observational; the loader does not modify EFER, CR4, or CR3.
 
 The hierarchy is still not activated. The loader intentionally returns
 `EFI_UNSUPPORTED` until the final handoff buffers, complete resource records,
