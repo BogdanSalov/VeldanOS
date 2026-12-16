@@ -8,7 +8,7 @@
 
 UBS is technically implementable as a loader-to-kernel contract. None of its central concepts requires a new hardware feature: typed handoff records, normalized memory maps, processor inventories, device descriptions, artifact references, and security evidence can be constructed by software running in existing boot environments.
 
-However, the current UBS documents are **semantic design proposals, not yet an implementable interoperability standard**. They intentionally defer the binary representation, exact entry-register conventions, mandatory core record set, error codes, and concrete architecture/platform profiles. Two independently developed implementations cannot yet exchange a handoff based on the documents alone.
+However, the current UBS documents define a **normative semantic CHP baseline, not yet a binary interoperability standard**. The mandatory logical object set and its cardinalities are now specified. The remaining interoperability blockers are the binary representation, exact architecture entry ABI supplements, numeric identifiers, finite ABI limits, canonical error codes, and conformance vectors. Two independently developed binary implementations cannot yet exchange a handoff based on the documents alone.
 
 The practical path is to define a small mandatory core, an exact binary ABI, and import adapters for existing boot protocols. The adapter does not have to be part of the upstream bootloader: it may be an early entry shim linked into the kernel image or a separate second-stage loader. The source loader must be modified only when no downstream stage can obtain mandatory inputs or establish the required final entry state. Optional records and capability profiles then allow richer platforms without making the base contract impossible for simple loaders.
 
@@ -259,7 +259,7 @@ The recommended order is:
 7. Implement a reference parser and validator in Rust.
 8. Build fixtures and fuzz tests for malformed handoffs.
 9. Implement one producer and one consumer independently and test interoperability.
-10. Promote only tested portions from design proposal to normative status.
+10. Keep the semantic baseline normative; promote ABI supplements and implementation claims only after independent conformance testing.
 
 ## 11. Acceptance criteria for implementability
 
