@@ -201,6 +201,20 @@ mod tests{
  #[test]fn rejects_overflow_and_bad_owner(){let mut x=sample();x.locator_base=u64::MAX-2;
   assert_eq!(x.encode(&mut[0;256]),Err(RdrError::InvalidLocator));
   let mut x=sample();x.owner_kind=1;assert_eq!(x.encode(&mut[0;256]),Err(RdrError::InvalidOwnership));}
+ #[test]fn requires_exactly_one_mrid_scope_for_address_ranges(){
+  let full=super::super::mrid::CoverageEntry{address_space_id:1,coverage_kind:1,
+   completeness:1,provenance_kind:2,scope_base:0,scope_length:0,provenance_source_id:0};
+  let mut x=sample();
+  assert_eq!(validate_coverage(&x,&[full]),Ok(()));
+  let bounded=super::super::mrid::CoverageEntry{coverage_kind:2,scope_base:0x20_0000,
+   scope_length:0x1000,..full};
+  assert_eq!(validate_coverage(&x,&[bounded]),Err(RdrError::InvalidLocator));
+  x.locator_length=0x800;
+  assert_eq!(validate_coverage(&x,&[bounded]),Ok(()));
+  let adjacent=super::super::mrid::CoverageEntry{scope_base:0x20_0800,
+   scope_length:0x1000,..bounded};
+  assert_eq!(validate_coverage(&x,&[bounded,adjacent]),Err(RdrError::InvalidLocator));
+ }
  #[test]fn validates_relationships(){let mut rel=[0u8;24];rel[..8].copy_from_slice(&0x200u64.to_le_bytes());
   rel[8..10].copy_from_slice(&1u16.to_le_bytes());let mut x=sample();x.relationships=&rel;
   let mut b=[0u8;256];assert_eq!(x.encode(&mut b).unwrap(),160);rel[16]=1;
