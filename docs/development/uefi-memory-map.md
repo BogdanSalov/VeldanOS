@@ -6,7 +6,7 @@ The module `boot/uefi-x86_64/src/memory_map.rs` copies UEFI descriptors into a b
 
 Unknown memory types are classified as reserved. The snapshot distinguishes conventional, loader, boot-services, runtime-services, ACPI, MMIO, persistent, unaccepted, and other reserved regions.
 
-Only a range wholly contained in one `CONVENTIONAL` descriptor is reported by `is_conventional_range`. This is deliberately not an allocator: the caller must subtract all live loader-owned resources before allocating from a conventional range. Boot-services code/data are not treated as conventional before successful `ExitBootServices`.
+Only a range wholly contained in one `CONVENTIONAL` descriptor is reported by `is_conventional_range`. This is deliberately not an allocator: the caller must subtract all live loader-owned resources before allocating from a conventional range. Boot-services code/data are kept distinct from conventional memory and are not general allocation candidates before successful `ExitBootServices`. Boot-services code/data are not treated as conventional before successful `ExitBootServices`.
 
 The UEFI application now obtains this snapshot after loading the ELF image. It still returns `EFI_UNSUPPORTED`; it does not transfer control.
 
@@ -26,6 +26,12 @@ Before any CR3 switch or handoff, the producer still needs an explicit checked r
 - final memory-map buffer itself.
 
 The planner must produce non-overlapping physical reservations, validate every reservation against the observed map, and generate mapping requirements from resource purpose and lifetime. It must not map all physical memory by default. Final page tables need explicit identity mappings for code and stack executing during the CR3 transition, plus final kernel mappings with W^X permissions. MMIO/framebuffer mappings require a separate cache-policy contract; they must not inherit ordinary RAM cache attributes by assumption.
+
+## Transition reservation ledger
+
+`TransitionMemoryPlan` provides a bounded ledger for up to 64 explicitly supplied live-resource ranges. Each reservation must be page-aligned, non-empty, fully contained in one descriptor, and non-overlapping with every prior reservation. It accepts explicitly identified loader and boot-services code/data extents; it rejects runtime, MMIO, unaccepted, conventional, and reserved ranges. The caller must provide actual addresses and lengths for every live resource—the ledger does not infer the running image, stack, or other allocations from descriptor types alone.
+
+The ledger is currently a library primitive and is not yet populated by `main.rs`. It does not select free pages or generate page-table mappings. A complete planner still needs to reconcile the live reservation set against the final post-allocation memory map and generate resource-specific mapping requirements.
 
 ## Not implemented yet
 
