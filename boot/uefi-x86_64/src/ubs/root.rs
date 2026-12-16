@@ -275,11 +275,25 @@ mod tests {
         epd[4..8].copy_from_slice(&0x0001_0001u32.to_le_bytes());
         epd[8..10].copy_from_slice(&1u16.to_le_bytes());
 
+        let mut cache_attr=[0u8;16];
+        cache_attr[0..2].copy_from_slice(&1u16.to_le_bytes());
+        cache_attr[2..4].copy_from_slice(&1u16.to_le_bytes());
+        cache_attr[4..8].copy_from_slice(&2u32.to_le_bytes());
+        cache_attr[8..10].copy_from_slice(&5u16.to_le_bytes());
+        let resource=super::super::rdr::ResourceDescription {
+            instance_id:15,critical:true,resource_id:0x100,resource_kind:1,locator_kind:1,
+            address_space_id:1,unit_id:1,locator_base:0x20_0000,locator_length:0x4000,
+            classification:3,ownership_state:2,access_flags:0x0b,sharing_policy:0,
+            lifetime_class:2,release_event:0,owner_kind:5,owner_id:0,consumer_scope_id:0,
+            resource_flags:1,alignment:4096,granularity:4096,attributes:&cache_attr,relationships:&[],
+        };
+        let mut rdr_wire=[0u8;256];
+        let rdr_size=resource.encode(&mut rdr_wire).unwrap();
         let mut stream=RecordStream::<1024>::new();
         stream.push(RecordHeader{type_id:1,schema_major:1,schema_minor:0,flags:RECORD_FLAG_CRITICAL,record_size:88,instance_id:11},&bcr).unwrap();
         stream.push(RecordHeader{type_id:3,schema_major:1,schema_minor:0,flags:RECORD_FLAG_CRITICAL,record_size:68,instance_id:13},&bpir).unwrap();
         stream.push(RecordHeader{type_id:4,schema_major:1,schema_minor:0,flags:RECORD_FLAG_CRITICAL,record_size:104,instance_id:14},&mrid).unwrap();
-        stream.push(RecordHeader{type_id:5,schema_major:1,schema_minor:0,flags:RECORD_FLAG_CRITICAL,record_size:24,instance_id:15},&[]).unwrap();
+        stream.push(RecordHeader{type_id:5,schema_major:1,schema_minor:0,flags:RECORD_FLAG_CRITICAL,record_size:rdr_size as u32,instance_id:15},&rdr_wire[24..rdr_size]).unwrap();
         stream.push(RecordHeader{type_id:6,schema_major:1,schema_minor:0,flags:RECORD_FLAG_CRITICAL,record_size:24,instance_id:16},&[]).unwrap();
         stream.push(RecordHeader{type_id:2,schema_major:1,schema_minor:0,flags:RECORD_FLAG_CRITICAL,record_size:288,instance_id:12},&epd).unwrap();
         let header=root().encode(stream.len(),stream.record_count()).unwrap();
@@ -289,13 +303,19 @@ mod tests {
         let mut views=[None;8];
         let mut coverage=[super::super::mrid::CoverageEntry{address_space_id:0,coverage_kind:0,completeness:0,provenance_kind:0,scope_base:0,scope_length:0,provenance_source_id:0};1];
         assert_eq!(validate_chp_handoff(&handoff[..72+stream.len()],&mut views,&mut coverage),Ok(6));
+        let mut resources=[resource];
+        let mut states=[0u8;1];
+        let mut stack_nodes=[0usize;1];
+        let mut stack_edges=[0usize;1];
+        assert_eq!(validate_chp_handoff_full(&handoff[..72+stream.len()],&mut views,&mut coverage,
+            &mut resources,&mut states,&mut stack_nodes,&mut stack_edges),Ok(6));
 
         epd[4..8].copy_from_slice(&0x1234u32.to_le_bytes());
         let mut bad=RecordStream::<1024>::new();
         bad.push(RecordHeader{type_id:1,schema_major:1,schema_minor:0,flags:1,record_size:88,instance_id:11},&bcr).unwrap();
         bad.push(RecordHeader{type_id:3,schema_major:1,schema_minor:0,flags:1,record_size:68,instance_id:13},&bpir).unwrap();
         bad.push(RecordHeader{type_id:4,schema_major:1,schema_minor:0,flags:1,record_size:104,instance_id:14},&mrid).unwrap();
-        bad.push(RecordHeader{type_id:5,schema_major:1,schema_minor:0,flags:1,record_size:24,instance_id:15},&[]).unwrap();
+        bad.push(RecordHeader{type_id:5,schema_major:1,schema_minor:0,flags:1,record_size:rdr_size as u32,instance_id:15},&rdr_wire[24..rdr_size]).unwrap();
         bad.push(RecordHeader{type_id:6,schema_major:1,schema_minor:0,flags:1,record_size:24,instance_id:16},&[]).unwrap();
         bad.push(RecordHeader{type_id:2,schema_major:1,schema_minor:0,flags:1,record_size:288,instance_id:12},&epd).unwrap();
         let header=root().encode(bad.len(),bad.record_count()).unwrap();
