@@ -347,6 +347,72 @@ fn validate_attributes(r: &ResourceDescription<'_>) -> Result<(), RdrError> {
     Ok(())
 }
 
+
+/// One direct KAD/RAD artifact-to-resource reference supplied by the
+/// cross-record index builder. Entries are sorted by (resource_id, artifact_id).
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub struct ArtifactResourceReference {
+    pub resource_id: u64,
+    pub artifact_id: u64,
+}
+
+/// Checks that each UNTIL_ARTIFACT_CONSUMED RDR names exactly the complete
+/// set of artifacts that directly reference it. The caller must build this
+/// index from all KAD/RAD payload-resource and source-copy references.
+pub fn validate_artifact_release_sets(
+    resources: &[ResourceDescription<'_>],
+    references: &[ArtifactResourceReference],
+) -> Result<(), RdrError> {
+    if resources.is_empty() || resources.len() > RDR_MAX_VARIABLE_ENTRIES
+        || references.len() > RDR_MAX_VARIABLE_ENTRIES {
+        return Err(RdrError::InvalidAttributes);
+    }
+    let mut previous = (0u64, 0u64);
+    for (index, reference) in references.iter().copied().enumerate() {
+        if reference.resource_id == 0 || reference.artifact_id == 0
+            || index != 0 && (reference.resource_id, reference.artifact_id) <= previous {
+            return Err(RdrError::InvalidAttributes);
+        }
+        if !resources.iter().any(|r| r.resource_id == reference.resource_id) {
+            return Err(RdrError::InvalidRelationships);
+        }
+        previous = (reference.resource_id, reference.artifact_id);
+    }
+    for resource in resources {
+        let mut declared = [0u64; RDR_MAX_VARIABLE_ENTRIES];
+        let mut declared_count = 0usize;
+        let mut offset = 0usize;
+        while offset < resource.attributes.len() {
+            let kind = g16(resource.attributes, offset);
+            let len = g32(resource.attributes, offset + 4) as usize;
+            let extent = align8(8usize.checked_add(len).ok_or(RdrError::SizeOverflow)?)
+                .ok_or(RdrError::SizeOverflow)?;
+            if kind == 11 {
+                if declared_count == declared.len() { return Err(RdrError::InvalidAttributes); }
+                declared[declared_count] = g64(resource.attributes, offset + 8);
+                declared_count += 1;
+            }
+            offset = offset.checked_add(extent).ok_or(RdrError::SizeOverflow)?;
+        }
+        let mut actual_count = 0usize;
+        for reference in references.iter().filter(|r| r.resource_id == resource.resource_id) {
+            if actual_count >= declared_count
+                || declared[actual_count] != reference.artifact_id {
+                return Err(RdrError::InvalidAttributes);
+            }
+            actual_count += 1;
+        }
+        if resource.lifetime_class == 4 {
+            if actual_count != declared_count || declared_count == 0 {
+                return Err(RdrError::InvalidAttributes);
+            }
+        } else if declared_count != 0 {
+            return Err(RdrError::InvalidAttributes);
+        }
+    }
+    Ok(())
+}
+
 /// Validates references and graph invariants across a complete RDR set.
 /// Caller-provided scratch keeps the no-allocation producer path bounded.
 /// The three scratch slices must each have at least `resources.len()` entries.
@@ -629,6 +695,23 @@ mod tests{
   let mut a=sample();a.relationships=&ar;let mut b=sample();b.resource_id=0x200;
   let resources=[a,b];let mut states=[0u8;2];let mut nodes=[0usize;2];let mut edges=[0usize;2];
   assert_eq!(validate_resource_set(&resources,&mut states,&mut nodes,&mut edges),Err(RdrError::InvalidRelationships));
+ }
+
+ #[test]fn validates_complete_artifact_release_reference_sets(){
+  let mut attr=[0u8;16];attr[..2].copy_from_slice(&11u16.to_le_bytes());
+  attr[2..4].copy_from_slice(&1u16.to_le_bytes());attr[4..8].copy_from_slice(&8u32.to_le_bytes());
+  attr[8..16].copy_from_slice(&7u64.to_le_bytes());
+  let mut a=sample();a.lifetime_class=4;a.release_event=2;a.attributes=&attr;
+  let refs=[ArtifactResourceReference{resource_id:0x100,artifact_id:7}];
+  assert_eq!(validate_artifact_release_sets(&[a],&refs),Ok(()));
+  let extra=[ArtifactResourceReference{resource_id:0x100,artifact_id:7},
+   ArtifactResourceReference{resource_id:0x100,artifact_id:9}];
+  assert_eq!(validate_artifact_release_sets(&[a],&extra),Err(RdrError::InvalidAttributes));
+  assert_eq!(validate_artifact_release_sets(&[a],&[]),Err(RdrError::InvalidAttributes));
+ }
+ #[test]fn rejects_artifact_reference_to_unknown_resource(){
+  let refs=[ArtifactResourceReference{resource_id:0x999,artifact_id:7}];
+  assert_eq!(validate_artifact_release_sets(&[sample()],&refs),Err(RdrError::InvalidRelationships));
  }
 
 }
