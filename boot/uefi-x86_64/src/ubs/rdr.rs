@@ -212,7 +212,7 @@ fn validate_attributes(r: &ResourceDescription<'_>) -> Result<(), RdrError> {
     let mut o = 0usize;
     let mut prev = 0u16;
     let mut count = 0usize;
-    let mut artifact_ids = [0u64; RDR_MAX_VARIABLE_ENTRIES];
+    let mut previous_artifact_id = 0u64;
     let mut artifact_count = 0usize;
     let mut subsystem_count = 0usize;
     let mut future_owner_count = 0usize;
@@ -266,10 +266,10 @@ fn validate_attributes(r: &ResourceDescription<'_>) -> Result<(), RdrError> {
             }
             11 => {
                 let id = g64(b, o + 8);
-                if id == 0 || artifact_count != 0 && id <= artifact_ids[artifact_count - 1] {
+                if id == 0 || id <= previous_artifact_id {
                     return Err(RdrError::InvalidAttributes);
                 }
-                artifact_ids[artifact_count] = id;
+                previous_artifact_id = id;
                 artifact_count += 1;
             }
             12 => {
@@ -299,24 +299,24 @@ fn validate_attributes(r: &ResourceDescription<'_>) -> Result<(), RdrError> {
                     return Err(RdrError::InvalidAttributes);
                 }
                 match state {
-                    0 if owner_kind != 0 || owner_id != 0 || sharing != 0 || access != 0 =>
+                    0 if owner_kind != 0 || owner_id != 0 || sharing != 5 || access != 0 =>
                         return Err(RdrError::InvalidAttributes),
-                    1 if owner_kind != 5 || owner_id != 0 =>
+                    1 if owner_kind == 0 || owner_kind == 5 || owner_id == 0 =>
                         return Err(RdrError::InvalidAttributes),
-                    2 if owner_kind == 0 || owner_kind == 5 || owner_id == 0 =>
+                    2 if owner_kind != 5 =>
                         return Err(RdrError::InvalidAttributes),
-                    3 if !matches!(owner_kind, 2..=4 | 6) || owner_id == 0 =>
+                    3 if owner_kind == 0 || sharing == 0 || sharing == 5 =>
                         return Err(RdrError::InvalidAttributes),
-                    4 if owner_kind == 0 || owner_id == 0 =>
+                    4 if !matches!(owner_kind, 2..=4 | 6) || owner_id == 0 =>
                         return Err(RdrError::InvalidAttributes),
                     _ => {}
                 }
                 if sharing == 1 && access & 2 != 0
                     || access & 4 != 0 && r.resource_kind != 1
                     || access & 0x10 != 0
-                        && (r.resource_kind != 1 || r.classification != 1 || state != 1)
+                        && (r.resource_kind != 1 || r.classification != 1 || state != 2)
                     || access & 0x20 != 0
-                        && (state != 1 || !matches!(r.lifetime_class, 2..=6))
+                        && (state != 2 || !matches!(r.lifetime_class, 2..=6))
                     || event == 0 || (7..=0x7fff).contains(&event) {
                     return Err(RdrError::InvalidAttributes);
                 }
