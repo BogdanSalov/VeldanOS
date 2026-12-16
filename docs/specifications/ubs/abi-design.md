@@ -335,7 +335,7 @@ Candidate values:
 | Value | Name | Meaning |
 |---:|---|---|
 | 0 | EXCLUSIVE | No concurrent independent consumer may access/own the resource |
-| 1 | SHARED_READ_ONLY | Multiple declared consumers may read; no write right is implied |
+| 1 | SHARED_READ_ONLY | Multiple declared consumers may read; WRITE MUST NOT be granted |
 | 2 | SHARED_COORDINATED | Multiple consumers may access under an explicitly defined coordination contract |
 | 3 | PARTITIONED | The resource is subdivided into non-overlapping ownership/access partitions described by related resources |
 | 4 | ALIASED | Multiple locators refer to the same underlying resource; explicit alias relationships are required |
@@ -375,7 +375,7 @@ release_event refines conditional lifetimes:
 | 6-0x7FFF | Reserved | MUST be rejected |
 | 0x8000-0xFFFF | Extension | Extension-defined |
 
-UNSPECIFIED MUST be treated conservatively as non-reclaimable. PERMANENT and EXTERNALLY_MANAGED MUST NOT grant RECLAIM. Conditional lifetime classes MUST specify a compatible non-NONE release_event and the required target relationship (artifact, subsystem, or authority). KERNEL_LIFETIME may use NONE or EXPLICIT_KERNEL_RELEASE. The actual release point is the latest applicable obligation among every object and reference backed by the resource. Reclamation permission does not imply sanitization or zero-filled contents.
+UNSPECIFIED MUST be treated conservatively as non-reclaimable. PERMANENT and EXTERNALLY_MANAGED MUST NOT grant RECLAIM. Conditional lifetime classes MUST specify a compatible non-NONE release_event and its target as follows: UNTIL_HANDOFF_CONSUMED requires HANDOFF_CONSUMED and no release-target attribute; UNTIL_ARTIFACT_CONSUMED requires ARTIFACT_CONSUMED and one or more RELEASE_AFTER_ARTIFACT_ID attributes; UNTIL_SUBSYSTEM_INITIALIZED requires SUBSYSTEM_INITIALIZED and exactly one RELEASE_AFTER_SUBSYSTEM attribute; EXPLICIT_RELEASE requires EXPLICIT_KERNEL_RELEASE and no release-target attribute; EXTERNALLY_MANAGED requires EXTERNAL_AUTHORITY_RELEASE and exactly one RELEASE_AUTHORITY relationship to an RDR identifying the controlling authority. PERMANENT MUST use NONE. KERNEL_LIFETIME may use NONE or EXPLICIT_KERNEL_RELEASE. For ARTIFACT_CONSUMED, the declared artifact IDs MUST equal the complete set of KAD/RAD artifacts that directly reference the resource; reclamation is permitted only after every listed artifact's consumer contract declares it consumed. If a resource is shared by multiple artifacts, it cannot be reclaimed until all such artifacts are consumed. The actual release point is the latest applicable obligation among every object and reference backed by the resource. Reclamation permission does not imply sanitization or zero-filled contents.
 
 #### 7.8.10. Resource flags
 
@@ -399,7 +399,7 @@ CONTIGUOUS MUST be set for ADDRESS_RANGE and IDENTIFIER_RANGE. CONTENTS_ZEROED i
 
 attributes_offset and attributes_length identify a sequence within this RDR record. If attributes_length is zero, attributes_offset MUST be zero. Otherwise attributes_offset MUST be at least 136, 8-byte aligned, and the complete sequence MUST lie within record_size.
 
-Each TLV has an 8-byte header:
+Each TLV has an 8-byte header. A single RDR MUST contain no more than 4,096 TLVs:
 
 | Relative offset | Size | Field |
 |---:|---:|---|
@@ -423,13 +423,15 @@ Candidate common attribute types:
 | 8 | MIN_ALIGNMENT | u64 bytes |
 | 9 | MAX_ADDRESS | u64 exclusive upper bound in the locator address space |
 | 10 | MEMORY_RELIABILITY | u16 enum |
+| 11 | RELEASE_AFTER_ARTIFACT_ID | u64 artifact_id; repeatable |
+| 12 | RELEASE_AFTER_SUBSYSTEM | 16-byte tuple: registry_id:u32, registry_version:u16, reserved:u16, subsystem_id:u64 |
 | 0x8000-0xFFFF | Extension | Extension-defined |
 
-Duplicate instances of a singleton attribute type MUST be rejected. Unknown non-critical attribute values are skipped using value_length and alignment. Attribute-specific enum registries and full value semantics are a follow-up registry task; consumers MUST NOT infer defaults for absent attributes.
+Duplicate instances of a singleton attribute type MUST be rejected. RELEASE_AFTER_ARTIFACT_ID is the only repeatable common attribute in ABI draft 0.1; its values MUST be non-zero, unique, and sorted by ascending artifact_id. RELEASE_AFTER_SUBSYSTEM MUST occur at most once; registry_id, registry_version, and subsystem_id MUST be non-zero and reserved MUST be zero. Unknown non-critical attribute values are skipped using value_length and alignment. Attribute-specific enum registries and full value semantics are a follow-up registry task; consumers MUST NOT infer defaults for absent attributes.
 
 #### 7.8.12. Relationship array
 
-relationships_offset and relationships_count identify a packed array of 24-byte entries. If count is zero, offset MUST be zero and relationship_entry_size MUST be zero. If count is non-zero, entry size MUST be 24, offset MUST be at least 136 and 8-byte aligned, and the entire array MUST lie within record_size.
+relationships_offset and relationships_count identify a packed array of 24-byte entries. relationships_count MUST NOT exceed 4,096. If count is zero, offset MUST be zero and relationship_entry_size MUST be zero. If count is non-zero, entry size MUST be 24, offset MUST be at least 136 and 8-byte aligned, and the entire array MUST lie within record_size.
 
 | Entry offset | Size | Field | Meaning |
 |---:|---:|---|---|
@@ -640,7 +642,7 @@ The KAD describes the image that is executing the CHP consumer entry. A compatib
 
 #### 7.10.1. Fixed payload
 
-The common 24-byte record header is followed by an 88-byte fixed payload. The minimum KAD record_size is therefore 112 bytes.
+The common record header is 24 bytes and the KAD fixed payload is 88 bytes, ending at record offset 112. Because ABI draft 0.1 requires at least one 56-byte segment descriptor, the minimum valid KAD record_size is 168 bytes.
 
 All fields are little-endian. Offsets are relative to the beginning of the KAD record.
 
@@ -667,7 +669,7 @@ All fields are little-endian. Offsets are relative to the beginning of the KAD r
 
 The fixed payload occupies [24,112). ABI draft 0.1 requires segment_count to be non-zero and no greater than 4,096; segment_entry_size MUST equal 56. segments_offset MUST be at or after 112, MUST be 8-byte aligned, and the complete array MUST lie within record_size. The array contains exactly segment_count entries. It MUST NOT overlap any other variable-length KAD data. No unaccounted trailing data is permitted; gaps and padding MUST be zero.
 
-artifact_id is unique among artifact descriptors in the handoff and MUST be non-zero. It is distinct from RDR resource_id and record instance_id. The KAD artifact identity MUST be the identity used by any artifact relationships or integrity evidence that refers to the loaded kernel.
+artifact_id is unique across the shared KAD/RAD artifact identity namespace in the handoff and MUST be non-zero. It is distinct from RDR resource_id and record instance_id. The KAD artifact identity MUST be the identity used by any artifact relationships or integrity evidence that refers to the loaded kernel.
 
 format_registry_id, format_id, and format_version identify the content/image format where known. Registry ID zero is reserved for an explicitly opaque format designation; in that case format_id and format_version MUST both be zero and the consumer MUST NOT infer an executable format. For a known format, all three values MUST be non-zero and the registry/version MUST be supported if format interpretation is required by the selected profile. An unknown non-critical format may be retained as opaque metadata only where the consumer does not need to interpret it to satisfy the mandatory entry contract.
 
@@ -683,7 +685,7 @@ Candidate representation_kind values:
 | 3-0x7FFF | Reserved | MUST be rejected |
 | 0x8000-0xFFFF | Extension | Extension-defined |
 
-CONTIGUOUS requires exactly one segment, whose logical_offset is zero and whose memory_length equals loaded_size. SEGMENTED requires at least one segment. Segment ordering is canonical by ascending logical_offset, not record order. Gaps in logical image space are permitted only where the identified image format defines them; they MUST NOT be silently interpreted as backing memory. Every occupied byte of the loaded image MUST be covered by exactly one segment unless the format explicitly defines overlapping/aliased mappings.
+CONTIGUOUS requires exactly one segment, whose logical_offset is zero and whose memory_length equals loaded_size. SEGMENTED requires at least two segments. Segment ordering is canonical by ascending logical_offset, not record order. Gaps in logical image space are permitted only where the identified image format defines them; they MUST NOT be silently interpreted as backing memory. ABI draft 0.1 does not encode segment-alias relationships, so logical occupied intervals and runtime intervals in the same address space MUST NOT overlap. An image format that requires overlapping/aliased mappings needs a future schema revision or a supported extension; a producer MUST normalize the loaded representation into non-overlapping segments where possible. Every occupied byte of the loaded image MUST be covered by exactly one segment.
 
 Candidate integrity_status values:
 
@@ -867,10 +869,13 @@ Candidate representation_kind values:
 | 2 | SEGMENTED_MEMORY | Multiple memory-backed extents concatenated in logical stored-payload order |
 | 3 | REFERENCED_RESOURCE | One non-address-range RDR resource locator |
 | 4 | METADATA_ONLY | No payload bytes; descriptor carries metadata/relationship only |
-| 5-0x7FFF | Reserved | MUST be rejected |
+| 5 | EMPTY_PAYLOAD | Present payload whose defined logical and stored lengths are both zero |
+| 6-0x7FFF | Reserved | MUST be rejected |
+
+ABI draft 0.1 does not encode inline/embedded payload bytes inside the metadata blob. A producer MUST NOT treat RAD variable-data fields, padding, or neighboring records as embedded payload storage. Payload bytes MUST use a supported RDR-backed representation or a registered extension that defines its own bounded payload location and access contract. This is an ABI limitation, not a claim that the semantic artifact model forbids embedded representations.
 | 0x8000-0xFFFF | Extension | Extension-defined |
 
-Candidate availability values are PRESENT = 1 and UNAVAILABLE = 2. PRESENT requires a valid representation and all referenced resources. UNAVAILABLE requires segment_count = 0 and segments_offset = 0; the declared sizes MAY be zero when unknown and MUST NOT be interpreted as evidence of an empty payload. A required artifact marked UNAVAILABLE invalidates the CHP handoff. An optional unavailable artifact may be retained as metadata but cannot be consumed. METADATA_ONLY requires PRESENT, segment_count = 0, segments_offset = 0, logical_size = 0, and stored_size = 0.
+Candidate availability values are PRESENT = 1 and UNAVAILABLE = 2. PRESENT requires a valid representation and all referenced resources. UNAVAILABLE requires segment_count = 0 and segments_offset = 0; the declared sizes MAY be zero when unknown and MUST NOT be interpreted as evidence of an empty payload. A required artifact marked UNAVAILABLE invalidates the CHP handoff. An optional unavailable artifact may be retained as metadata but cannot be consumed. METADATA_ONLY requires PRESENT, segment_count = 0, segments_offset = 0, logical_size = 0, and stored_size = 0. EMPTY_PAYLOAD requires PRESENT, segment_count = 0, segments_offset = 0, logical_size = 0, and stored_size = 0; the artifact's role/format contract MUST explicitly permit an empty payload. METADATA_ONLY and EMPTY_PAYLOAD are semantically distinct. CONTIGUOUS_MEMORY, SEGMENTED_MEMORY, and REFERENCED_RESOURCE require PRESENT, non-zero logical_size and stored_size, and their representation-specific non-empty extent rules.
 
 Candidate requiredness values are REQUIRED = 1 and OPTIONAL = 2. Requiredness is evaluated in the selected profile and handoff context; it is not inferred from role or mere presence. A REQUIRED RAD MUST be critical in its common record header. An OPTIONAL RAD MUST be non-critical. A producer MUST NOT mark an artifact optional if another required artifact has a mandatory dependency on it.
 
@@ -889,13 +894,13 @@ Each payload extent descriptor is 32 bytes:
 
 For CONTIGUOUS_MEMORY, segment_count MUST equal one, logical_offset MUST be zero, length MUST equal stored_size, and resource_id MUST resolve to exactly one RDR of kind MEMORY with locator_kind ADDRESS_RANGE in SYSTEM_PHYSICAL or GUEST_PHYSICAL address space.
 
-For SEGMENTED_MEMORY, segment_count MUST be at least two. Entries MUST be sorted by ascending logical_offset and define an exact, gap-free, non-overlapping partition of [0, stored_size). The checked sum of entry lengths MUST equal stored_size. Every resource_id MUST resolve to exactly one memory RDR with an ADDRESS_RANGE locator in SYSTEM_PHYSICAL or GUEST_PHYSICAL space. Different segments MAY refer to the same RDR only when their resource intervals are non-overlapping or an explicit compatible alias rule applies.
+For SEGMENTED_MEMORY, segment_count MUST be at least two and MUST NOT exceed 4,096. Entries MUST be sorted by ascending logical_offset and define an exact, gap-free, non-overlapping partition of [0, stored_size). The checked sum of entry lengths MUST equal stored_size. Every resource_id MUST resolve to exactly one memory RDR with an ADDRESS_RANGE locator in SYSTEM_PHYSICAL or GUEST_PHYSICAL space. Different segments MAY refer to the same RDR only when their resource intervals are non-overlapping or an explicit compatible alias rule applies.
 
 For REFERENCED_RESOURCE, segment_count MUST equal one, logical_offset and resource_offset MUST be zero, and length MUST equal stored_size. resource_id MUST resolve to exactly one RDR whose locator_kind is OPAQUE_ID or a supported extension locator that defines byte retrieval. Because the common OPAQUE_ID locator carries no byte length or CPU address, the resource-kind contract or selected profile MUST define how the consumer obtains a bounded byte sequence and MUST guarantee that at least stored_size bytes are available and stable for the declared lifetime. If no such retrieval/extent contract is available, REFERENCED_RESOURCE is not usable and a required artifact invalidates CHP. The RAD does not turn an opaque identifier into a CPU pointer or imply that the payload is directly dereferenceable.
 
 METADATA_ONLY has no payload extent descriptors. No other representation may use a zero segment_count when availability is PRESENT.
 
-For every extent, resource_offset + length MUST be checked for overflow. For ADDRESS_RANGE resources, the resulting interval MUST fit wholly within the RDR locator extent. The RDR MUST grant the access required to read the payload and MUST preserve it for the declared consumption lifetime. Resource ownership, sharing, access, and reclamation remain exclusively governed by RDR. A consumer MUST NOT reclaim or modify a referenced payload merely because it has parsed the RAD.
+For every extent, length MUST be non-zero, resource_offset + length MUST be checked for overflow, and the RDR MUST grant READ access. For ADDRESS_RANGE resources, the resulting interval MUST fit wholly within the RDR locator extent. If the RDR requires explicit mapping, the applicable architecture/profile contract MUST define a usable mapping path. The RDR MUST preserve the payload for the declared consumption lifetime. Resource ownership, sharing, access, and reclamation remain exclusively governed by RDR. A consumer MUST NOT reclaim or modify a referenced payload merely because it has parsed the RAD.
 
 logical_size describes the decoded/logical object; stored_size describes bytes represented by the extent array. For an untransformed payload they MUST be equal. If they differ, the identified format or an applicable profile MUST define the transformation, decoding limits, and resulting logical-size validation. The ABI does not mandate a compression format or permit a consumer to guess one. Size limits and decompression/resource budgets MUST be applied before processing untrusted content.
 
@@ -929,7 +934,7 @@ Candidate common relationship_kind values (extension_registry_id = 0):
 | 9-0x7FFF | Reserved | MUST be rejected |
 | 0x8000-0xFFFF | Extension | Requires a non-zero registered extension namespace |
 
-Every target_artifact_id MUST resolve to exactly one KAD or RAD artifact. Self-reference is invalid except where a future relationship definition explicitly permits it. Duplicate identical relationship entries are invalid. A REQUIRED artifact's REQUIRES target MUST be present, available, and usable; otherwise the required artifact contract fails. A dependency on an OPTIONAL artifact does not promote it implicitly: the producer MUST mark the target REQUIRED when the selected contract requires it. Conflicts among required artifacts invalidate the handoff. Cycles in ordering relationships are invalid. The consumer MUST NOT infer dependency or initialization order from record order.
+dependency_count MUST NOT exceed 4,096. Every target_artifact_id MUST resolve to exactly one KAD or RAD artifact. Self-reference is invalid except where a future relationship definition explicitly permits it. Duplicate identical relationship entries are invalid. A REQUIRED artifact's REQUIRES target MUST be present, available, and usable; otherwise the required artifact contract fails. A dependency on an OPTIONAL artifact does not promote it implicitly: the producer MUST mark the target REQUIRED when the selected contract requires it. Conflicts among required artifacts invalidate the handoff. Cycles in ordering relationships are invalid. The consumer MUST NOT infer dependency or initialization order from record order.
 
 For common relationships, extension_registry_id MUST be zero. For an extension relationship, it MUST identify a registered namespace that defines the relationship's direction, cardinality, cycle behavior, and failure semantics. Unknown extension relationships on a critical RAD MUST be rejected; they may be ignored on a non-critical RAD only if doing so cannot affect any required artifact contract.
 
@@ -962,7 +967,7 @@ Proposed ABI 1.0 hard maxima for the metadata blob:
 
 A profile MAY impose lower limits but MUST NOT silently raise common hard maxima. Large kernel, initramfs, firmware, and other payload bytes MUST be outside the metadata blob and described by bounded resource/artifact records.
 
-The consumer MUST reject values exceeding limits before allocating memory or iterating over producer-controlled counts. Parser work MUST be bounded by validated extent and count.
+The consumer MUST reject values exceeding limits before allocating memory or iterating over producer-controlled counts. Every variable-length array or TLV sequence in one record MUST contain no more than 4,096 entries, and the sum of all such entries in one record MUST also not exceed 4,096. This applies to MRID coverage entries, KAD segments, RAD payload extents and dependencies, RDR relationships, and RDR attribute TLVs. A profile MAY impose lower limits. The consumer MUST validate count, entry size, multiplication, offset, and end bounds before iterating. Parser work MUST be bounded by validated extent and count.
 
 ## 9. Common entry-register proposal
 
