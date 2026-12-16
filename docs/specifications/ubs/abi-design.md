@@ -729,11 +729,11 @@ For every segment:
 
 - memory_length MUST be non-zero.
 - content_length MUST NOT exceed memory_length.
-- resource_id MUST be non-zero and resolve to exactly one RDR of kind MEMORY.
+- resource_id MUST be non-zero and resolve to exactly one RDR of kind MEMORY with locator_kind ADDRESS_RANGE and backing address_space_id SYSTEM_PHYSICAL or GUEST_PHYSICAL. The resource locator MUST describe the backing storage, not the runtime virtual mapping.
 - runtime_address_space_id MUST identify a supported address space permitted for loaded kernel image mappings by the selected architecture binding.
 - runtime_base + memory_length MUST be checked for overflow.
 - resource_offset + memory_length MUST be checked for overflow and MUST fit wholly within the referenced RDR extent.
-- The RDR resource MUST have ownership, access, and lifetime semantics compatible with the kernel image remaining resident and executing.
+- The RDR resource MUST have ownership, access, and lifetime semantics compatible with the kernel image remaining resident and executing. Ownership MUST be TRANSFERRED_TO_KERNEL or an explicitly compatible SHARED disposition; lifetime MUST be PERMANENT or KERNEL_LIFETIME. The resource MUST NOT grant ALLOCATE or RECLAIM rights while the image is resident. RDR EXECUTE, READ, and WRITE rights MUST cover the corresponding KAD EXECUTABLE, READABLE, and WRITABLE segment flags; KAD flags do not grant rights absent from RDR.
 - ZERO_FILL_TAIL MUST be set if content_length < memory_length; when set, the producer MUST establish that the entire tail is zero before entry. If content_length equals memory_length, ZERO_FILL_TAIL MUST be clear.
 - If content_length is zero, ZERO_FILL_TAIL MUST be set and the image format MUST permit a pure zero-initialized segment.
 - Segment entries MUST be sorted by ascending logical_offset. Logical occupied intervals [logical_offset, logical_offset + memory_length) MUST NOT overlap unless a supported image-format rule explicitly permits the overlap and the relationship is unambiguous.
@@ -762,7 +762,7 @@ A producer MUST describe all retained source files, compressed images, relocatio
 1. Exactly one critical KAD MUST exist.
 2. artifact_id MUST be unique in the artifact namespace and MUST NOT be confused with record instance_id or RDR resource_id.
 3. Every segment resource reference MUST resolve to exactly one RDR record.
-4. Each referenced RDR MUST be a memory resource with a range locator in a compatible address space and sufficient extent for resource_offset + memory_length.
+4. Each referenced RDR MUST be a memory resource with an ADDRESS_RANGE locator in SYSTEM_PHYSICAL or GUEST_PHYSICAL space and sufficient extent for resource_offset + memory_length.
 5. Every occupied runtime image extent MUST be represented by a segment and a corresponding RDR; no occupied extent may be inferred from the image's nominal file size.
 6. KAD segment runtime ranges MUST be covered by the architecture binding's valid entry/runtime address model. Runtime virtual addresses and backing physical addresses MUST remain distinct.
 7. The active entry point in the architecture binding MUST resolve to the KAD entry address and executable segment.
