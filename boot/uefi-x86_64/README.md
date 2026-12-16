@@ -71,6 +71,8 @@ The encoder requires callers to supply explicit coverage claims; it does not inf
 
 ### Firmware memory inventory normalization
 
+The RDR encoder's ownership/access/lifetime validation was tightened against ABI design rules: `ALLOCATE` is accepted only for transferred MEMORY classified as USABLE_RAM; `RECLAIM` requires kernel ownership and a conditional lifetime; KERNEL_LIFETIME reclamation requires EXPLICIT_KERNEL_RELEASE; REQUIRES_EXPLICIT_MAPPING requires MAP; and CONTENTS_ZEROED requires CONTENTS_VALID on MEMORY. These checks are conservative common-schema validation and do not yet constitute a complete cross-record RDR validator.
+
 The `memory_inventory` layer maps preserved UEFI descriptor kinds to the candidate UBS 1.0 classification registry while retaining the original descriptor attributes as opaque bits. It splits descriptors at every live transition-reservation boundary: each reserved fragment is classified as `BOOT_ALLOCATION`, while the non-reserved fragments retain the original descriptor classification. This avoids withholding unrelated conventional pages and preserves exact physical extents. Reservation order is irrelevant; all fragments are emitted in physical-address order, with checked arithmetic and a compile-time bounded capacity of `MAX_MEMORY_REGIONS + 2 * MAX_TRANSITION_RESERVATIONS`.
 
 Only unreserved conventional-memory fragments are marked as allocator candidates. Unreserved Boot Services memory remains firmware-owned in this pre-`ExitBootServices` inventory; only explicitly tracked live fragments are boot allocations. Runtime-services memory, ACPI ranges, MMIO, persistent memory, unusable memory, and special-purpose descriptors are never allocator candidates in this layer.
