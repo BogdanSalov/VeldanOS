@@ -1,6 +1,6 @@
 # UBS x86_64 Entry ABI Supplement
 
-**Document version:** 0.1  
+**Document version:** 0.2  
 **Status:** Implementation baseline; not yet an independently interoperable frozen ABI  
 **Parent ABI:** UBS Binary ABI Design, draft 0.6  
 **Architecture binding:** x86_64, binding revision candidate 1  
@@ -10,7 +10,7 @@
 
 This supplement closes the x86_64 wire representation and first-kernel-instruction contract needed by the initial UEFI producer. It supplements the common UBS root, record framing, seven core record schemas, and semantic rules; it does not redefine them.
 
-The initial UEFI loader implements only the bare-metal profile. The guest profile shares the register-block layout but additionally requires a virtual-platform contract for guest-physical width, guest-visible address spaces, APIC identity, and any virtualized NMI/platform routing. A bare-metal producer MUST NOT emit the guest profile, and a guest producer MUST NOT claim the bare-metal profile.
+The initial UEFI loader implements only the bare-metal profile. Document revision 0.2 corrects the CR4.MCE requirement discovered during the Intel/AMD cross-review. The guest profile shares the register-block layout but additionally requires a virtual-platform contract for guest-physical width, guest-visible address spaces, APIC identity, and any virtualized NMI/platform routing. A bare-metal producer MUST NOT emit the guest profile, and a guest producer MUST NOT claim the bare-metal profile.
 
 This supplement is versioned separately because the parent ABI remains draft 0.6. It is not a claim that all x86-64 implementations or platforms are interoperable.
 
@@ -112,9 +112,9 @@ All reserved bits MUST have their architecturally required values. These require
 
 ### 4.2 CR4
 
-PAE (bit 5) MUST be 1. LA57 (bit 12) MUST be 0 for four-level paging and 1 for five-level paging. PCIDE (bit 17) MUST agree with PCID_STATE. SMEP (bit 20) and SMAP (bit 21) MUST agree with their respective state fields. CET (bit 23), PKE (bit 22), and PKS (bit 24) MUST be 0 for both initial profiles.
+PAE (bit 5) MUST be 1. MCE (bit 6) MUST be 1, and the executing processor MUST report machine-check exception support through CPUID.01H:EDX.MCE (bit 7). LA57 (bit 12) MUST be 0 for four-level paging and 1 for five-level paging. PCIDE (bit 17) MUST agree with PCID_STATE. SMEP (bit 20) and SMAP (bit 21) MUST agree with their respective state fields. CET (bit 23), PKE (bit 22), and PKS (bit 24) MUST be 0 for both initial profiles.
 
-For the initial baseline, every CR4 bit other than PAE, LA57, PCIDE, SMEP, and SMAP MUST be zero unless a future explicitly versioned profile defines it. In particular PGE, PSE, OSFXSR, OSXMMEXCPT, OSXSAVE, FSGSBASE, UMIP, VMXE, and SMXE are clear at entry. The kernel entry stub is responsible for enabling facilities it intends to use after establishing its own policy. This rule makes the raw CR4 value fully checkable rather than relying on an open-ended interpretation of unspecified bits.
+For the initial baseline, every CR4 bit other than PAE, MCE, LA57, PCIDE, SMEP, and SMAP MUST be zero unless a future explicitly versioned profile defines it. In particular PGE, PSE, OSFXSR, OSXMMEXCPT, OSXSAVE, FSGSBASE, UMIP, VMXE, and SMXE are clear at entry. CR4.MCE=1 enables delivery of the architectural machine-check exception mechanism; it does not assert that every physical error source or MCA reporting bank is enabled. The kernel entry stub is responsible for enabling facilities it intends to use after establishing its own policy. This rule makes the raw CR4 value fully checkable rather than relying on an open-ended interpretation of unspecified bits.
 
 ### 4.3 EFER and NX
 
@@ -177,7 +177,7 @@ The IDT MUST contain all 32 architectural exception vectors (0 through 31) as pr
 
 The complete IDT storage MUST be mapped readable and covered by a critical MEMORY RDR. The GDT storage MUST likewise be mapped readable and covered by a critical MEMORY RDR. All these resources and handler code MUST remain valid until Auren installs its own descriptor and exception state.
 
-NMI is delivered through vector 2 and machine check through vector 18 at the architectural CPU interface. IF=0 does not mask NMI or machine-check events. The producer MUST NOT claim that asynchronous non-maskable events cannot occur. A platform-specific route outside the local architectural delivery path requires a selected platform contract and explicit resource/lifetime authority.
+NMI is delivered through vector 2. A machine-check exception is delivered through vector 18 only when the processor's machine-check mechanism is supported and enabled; this profile therefore requires CPUID.01H:EDX.MCE=1 and CR4.MCE=1. IF=0 does not mask NMI or machine-check exceptions. This does not guarantee that any particular hardware error source is enabled for reporting. The producer MUST NOT claim that asynchronous non-maskable events cannot occur. A platform-specific route outside the local architectural delivery path requires a selected platform contract and explicit resource/lifetime authority.
 
 Both initial profiles MUST also enter with DR0-DR3=0 and DR7=0. DR6.B0-B3, BD, BS, and BT MUST be clear while architecturally fixed/reserved bits retain their required values. IA32_U_CET and IA32_S_CET MUST be zero where implemented; PKRU and PKRS MUST be zero where implemented. These hidden execution/protection states are not additional wire fields: they are mandatory profile invariants.
 
