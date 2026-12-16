@@ -32,6 +32,7 @@ pub enum MemoryRegionKind {
     MmioPortSpace,
     PalCode,
     Persistent,
+    Unaccepted,
 }
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
@@ -178,9 +179,10 @@ fn classify(ty: MemoryType) -> MemoryRegionKind {
     else if ty == MemoryType::UNUSABLE { MemoryRegionKind::Unusable }
     else if ty == MemoryType::ACPI_RECLAIM { MemoryRegionKind::AcpiReclaim }
     else if ty == MemoryType::ACPI_NON_VOLATILE { MemoryRegionKind::AcpiNvs }
-    else if ty == MemoryType::MEMORY_MAPPED_IO { MemoryRegionKind::Mmio }
+    else if ty == MemoryType::MMIO { MemoryRegionKind::Mmio }
     else if ty == MemoryType::MEMORY_MAPPED_IO_PORT_SPACE { MemoryRegionKind::MmioPortSpace }
     else if ty == MemoryType::PAL_CODE { MemoryRegionKind::PalCode }
     else if ty == MemoryType::PERSISTENT_MEMORY { MemoryRegionKind::Persistent }
+    else if ty == MemoryType::UNACCEPTED { MemoryRegionKind::Unaccepted }
     else { MemoryRegionKind::Reserved }
 }
