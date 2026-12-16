@@ -85,7 +85,7 @@ impl HandoffRoot {
 pub enum RootValidateError {
     TruncatedRoot, InvalidMagic, UnsupportedAbi, InvalidRootFlags, InvalidExtent,
     UnsupportedProfile, UnsupportedChp, UnsupportedArchitecture, InvalidEntryProfile,
-    RecordStream(super::record::RecordParseError), CoreSemantic(super::core::CoreSemanticError), Mrid(super::mrid::MridError), EntryProfileMismatch,
+    RecordStream(super::record::RecordParseError), CoreSemantic(super::core::CoreSemanticError), Mrid(super::mrid::MridError), Rdr(super::rdr::RdrError), EntryProfileMismatch,
 }
 
 /// Validates root framing, bounded record framing, baseline CHP cardinality,
@@ -165,6 +165,25 @@ pub fn validate_chp_handoff<'a>(
     let mrid=views[..count].iter().flatten().find(|record|record.type_id==4)
         .copied().ok_or(RootValidateError::RecordStream(RecordParseError::MissingMandatoryRecord))?;
     super::mrid::decode_record(mrid,coverage).map_err(RootValidateError::Mrid)?;
+    Ok(count)
+}
+
+/// Full baseline gate: root/framing, BCR/BPIR, MRID, EPD identity, and
+/// the complete RDR resource graph/coverage/cache-policy set.
+pub fn validate_chp_handoff_full<'a>(
+    handoff: &'a [u8],
+    views: &mut [Option<super::record::RecordView<'a>>],
+    coverage: &mut [super::mrid::CoverageEntry],
+    resources: &mut [super::rdr::ResourceDescription<'a>],
+    states: &mut [u8],
+    stack_nodes: &mut [usize],
+    stack_edges: &mut [usize],
+) -> Result<usize, RootValidateError> {
+    let count=validate_chp_handoff(handoff,views,coverage)?;
+    let resource_count=super::rdr::validate_rdr_record_set(
+        &views[..count],coverage,resources,states,stack_nodes,stack_edges,
+    ).map_err(RootValidateError::Rdr)?;
+    if resource_count==0 { return Err(RootValidateError::Rdr(super::rdr::RdrError::InvalidIdentity)); }
     Ok(count)
 }
 
