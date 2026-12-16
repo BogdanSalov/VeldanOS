@@ -2,5 +2,6 @@
 
 pub mod record;
 pub mod rdr;
+pub mod mrid;
 pub mod root;
 pub mod x86_64;
