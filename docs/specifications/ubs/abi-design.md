@@ -296,9 +296,10 @@ architecture_state_kind = 1. Values are actual entry-state register values.
 | 84 | 2 | PCID_STATE |
 | 86 | 2 | MTRR_STATE |
 | 88 | 2 | NMI_ROUTING_STATE |
-| 90 | 38 | RESERVED |
+| 90 | 8 | PAT_MSR |
+| 98 | 30 | RESERVED |
 
-CR0.PG, CR4.PAE, EFER.LME and EFER.LMA MUST be set; RFLAGS.IF MUST be clear. The initial profile requires CPL 0, IA-32e long mode, and paging enabled. execution_mode MUST equal IA32E_LONG_MODE; translation_regime_id MUST agree with PAGING_MODE (1 maps to IA32E_4_LEVEL; 2 maps to IA32E_5_LEVEL). translation_root_address MUST equal CR3 with architecture-defined control bits masked. The profile's paging mode and address-width fields MUST agree with CR4.LA57 and the implemented physical/linear widths. The RDR set MUST cover all active page-table pages. Width, paging mode, NX, SMEP, SMAP, PCID, MTRR, and NMI fields MUST match actual state. Descriptor selectors and GDTR/IDTR values are supplied for validation; the kernel MUST install its own IDT and descriptor state before enabling external interrupts or relying on privilege transitions.
+CR0.PG, CR4.PAE, EFER.LME and EFER.LMA MUST be set; RFLAGS.IF MUST be clear. The initial profile requires CPL 0, IA-32e long mode, and paging enabled. execution_mode MUST equal IA32E_LONG_MODE; translation_regime_id MUST agree with PAGING_MODE (1 maps to IA32E_4_LEVEL; 2 maps to IA32E_5_LEVEL). translation_root_address MUST equal CR3 with architecture-defined control bits masked. The profile's paging mode and address-width fields MUST agree with CR4.LA57 and the implemented physical/linear widths. The RDR set MUST cover all active page-table pages. NX_STATE, SMEP_STATE, and SMAP_STATE are 1 NOT_SUPPORTED_OR_DISABLED and 2 ENABLED; PCID_STATE is 1 DISABLED or 2 ENABLED; MTRR_STATE is 1 DISABLED, 2 ENABLED, or 3 NOT_APPLICABLE; NMI_ROUTING_STATE is 1 ARCHITECTURAL_DEFAULT, 2 PLATFORM_DEFINED, or 3 UNKNOWN. PAT_MSR is the actual IA32_PAT value. RDR CACHE_POLICY attributes and the selected platform contract define effective memory types; MTRR_STATE alone MUST NOT be treated as a complete memory map. Width, paging mode, NX, SMEP, SMAP, PCID, MTRR, and NMI fields MUST match actual state. Descriptor selectors and GDTR/IDTR values are supplied for validation; the kernel MUST install its own IDT and descriptor state before enabling external interrupts or relying on privilege transitions.
 
 #### 7.2.3. AArch64 architecture-state block
 
@@ -314,17 +315,20 @@ architecture_state_kind = 2. The active register bank is selected by privilege_l
 | 40 | 8 | MAIR_ELx |
 | 48 | 8 | DAIF |
 | 56 | 8 | VBAR_ELx |
-| 64 | 8 | EL2_CONTROL (HCR_EL2; zero for EL1) |
-| 72 | 8 | EL2_TRANSLATION_CONTROL (VTCR_EL2; zero for EL1) |
-| 80 | 8 | EL2_TRANSLATION_ROOT (VTTBR_EL2; zero for EL1) |
+| 64 | 8 | EL2_CONTROL (HCR_EL2; zero for non-guest EL1) |
+| 72 | 8 | EL2_TRANSLATION_CONTROL (VTCR_EL2; zero for non-guest EL1) |
+| 80 | 8 | EL2_TRANSLATION_ROOT (VTTBR_EL2; zero for non-guest EL1) |
 | 88 | 2 | PHYSICAL_ADDRESS_BITS |
 | 90 | 2 | VIRTUAL_ADDRESS_BITS |
 | 92 | 2 | GRANULE_ID |
 | 94 | 2 | EXCEPTION_ROUTING_STATE |
 | 96 | 4 | CACHE_MAINTENANCE_STATE |
-| 100 | 28 | RESERVED |
+| 100 | 8 | CPACR_EL1 |
+| 108 | 8 | CPTR_EL2 |
+| 116 | 8 | SPSEL |
+| 124 | 4 | RESERVED |
 
-CURRENTEL is the raw architectural register value; bits [3:2] MUST equal 0b01 for EL1 and 0b10 for EL2. The EL1 profile requires EL1; the EL2 profile requires EL2. execution_mode MUST match the selected EL. DAIF.I and DAIF.F MUST be set in both initial profiles. The common translation fields MUST match the active ELx translation registers. EL2-only fields MUST be zero for EL1. Security state and exception routing MUST be explicit. The kernel MUST install its own VBAR and exception stacks before unmasking exception classes.
+CURRENTEL is the raw architectural register value; bits [3:2] MUST equal 0b01 for EL1 and 0b10 for EL2. The EL1 profile requires EL1; the EL2 profile requires EL2. execution_mode MUST match the selected EL. DAIF.I and DAIF.F MUST be set in both initial profiles. The common translation fields MUST match the active ELx translation registers. For EL1 with BCR execution_environment BARE_METAL, EL2_CONTROL, EL2_TRANSLATION_CONTROL, EL2_TRANSLATION_ROOT, and CPTR_EL2 MUST be zero. For EL1 with BCR execution_environment GUEST and translation_regime_id 3, these fields MUST report the actual stage-2 hypervisor state. For EL2 entry, they report the active EL2 state. SPSEL is the raw SPSel bit and MUST identify the active SP_ELx selection; common stack_pointer MUST equal that active stack pointer. CPACR_EL1 and CPTR_EL2 MUST report relevant FP/SIMD/SVE/SME access controls. EXCEPTION_ROUTING_STATE values are 1 DEFAULT_TO_CURRENT_EL, 2 ROUTED_TO_HIGHER_EL, 3 PLATFORM_DEFINED. CACHE_MAINTENANCE_STATE values are 1 PRODUCER_PERFORMED_REQUIRED_MAINTENANCE, 2 COHERENT_NO_MAINTENANCE_REQUIRED, 3 PROFILE_DEFINED. Security state and exception routing MUST be explicit. The kernel MUST install its own VBAR and exception stacks before unmasking exception classes.
 
 #### 7.2.4. RISC-V64 architecture-state block
 
@@ -354,7 +358,7 @@ architecture_state_kind = 3. Register slots are interpreted by the selected S-mo
 | 110 | 2 | CACHE_COHERENCY_STATE |
 | 112 | 16 | RESERVED |
 
-For S-mode, privilege MUST equal 1, execution_mode MUST equal S_MODE, XLEN 64, and sstatus.SIE MUST be clear. For M-mode, execution_mode MUST equal M_MODE. For S-mode with translation enabled, translation_root_address MUST equal the SATP PPN field shifted by 12; translation_granule_id identifies the 4 KiB base page-table granule. For M-mode, privilege MUST equal 3, XLEN 64, translation MUST be disabled, and mstatus.MIE MUST be clear. In S-mode, SATP mode values are 0 (Bare), 8 (Sv39), 9 (Sv48), or 10 (Sv57); any other mode is rejected unless a registered profile extension defines it. When enabled, translation_regime_id MUST equal the SATP mode value; when Bare, translation_state MUST be DISABLED and translation_regime_id zero. Translation registers MUST match common translation fields. Delegation and virtualization fields MUST reflect actual routing. The kernel MUST establish its own trap vector and interrupt policy before enabling interrupts.
+For S-mode, privilege MUST equal 1, execution_mode MUST equal S_MODE, XLEN 64, sstatus.SIE MUST be clear, and VIRTUALIZATION_STATE MUST equal NON_VIRTUALIZED (1). For M-mode, privilege MUST equal 3, execution_mode MUST equal M_MODE, and VIRTUALIZATION_STATE MUST equal NON_VIRTUALIZED. For S-mode with translation enabled, translation_root_address MUST equal the SATP PPN field shifted by 12; translation_granule_id identifies the 4 KiB base page-table granule. For M-mode, privilege MUST equal 3, XLEN 64, translation MUST be disabled, and mstatus.MIE MUST be clear. In S-mode, SATP mode values are 0 (Bare), 8 (Sv39), 9 (Sv48), or 10 (Sv57); any other mode is rejected unless a registered profile extension defines it. When enabled, translation_regime_id MUST equal the SATP mode value; when Bare, translation_state MUST be DISABLED and translation_regime_id zero. Translation registers MUST match common translation fields. Delegation and virtualization fields MUST reflect actual routing. CACHE_COHERENCY_STATE values are 1 COHERENT_CPU_HARTS, 2 NON_COHERENT_REQUIRES_PLATFORM_SYNC, 3 UNKNOWN; a profile requiring coherent access MUST reject 2 or 3 unless its platform binding supplies the required synchronization contract. The kernel MUST establish its own trap vector and interrupt policy before enabling interrupts.
 
 #### 7.2.5. Initial entry-profile registry
 
