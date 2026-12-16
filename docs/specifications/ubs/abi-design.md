@@ -80,11 +80,12 @@ Offsets are from the first byte of the root.
 | 60 | 2 | chp_major | Core Handoff Profile major revision |
 | 62 | 2 | chp_minor | Core Handoff Profile minor revision |
 | 64 | 4 | chp_id | CHP registry identifier; 1 is ubs.core |
-| 68 | 4 | reserved | MUST be zero |
+| 68 | 2 | entry_profile_major | Exact entry-profile major revision; MUST match EPD |
+| 70 | 2 | entry_profile_minor | Exact entry-profile minor revision; MUST match EPD |
 
 The magic is an identification aid, not authentication. ABI 1.0 requires header_size = 72, records_offset = 72, and records_offset + records_size = total_size. The record stream MUST be fully contained in the root extent; no unaccounted trailing metadata bytes are permitted.
 
-A consumer MUST first establish safe access to at least 72 bytes, then validate magic, supported ABI revision, header size, total size, record offset/size arithmetic, alignment, and limits. It MUST NOT read a record before these checks succeed.
+A consumer MUST first establish safe access to at least 72 bytes, then validate magic, supported ABI revision, header size, total size, record offset/size arithmetic, alignment, and limits. The root's entry-profile ID and revision MUST be validated as one indivisible identity; zero or unsupported profile revisions MUST be rejected. It MUST NOT read a record before these checks succeed.
 
 ### 4.2. Version compatibility
 
@@ -380,7 +381,7 @@ Root register convention: x86_64 RDI; AArch64 X0; RISC-V64 a0. x86_64 BCR execut
 
 #### 7.2.6. Cross-record validation
 
-The EPD architecture and binding revision MUST equal the root. Its profile ID and revision MUST be supported and match the root. architecture_binding_revision candidate value 1 identifies revision 1 of each common architecture binding. The root pointer MUST equal the architecture argument register; the entry address MUST equal KAD and the actual program counter. Stack and translation resource references MUST resolve to critical RDRs of compatible kind, address space, extent, access, ownership, and lifetime. The consumer MUST NOT assume producer page tables are suitable for long-term kernel use merely because they are described.
+The EPD architecture and binding revision MUST equal the root. Its entry_profile_id, entry_profile_major, and entry_profile_minor MUST exactly equal the corresponding root fields and identify a supported entry profile revision. architecture_binding_revision candidate value 1 identifies revision 1 of each common architecture binding. The root pointer MUST equal the architecture argument register; the entry address MUST equal KAD and the actual program counter. Stack and translation resource references MUST resolve to critical RDRs of compatible kind, address space, extent, access, ownership, and lifetime. The consumer MUST NOT assume producer page tables are suitable for long-term kernel use merely because they are described.
 
 ### 7.3. Boot Processor Identity Record (BPIR) — candidate schema
 
