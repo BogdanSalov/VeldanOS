@@ -7,6 +7,7 @@ use veldan_uefi_x86_64::{
     elf_loader::ElfLoadPlan,
     kernel_file::{load_kernel, KERNEL_PATH},
     memory_map::{MemoryMapSnapshot, ReservationKind, TransitionMemoryPlan},
+    memory_inventory::MemoryInventory,
     descriptor_tables::{EarlyDescriptorTables, StackRange},
     exception_handlers,
     transition_resources::PageAllocation,
@@ -293,6 +294,16 @@ fn main() -> Status {
     ).is_err() {
         return Status::LOAD_ERROR;
     }
+
+    // Normalize the freshest pre-transition map only after every currently
+    // known live allocation (including the page-table arena) is in the ledger.
+    // This is validation/inventory preparation only: it does not grant kernel
+    // access or reclaim firmware-owned memory.
+    let _prepared_memory_inventory =
+        match MemoryInventory::build(&arena_memory_snapshot, &transition_plan) {
+            Ok(inventory) => inventory,
+            Err(_) => return Status::LOAD_ERROR,
+        };
 
     // Build the complete currently-known four-level hierarchy in the retained
     // arena. NX must already be supported and enabled by firmware; this stage
