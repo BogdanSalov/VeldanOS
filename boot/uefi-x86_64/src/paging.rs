@@ -27,17 +27,62 @@ pub fn four_level_paging_is_active() -> bool {
     cr0 & (1 << 31) != 0 && cr4 & (1 << 12) == 0
 }
 
-/// Effective architectural physical-address width reported by CPUID.
-/// Platform-reserved encryption/KeyID bits require a separate platform
-/// contract and are intentionally not subtracted here.
+/// Returns the usable ordinary physical-address width for the initial
+/// unencrypted x86_64 profile. If the processor reports active AMD SME or
+/// Intel TME, the function fails closed until a platform binding defines the
+/// address metadata and memory-type rules.
 pub fn physical_address_bits() -> Option<u8> {
     // SAFETY: CPUID is available in the x86_64 execution environment.
+    let basic = unsafe { core::arch::x86_64::__cpuid(0) };
     let maximum = unsafe { core::arch::x86_64::__cpuid(0x8000_0000) }.eax;
     if maximum < 0x8000_0008 { return None; }
+
+    let is_amd = basic.ebx == u32::from_le_bytes(*b"Auth")
+        && basic.edx == u32::from_le_bytes(*b"enti")
+        && basic.ecx == u32::from_le_bytes(*b"cAMD");
+    let is_intel = basic.ebx == u32::from_le_bytes(*b"Genu")
+        && basic.edx == u32::from_le_bytes(*b"ineI")
+        && basic.ecx == u32::from_le_bytes(*b"ntel");
+
+    if is_amd && maximum >= 0x8000_001f {
+        // SAFETY: the extended SME feature leaf is supported by this CPU.
+        let sme = unsafe { core::arch::x86_64::__cpuid(0x8000_001f) };
+        if sme.eax & 1 != 0 {
+            let syscfg = read_msr(0xC001_0010);
+            if syscfg & (1 << 23) != 0 { return None; }
+        }
+    }
+
+    if is_intel && basic.eax >= 7 {
+        // SAFETY: basic leaf 7 is supported by this CPU.
+        let features = unsafe { core::arch::x86_64::__cpuid_count(7, 0) };
+        if features.ecx & (1 << 13) != 0 {
+            let tme_activate = read_msr(0x982);
+            if tme_activate & (1 << 1) != 0 { return None; }
+        }
+    }
+
     // SAFETY: the extended address-width leaf was checked above.
     let widths = unsafe { core::arch::x86_64::__cpuid(0x8000_0008) };
     let bits = (widths.eax & 0xff) as u8;
     if (32..=52).contains(&bits) { Some(bits) } else { None }
+}
+
+fn read_msr(index: u32) -> u64 {
+    let low: u32;
+    let high: u32;
+    // SAFETY: caller invokes this only after CPUID reports the corresponding
+    // architectural facility; UEFI executes at CPL0.
+    unsafe {
+        core::arch::asm!(
+            "rdmsr",
+            in("ecx") index,
+            out("eax") low,
+            out("edx") high,
+            options(nomem, nostack, preserves_flags),
+        );
+    }
+    ((high as u64) << 32) | low as u64
 }
 
 pub fn nx_is_enabled() -> bool {
