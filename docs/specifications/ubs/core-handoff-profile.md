@@ -171,7 +171,7 @@ The entry profile MUST define, for the target architecture:
 - required handoff-root passing convention;
 - any mandatory register or processor state that the consumer may rely on.
 
-The common CHP profile does not duplicate architecture-specific register semantics. Exact register assignments, control-register encodings, and transition sequences MUST be defined by the architecture ABI supplement. Until those supplements exist, this document is not sufficient on its own to implement a binary-compatible entry point.
+The common CHP profile does not duplicate architecture-specific register semantics. Exact register assignments, control-register encodings, and transition sequences are proposed in [UBS Binary ABI Design](abi-design.md). Until that ABI design is reviewed and frozen, this semantic document and the candidate layouts together are not a finalized binary-interoperability contract.
 
 A producer MUST NOT claim that an interrupt class is fully disabled merely because one mask bit is set. The architecture binding MUST enumerate the exceptions and asynchronous events that remain possible. A consumer MUST establish a safe early exception path before enabling or relying on events not guaranteed to be masked.
 
