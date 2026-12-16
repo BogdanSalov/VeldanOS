@@ -139,7 +139,7 @@ The kernel must install a valid IDT and establish its own exception handling bef
 
 Although 64-bit mode largely removes segmentation from ordinary address calculation, descriptor state remains relevant to privilege transitions, system calls, exceptions, and task-state mechanisms.
 
-The final binding must define the minimum valid GDT and TSS assumptions, segment selector state, and whether the kernel must replace the producer's descriptor tables before enabling its own interrupt and privilege-transition paths.
+The candidate EPD layout defines GDTR/IDTR bases and limits, segment selectors, and TR_SELECTOR. Its initial x86_64 profile requires a valid early IDT for the architectural exception vectors, mapped GDT/IDT storage, and no inherited IST dependency; a non-zero TR_SELECTOR must identify a valid TSS descriptor. The kernel must install its own IDT and descriptor/TSS state before enabling external interrupts or relying on privilege transitions.
 
 The kernel must not depend on undocumented selectors or descriptor contents.
 
@@ -205,7 +205,7 @@ For an MMU-enabled profile, the binding must provide enough information to estab
 - whether the kernel image and handoff are mapped and with what access permissions;
 - relevant cacheability and shareability attributes.
 
-The final ABI must define how translation information is represented without requiring the consumer to adopt the producer's page tables.
+The candidate EPD layout represents the active translation regime, root address, granule, and every RDR resource backing the active translation structures. This description is sufficient to validate the entry mappings but does not require the consumer to adopt the producer's page tables; the kernel may establish its own translation regime after safely entering.
 
 The initial interoperable design should favor an explicit MMU state and a kernel-owned transition path. A producer must not imply that its page tables are suitable for long-term kernel operation.
 
