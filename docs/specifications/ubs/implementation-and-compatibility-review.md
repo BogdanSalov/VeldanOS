@@ -38,7 +38,7 @@ The following are still missing and are blockers for independent implementations
 3. Record framing, enumeration, duplicate handling, and unknown-version behavior.
 4. Exact reference encoding and address-space identifiers.
 5. Exact core record schemas and field-level requiredness.
-6. Exact profile identifiers, profile negotiation, and mandatory field-level schemas (the semantic CHP draft now exists, but it is not yet a binary schema).
+6. Exact profile identifiers, profile negotiation, and binary field layouts (the normative CHP logical schemas are closed, but they are not binary schemas).
 7. Exact architecture entry registers, clobbers, stack rules, and initial-state guarantees.
 8. Defined error categories and required producer/consumer failure behavior.
 9. Maximum sizes, counts, nesting, and resource budgets for untrusted input.
