@@ -27,7 +27,8 @@ pub struct CoverageEntry {
 impl CoverageEntry {
     fn validate(self) -> Result<(), MridError> {
         if self.address_space_id == 0 || !(1..=2).contains(&self.coverage_kind)
-            || self.completeness > 3 || self.provenance_kind > 7 {
+            || !matches!(self.completeness, 0..=3)
+            || !matches!(self.provenance_kind, 0..=7) {
             return Err(MridError::InvalidCoverage);
         }
         match self.coverage_kind {
@@ -166,6 +167,19 @@ mod tests {
         assert_eq!(m.encode(&mut[0;128]),Err(MridError::InvalidPolicy));
         let bad=CoverageEntry{coverage_kind:2,scope_base:u64::MAX-4,scope_length:8,..FULL};
         m.unreported_policy_contract_id=0; m.coverage=&[bad];
+        assert_eq!(m.encode(&mut[0;128]),Err(MridError::InvalidCoverage));
+    }
+    #[test]
+    fn rejects_reserved_mrid_enum_gaps() {
+        let mut m=MemoryResourceInventory {
+            instance_id:1, classification_registry_id:1, classification_registry_version:1,
+            unreported_range_policy:1, unreported_policy_contract_id:0, coverage:&[FULL],
+        };
+        let bad=CoverageEntry{completeness:4,..FULL};
+        m.coverage=&[bad];
+        assert_eq!(m.encode(&mut[0;128]),Err(MridError::InvalidCoverage));
+        let bad=CoverageEntry{provenance_kind:8,..FULL};
+        m.coverage=&[bad];
         assert_eq!(m.encode(&mut[0;128]),Err(MridError::InvalidCoverage));
     }
     #[test]
