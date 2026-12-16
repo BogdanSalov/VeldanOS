@@ -1,7 +1,7 @@
 # UBS Binary ABI Design
 
 **Status:** Initial ABI design proposal; not yet frozen  
-**Version:** Design draft 0.1  
+**Version:** Design draft 0.2  
 **Scope:** Common wire format and first CHP entry ABI layer  
 **Parent:** [UBS Core Handoff Profile](core-handoff-profile.md)
 
@@ -77,7 +77,8 @@ Offsets are from the first byte of the root.
 | 52 | 2 | architecture_id | Architecture identifier |
 | 54 | 2 | architecture_revision | Architecture binding revision |
 | 56 | 4 | entry_profile_id | Exact architecture entry-profile identifier |
-| 60 | 4 | reserved | Must be zero |
+| 60 | 2 | chp_major | Core Handoff Profile major revision |
+| 62 | 2 | chp_minor | Core Handoff Profile minor revision |
 
 The magic is an identification aid, not authentication. ABI 1.0 requires header_size = 64, records_offset = 64, and records_offset + records_size = total_size. The record stream MUST be fully contained in the root extent; no unaccounted trailing metadata bytes are permitted.
 
@@ -139,7 +140,7 @@ The ABI does not use pointers between records. Relationships use instance IDs wi
 
 These assignments are provisional. A registry MUST define allocation, deprecation, and vendor-extension rules before they are frozen.
 
-Candidate record schema revisions for the field-level drafts are 1.0 for MRID (type 4), RDR (type 5), KAD (type 6), and RAD (type 7). The binary schemas for Boot Context (type 1), Entry Profile Descriptor (type 2), and Boot Processor Identity (type 3) remain undefined, including their schema revisions. Record schema revisions are independent of the root ABI revision.
+Candidate record schema revision 1.0 is defined for all seven core records (types 1 through 7). Record schema revisions are independent of the root ABI revision.
 
 ## 6. References and variable-length data
 
@@ -167,7 +168,236 @@ The first ABI increment MUST define the seven CHP record types above.
 - **Kernel Artifact Descriptor (6):** exactly one loaded kernel artifact, role, format or explicit opaque status, loaded representation, entry-point correlation, all occupied extents and resource references, retained source/staging copies, and integrity-evidence status. Physical contiguity MUST NOT be inferred.
 - **Required Artifact Descriptor (7):** one descriptor for each additional artifact required for initial kernel operation. It identifies role, format/opaque status, availability, representation, payload extents, resource references, dependencies, integrity status, ownership/access/lifetime correlation, and requiredness. Empty set and present-but-empty artifact are distinct.
 
-These are semantic payload requirements, not yet complete byte layouts. Full field-by-field layouts and enumerations are the next design deliverable.
+The following subsections define candidate field-level layouts for all seven records. Numeric assignments remain provisional pending registry review and ABI freeze.
+
+
+### 7.1. Boot Context Record (BCR) — candidate schema
+
+The BCR is mandatory core type 1. Exactly one MUST exist and it MUST be critical. Schema revision: 1.0. The fixed payload is 64 bytes at record offsets [24,88); minimum record_size is 88 bytes.
+
+| Offset | Size | Field | Meaning |
+|---:|---:|---|---|
+| 24 | 2 | architecture_id | MUST equal root architecture_id |
+| 26 | 2 | execution_environment | Execution environment enum |
+| 28 | 2 | boot_path_class | Boot path enum |
+| 30 | 2 | source_protocol_state | KNOWN, UNKNOWN, or NOT_APPLICABLE |
+| 32 | 4 | source_protocol_registry_id | Protocol registry; zero unless KNOWN |
+| 36 | 4 | source_protocol_id | Protocol ID; zero unless KNOWN |
+| 40 | 2 | source_protocol_major | Protocol major revision; zero unless KNOWN |
+| 42 | 2 | source_protocol_minor | Protocol minor revision; zero unless KNOWN |
+| 44 | 2 | producer_class | Immediate handoff producer class |
+| 46 | 2 | producer_identity_state | KNOWN, UNKNOWN, or NOT_APPLICABLE |
+| 48 | 4 | producer_registry_id | Producer namespace; zero unless identity KNOWN |
+| 52 | 4 | producer_id | Producer ID; zero unless identity KNOWN |
+| 56 | 4 | producer_revision | Producer revision; zero unless identity KNOWN |
+| 60 | 2 | observation_provenance | Provenance of reported boot/inventory facts |
+| 62 | 2 | inventory_scope_mode | ALL_DECLARED or SELECTED_COVERAGE |
+| 64 | 4 | mrid_instance_id | instance_id of the unique type-4 MRID |
+| 68 | 2 | coverage_index_count | Selected MRID coverage-entry indices |
+| 70 | 2 | coverage_index_entry_size | 2 when count non-zero; otherwise zero |
+| 72 | 8 | coverage_indices_offset | Record-relative u16 index array; zero when count zero |
+| 80 | 4 | observation_flags | Zero in schema 1.0 |
+| 84 | 4 | reserved | Zero |
+
+execution_environment: 0 INVALID, 1 UNKNOWN, 2 BARE_METAL, 3 GUEST, 4 OTHER_DEFINED; 5-0x7FFF reserved, 0x8000-0xFFFF extension. boot_path_class: 0 INVALID, 1 DIRECT_NATIVE, 2 FIRMWARE_MEDIATED, 3 CHAINLOADED, 4 HYPERVISOR_MEDIATED, 5 KERNEL_TO_KERNEL, 6 FIXED_LAYOUT_EMBEDDED, 7 OTHER_DEFINED; 8-0x7FFF reserved, 0x8000-0xFFFF extension. State values for source_protocol_state and producer_identity_state: 0 INVALID, 1 KNOWN, 2 UNKNOWN, 3 NOT_APPLICABLE; remaining common values reserved, extension range 0x8000-0xFFFF. KNOWN requires every associated registry/ID/revision field non-zero. UNKNOWN and NOT_APPLICABLE require all associated fields zero.
+
+producer_class: 0 INVALID, 1 FIRMWARE, 2 BOOTLOADER, 3 HYPERVISOR, 4 PREVIOUS_KERNEL, 5 KERNEL_EARLY_SHIM, 6 FIXED_PLATFORM, 7 OTHER; 8-0x7FFF reserved, 0x8000-0xFFFF extension. observation_provenance: 0 UNKNOWN, 1 FIRMWARE_REPORTED, 2 LOADER_DISCOVERED, 3 INHERITED, 4 HYPERVISOR_PROVIDED, 5 PLATFORM_FIXED, 6 NORMALIZED, 7 MIXED; 8-0x7FFF reserved, 0x8000-0xFFFF extension. Provenance is descriptive and MUST NOT imply trust, correctness, or authority.
+
+inventory_scope_mode: 1 ALL_DECLARED; 2 SELECTED_COVERAGE. mrid_instance_id MUST resolve to exactly one critical type-4 record. For ALL_DECLARED, count, entry_size, and offset MUST be zero. For SELECTED_COVERAGE, count MUST be 1..4096, entry_size MUST equal 2, offset MUST be at least 88 and 2-byte aligned, and the complete array MUST fit in record_size. Indices are zero-based positions in the MRID coverage array; they MUST be unique, strictly ascending, and less than coverage_entry_count. The MRID coverage array MUST be canonically sorted by address_space_id, then scope_base, with FULL_ADDRESS_SPACE before BOUNDED_RANGE. Gaps and padding MUST be zero. A selected subset is not a claim of complete inventory outside those exact scopes.
+
+Cross-record rules: architecture_id MUST equal the root, EPD, and BPIR architecture IDs. The MRID reference is a record instance_id, never resource_id. Source protocol and producer identity are provenance only and MUST NOT select an entry ABI, establish trust, or grant resource authority.
+
+### 7.2. Entry Profile Descriptor (EPD) — candidate schema
+
+The EPD is mandatory core type 2. Exactly one MUST exist and it MUST be critical. Schema revision: 1.0. Its profile identity MUST exactly match the root. It is a bounded entry-state contract, not a general-purpose register dump.
+
+#### 7.2.1. Common fixed payload
+
+The common payload occupies [24,160), followed by a mandatory 128-byte architecture-state block at [160,288). Minimum record_size is 288 bytes before an optional translation-resource ID array.
+
+| Offset | Size | Field | Meaning |
+|---:|---:|---|---|
+| 24 | 2 | architecture_id | Root architecture |
+| 26 | 2 | architecture_binding_revision | Root architecture revision |
+| 28 | 4 | entry_profile_id | Root entry_profile_id |
+| 32 | 2 | entry_profile_major | Entry profile major revision |
+| 34 | 2 | entry_profile_minor | Entry profile minor revision |
+| 36 | 2 | execution_mode | Architecture-defined mode |
+| 38 | 2 | privilege_level | Actual CPL, EL, or RISC-V privilege mode |
+| 40 | 2 | security_state | Explicit security-state enum |
+| 42 | 2 | endianness | 1 LITTLE_ENDIAN; 2 BIG_ENDIAN |
+| 44 | 2 | address_width_bits | Effective virtual/linear address width |
+| 46 | 2 | translation_state | 1 DISABLED; 2 ENABLED |
+| 48 | 2 | translation_regime_id | Registered architecture regime; zero if disabled |
+| 50 | 2 | interrupt_state | 1 PROFILE_MASKED_SOURCES; 2 PROFILE_DEFINED_MIXED |
+| 52 | 2 | exception_state | 1 PROFILE_DEFINED_EARLY_EXCEPTION_STATE |
+| 54 | 2 | cache_state | 1 PRODUCER_SYNCHRONIZED_FOR_ENTRY |
+| 56 | 2 | coherency_state | 1 ENTRY_DATA_VISIBLE_TO_BOOT_CPU; 2 ARCHITECTURALLY_COHERENT |
+| 58 | 2 | fp_state | 1 NOT_READY_KERNEL_MUST_INITIALIZE; 2 PROFILE_DEFINED_READY |
+| 60 | 2 | vector_state | 1 NOT_READY_KERNEL_MUST_INITIALIZE; 2 PROFILE_DEFINED_READY |
+| 62 | 2 | root_address_space_id | Address space of root argument |
+| 64 | 8 | root_pointer | Exact pointer passed in entry register |
+| 72 | 2 | entry_address_space_id | Address space of kernel entry |
+| 74 | 2 | reserved0 | Zero |
+| 76 | 8 | entry_address | Actual kernel entry; MUST match KAD |
+| 84 | 2 | stack_address_space_id | Address space of stack fields |
+| 86 | 2 | stack_usage_policy | 1 MAY_CONTINUE; 2 SWITCH_IMMEDIATELY; 3 PROFILE_DEFINED |
+| 88 | 8 | stack_pointer | Actual SP at entry |
+| 96 | 8 | stack_base | Inclusive stack lower bound |
+| 104 | 8 | stack_length | Non-zero stack extent length |
+| 112 | 8 | stack_resource_id | RDR backing the active stack |
+| 120 | 2 | translation_root_address_space_id | Address space of active translation root |
+| 122 | 2 | translation_granule_id | Registered page/granule size |
+| 124 | 8 | translation_root_address | Active translation root address |
+| 132 | 8 | translation_root_resource_id | RDR backing root table |
+| 140 | 2 | translation_resource_count | Active translation-structure RDR IDs |
+| 142 | 2 | translation_resource_entry_size | 8 when count non-zero; otherwise zero |
+| 144 | 8 | translation_resources_offset | Record-relative u64 resource_id array |
+| 152 | 2 | architecture_state_kind | 1 X86_64; 2 AARCH64; 3 RISCV64 |
+| 154 | 2 | architecture_state_size | MUST equal 128 |
+| 156 | 4 | entry_flags | Zero in schema 1.0 |
+
+security_state: 1 NON_SECURE_OR_NORMAL_WORLD, 2 SECURE, 3 REALM, 4 UNKNOWN, 5 NOT_APPLICABLE; zero invalid and other common values reserved. UNKNOWN is allowed only if the selected profile explicitly permits it. execution_mode and translation_regime_id use architecture-specific registries; unsupported values MUST be rejected. All mandatory state categories MUST be known; no zero sentinel silently means a default.
+
+When translation_state is DISABLED, all translation fields, count, entry size, and offset MUST be zero. When ENABLED, root address space, granule, root address, root resource ID, and a non-empty count are mandatory; count MUST be at most 4096, entry size 8, offset at least 288 and 8-byte aligned. The array MUST contain unique non-zero resource IDs in ascending order; translation_root_resource_id MUST be present in it. Each ID MUST resolve to a critical MEMORY RDR with ADDRESS_RANGE in SYSTEM_PHYSICAL or GUEST_PHYSICAL, READ access, and sufficient extent for the active translation structures. The producer MUST enumerate every table required to interpret the active mappings; a root address alone does not describe the complete structure.
+
+The stack interval is [stack_base, stack_base + stack_length), checked for overflow. stack_pointer MUST satisfy stack_base < stack_pointer <= stack_base + stack_length. stack_resource_id MUST resolve to a critical MEMORY RDR ADDRESS_RANGE in stack_address_space_id, covering the complete interval and granting READ|WRITE. The stack MUST be mapped and writable at entry. Its ownership/lifetime MUST cover stack_usage_policy; SWITCH_IMMEDIATELY is valid only where the selected profile defines when the switch is complete.
+
+root_pointer MUST equal the architecture-defined argument register and be readable in root_address_space_id. entry_address and entry_address_space_id MUST equal KAD. The actual program counter MUST equal entry_address at transfer. The metadata root's complete extent MUST be covered by the unique root-storage RDR under Section 7.12.
+
+#### 7.2.2. x86_64 architecture-state block
+
+architecture_state_kind = 1. Values are actual entry-state register values.
+
+| Block offset | Size | Field |
+|---:|---:|---|
+| 0 | 8 | CR0 |
+| 8 | 8 | CR3 |
+| 16 | 8 | CR4 |
+| 24 | 8 | EFER |
+| 32 | 8 | RFLAGS |
+| 40 | 8 | GDTR_BASE |
+| 48 | 8 | IDTR_BASE |
+| 56 | 2 | GDTR_LIMIT |
+| 58 | 2 | IDTR_LIMIT |
+| 60 | 2 | CS_SELECTOR |
+| 62 | 2 | SS_SELECTOR |
+| 64 | 2 | DS_SELECTOR |
+| 66 | 2 | ES_SELECTOR |
+| 68 | 2 | FS_SELECTOR |
+| 70 | 2 | GS_SELECTOR |
+| 72 | 2 | TR_SELECTOR |
+| 74 | 2 | PAGING_MODE (1 FOUR_LEVEL; 2 FIVE_LEVEL) |
+| 76 | 1 | PHYSICAL_ADDRESS_BITS |
+| 77 | 1 | LINEAR_ADDRESS_BITS |
+| 78 | 2 | NX_STATE |
+| 80 | 2 | SMEP_STATE |
+| 82 | 2 | SMAP_STATE |
+| 84 | 2 | PCID_STATE |
+| 86 | 2 | MTRR_STATE |
+| 88 | 2 | NMI_ROUTING_STATE |
+| 90 | 38 | RESERVED |
+
+CR0.PG, CR4.PAE, EFER.LME and EFER.LMA MUST be set; RFLAGS.IF MUST be clear. The initial profile requires CPL 0, IA-32e long mode, and paging enabled. translation_root_address MUST equal CR3 with architecture-defined control bits masked. The RDR set MUST cover all active page-table pages. Width, paging mode, NX, SMEP, SMAP, PCID, MTRR, and NMI fields MUST match actual state. Descriptor selectors and GDTR/IDTR values are supplied for validation; the kernel MUST install its own IDT and descriptor state before enabling external interrupts or relying on privilege transitions.
+
+#### 7.2.3. AArch64 architecture-state block
+
+architecture_state_kind = 2. The active register bank is selected by privilege_level (EL1 or EL2).
+
+| Block offset | Size | Field |
+|---:|---:|---|
+| 0 | 8 | CURRENTEL |
+| 8 | 8 | SCTLR_ELx |
+| 16 | 8 | TCR_ELx |
+| 24 | 8 | TTBR0_ELx |
+| 32 | 8 | TTBR1_ELx |
+| 40 | 8 | MAIR_ELx |
+| 48 | 8 | DAIF |
+| 56 | 8 | VBAR_ELx |
+| 64 | 8 | EL2_CONTROL (HCR_EL2; zero for EL1) |
+| 72 | 8 | EL2_TRANSLATION_CONTROL (VTCR_EL2; zero for EL1) |
+| 80 | 8 | EL2_TRANSLATION_ROOT (VTTBR_EL2; zero for EL1) |
+| 88 | 2 | PHYSICAL_ADDRESS_BITS |
+| 90 | 2 | VIRTUAL_ADDRESS_BITS |
+| 92 | 2 | GRANULE_ID |
+| 94 | 2 | EXCEPTION_ROUTING_STATE |
+| 96 | 4 | CACHE_MAINTENANCE_STATE |
+| 100 | 28 | RESERVED |
+
+EL1 profile requires CURRENTEL=EL1; EL2 profile requires CURRENTEL=EL2. DAIF.I and DAIF.F MUST be set in both initial profiles. The common translation fields MUST match the active ELx translation registers. EL2-only fields MUST be zero for EL1. Security state and exception routing MUST be explicit. The kernel MUST install its own VBAR and exception stacks before unmasking exception classes.
+
+#### 7.2.4. RISC-V64 architecture-state block
+
+architecture_state_kind = 3. Register slots are interpreted by the selected S-mode or M-mode profile; inapplicable slots MUST be zero.
+
+| Block offset | Size | Field |
+|---:|---:|---|
+| 0 | 2 | XLEN (64) |
+| 2 | 2 | PRIVILEGE_MODE (1 S; 3 M) |
+| 4 | 2 | SATP_MODE (zero if translation disabled) |
+| 6 | 2 | VIRTUALIZATION_STATE (1 NON_VIRTUALIZED; 2 GUEST) |
+| 8 | 8 | STATUS_REG (sstatus or mstatus) |
+| 16 | 8 | INTERRUPT_ENABLE_REG (sie or mie) |
+| 24 | 8 | INTERRUPT_PENDING_REG (sip or mip) |
+| 32 | 8 | TRAP_VECTOR_REG (stvec or mtvec) |
+| 40 | 8 | TRANSLATION_REG (satp; zero if disabled) |
+| 48 | 8 | EXCEPTION_DELEGATION_REG (medeleg; zero for M) |
+| 56 | 8 | INTERRUPT_DELEGATION_REG (mideleg; zero for M) |
+| 64 | 8 | VIRTUAL_STATUS_REG (hstatus; zero if not virtualized) |
+| 72 | 8 | GUEST_TRANSLATION_REG (hgatp; zero if not virtualized) |
+| 80 | 8 | VIRTUAL_SUPERVISOR_STATUS (vsstatus; zero if not virtualized) |
+| 88 | 8 | VIRTUAL_SUPERVISOR_INTERRUPT_ENABLE (vsie; zero if not virtualized) |
+| 96 | 8 | VIRTUAL_SUPERVISOR_TRAP_VECTOR (vstvec; zero if not virtualized) |
+| 104 | 2 | PHYSICAL_ADDRESS_BITS |
+| 106 | 2 | VIRTUAL_ADDRESS_BITS |
+| 108 | 2 | ISA_PROFILE_ID |
+| 110 | 2 | CACHE_COHERENCY_STATE |
+| 112 | 16 | RESERVED |
+
+For S-mode, privilege MUST equal 1, XLEN 64, and supervisor interrupt enable bits MUST be clear. For M-mode, privilege MUST equal 3 and machine interrupt enable MUST be clear. Translation registers MUST match common translation fields. Delegation and virtualization fields MUST reflect actual routing. The kernel MUST establish its own trap vector and interrupt policy before enabling interrupts.
+
+#### 7.2.5. Initial entry-profile registry
+
+Candidate profile IDs, each revision 1.0:
+
+| Architecture ID | Entry profile ID | Name | Required state |
+|---:|---:|---|---|
+| 1 | 0x00010001 | X86_64_LONG_MODE_CPL0 | IA-32e, paging on, CPL0, RDI=root, IF=0 |
+| 2 | 0x00020001 | AARCH64_EL1 | EL1, X0=root, IRQ/FIQ masked |
+| 2 | 0x00020002 | AARCH64_EL2 | EL2, X0=root, IRQ/FIQ masked |
+| 3 | 0x00030001 | RISCV64_S_MODE | S-mode, a0=root, a1=hart ID, S interrupts disabled |
+| 3 | 0x00030002 | RISCV64_M_MODE | M-mode, a0=root, a1=hart ID, M interrupts disabled |
+
+Initial profiles require little-endian execution and producer-established instruction/data visibility to the boot CPU. FP and vector states MUST be NOT_READY_KERNEL_MUST_INITIALIZE unless a future profile explicitly specifies otherwise. No profile promises all asynchronous events disabled: x86 NMI/machine-check, AArch64 SError/debug, and platform-routed RISC-V events remain possible under their respective bindings.
+
+Root register convention: x86_64 RDI; AArch64 X0; RISC-V64 a0. RISC-V64 a1 carries the boot hart ID and MUST equal BPIR.identifier_value. x86_64 BPIR MUST match the initial APIC ID obtained using the supported CPUID topology/ID mechanism. AArch64 BPIR MUST match MPIDR_EL1 under its registered namespace. The transfer is a non-returning jump with no return address. The incoming stack pointer is 16-byte aligned at the first kernel instruction for all initial profiles.
+
+#### 7.2.6. Cross-record validation
+
+The EPD architecture and binding revision MUST equal the root. Its profile ID and revision MUST be supported and match the root. The root pointer MUST equal the architecture argument register; the entry address MUST equal KAD and the actual program counter. Stack and translation resource references MUST resolve to critical RDRs of compatible kind, address space, extent, access, ownership, and lifetime. The consumer MUST NOT assume producer page tables are suitable for long-term kernel use merely because they are described.
+
+### 7.3. Boot Processor Identity Record (BPIR) — candidate schema
+
+The BPIR is mandatory core type 3. Exactly one MUST exist and it MUST be critical. Schema revision: 1.0. It identifies the processor executing the entry instruction using a native architecture namespace and explicit scope, never a dense logical CPU index. Its fixed payload is 44 bytes at [24,68); minimum record_size is 68 bytes.
+
+| Offset | Size | Field | Meaning |
+|---:|---:|---|---|
+| 24 | 2 | architecture_id | MUST equal root architecture |
+| 26 | 2 | identifier_kind | Architecture identifier kind |
+| 28 | 4 | namespace_registry_id | 1 is common UBS processor-ID registry |
+| 32 | 4 | namespace_id | Identifier namespace |
+| 36 | 2 | namespace_version | Registry version |
+| 38 | 2 | identifier_width_bits | 32 or 64 for initial namespaces |
+| 40 | 2 | scope_kind | Uniqueness scope |
+| 42 | 2 | flags | Zero in schema 1.0 |
+| 44 | 8 | identifier_value | Opaque hardware/virtual processor ID |
+| 52 | 8 | scope_id | Domain scope; zero only for MACHINE |
+| 60 | 4 | processor_record_instance_id | Optional matching Processor record; zero if no inventory |
+| 64 | 4 | reserved | Zero |
+
+Common namespace registry 1, version 1: namespace 1 X86_INITIAL_APIC_ID (32 bits); namespace 2 AARCH64_MPIDR_AFFINITY (64 bits, MPIDR_EL1 affinity identity with non-identity/reserved bits masked per registry); namespace 3 RISCV_HART_ID (64 bits, platform-defined hart ID). For registry 1, identifier_kind MUST equal namespace_id.
+
+scope_kind: 1 MACHINE (scope_id zero), 2 GUEST, 3 PLATFORM_DOMAIN, 4 HYPERVISOR_DOMAIN (scope_id non-zero); zero invalid, 5-0x7FFF reserved, 0x8000-0xFFFF extension. Scope IDs are meaningful only within the selected namespace/profile and do not create global machine identity. If processor_record_instance_id is non-zero, it MUST resolve to exactly one matching Processor record; otherwise it MUST be zero. The identity MUST match the actual executing processor under the selected profile. If a reliable ID cannot be established, the producer cannot claim an initial profile requiring that identity.
 
 ### 7.8. Resource Description Record (RDR) — candidate schema
 
@@ -377,7 +607,7 @@ release_event refines conditional lifetimes:
 | 6-0x7FFF | Reserved | MUST be rejected |
 | 0x8000-0xFFFF | Extension | Extension-defined |
 
-UNSPECIFIED MUST use release_event NONE, carry no release-target attributes, and be treated conservatively as non-reclaimable. PERMANENT and EXTERNALLY_MANAGED MUST use release_event NONE, carry no release-target attributes, and MUST NOT grant RECLAIM. Conditional lifetime classes MUST specify a compatible non-NONE release_event and its target as follows: UNTIL_HANDOFF_CONSUMED requires HANDOFF_CONSUMED and no release-target attribute; UNTIL_ARTIFACT_CONSUMED requires ARTIFACT_CONSUMED and one or more RELEASE_AFTER_ARTIFACT_ID attributes; UNTIL_SUBSYSTEM_INITIALIZED requires SUBSYSTEM_INITIALIZED and exactly one RELEASE_AFTER_SUBSYSTEM attribute; EXPLICIT_RELEASE requires either EXPLICIT_KERNEL_RELEASE with no release-target attribute, or EXTERNAL_AUTHORITY_RELEASE with exactly one RELEASE_AUTHORITY relationship to an RDR identifying the controlling authority. KERNEL_LIFETIME may use NONE or EXPLICIT_KERNEL_RELEASE. For ARTIFACT_CONSUMED, the declared artifact IDs MUST equal the complete set of KAD/RAD artifacts that directly reference the resource; reclamation is permitted only after every listed artifact's consumer contract declares it consumed. If a resource is shared by multiple artifacts, it cannot be reclaimed until all such artifacts are consumed. Any release-target attribute not explicitly required by the selected release_event MUST be absent. The lifetime class defines the earliest point at which reclamation could be safe; the independent RDR RECLAIM access right MUST also be present before the kernel may reclaim the resource. Without RECLAIM, the resource remains non-reclaimable even after the event. The actual release point is the latest applicable obligation among every object and reference backed by the resource. Reclamation permission does not imply sanitization or zero-filled contents.
+UNSPECIFIED MUST use release_event NONE, carry no release-target attributes, MUST NOT contain FUTURE_OWNER, and be treated conservatively as non-reclaimable. PERMANENT and EXTERNALLY_MANAGED MUST use release_event NONE, carry no release-target attributes, MUST NOT contain FUTURE_OWNER, and MUST NOT grant RECLAIM. Conditional lifetime classes MUST specify a compatible non-NONE release_event and its target as follows: UNTIL_HANDOFF_CONSUMED requires HANDOFF_CONSUMED and no release-target attribute; UNTIL_ARTIFACT_CONSUMED requires ARTIFACT_CONSUMED and one or more RELEASE_AFTER_ARTIFACT_ID attributes; UNTIL_SUBSYSTEM_INITIALIZED requires SUBSYSTEM_INITIALIZED and exactly one RELEASE_AFTER_SUBSYSTEM attribute; EXPLICIT_RELEASE requires either EXPLICIT_KERNEL_RELEASE with no release-target attribute, or EXTERNAL_AUTHORITY_RELEASE with exactly one RELEASE_AUTHORITY relationship to an RDR identifying the controlling authority. KERNEL_LIFETIME may use NONE or EXPLICIT_KERNEL_RELEASE. For ARTIFACT_CONSUMED, the declared artifact IDs MUST equal the complete set of KAD/RAD artifacts that directly reference the resource; reclamation is permitted only after every listed artifact's consumer contract declares it consumed. If a resource is shared by multiple artifacts, it cannot be reclaimed until all such artifacts are consumed. Any release-target attribute not explicitly required by the selected release_event MUST be absent. A FUTURE_OWNER transition MUST be compatible with lifetime_class and release_event. Its authority MUST be the party responsible for satisfying or confirming the event; current owner authority remains effective until completion. A resource with no future ownership transfer MUST omit FUTURE_OWNER. The lifetime class defines the earliest point at which reclamation could be safe; the independent RDR RECLAIM access right MUST also be present before the kernel may reclaim the resource. Without RECLAIM, the resource remains non-reclaimable even after the event. The actual release point is the latest applicable obligation among every object and reference backed by the resource. Reclamation permission does not imply sanitization or zero-filled contents.
 
 #### 7.8.10. Resource flags
 
@@ -427,9 +657,10 @@ Candidate common attribute types:
 | 10 | MEMORY_RELIABILITY | u16 enum |
 | 11 | RELEASE_AFTER_ARTIFACT_ID | u64 artifact_id; repeatable |
 | 12 | RELEASE_AFTER_SUBSYSTEM | 16-byte tuple: registry_id:u32, registry_version:u16, reserved:u16, subsystem_id:u64 |
+| 13 | FUTURE_OWNER | 24-byte tuple: future_owner_kind:u16, transition_event:u16, future_owner_id:u64, authority_kind:u16, reserved:u16, authority_id:u64 |
 | 0x8000-0xFFFF | Extension | Extension-defined |
 
-Each common attribute MUST have exactly the value_length defined by its encoding. SUBALLOCATION_ALIGNMENT MUST be non-zero and is valid only for MEMORY resources. MAX_ADDRESS is valid only for ADDRESS_RANGE locators with a non-zero address_space_id, and its exclusive upper bound MUST be greater than locator_base. Duplicate instances of a singleton attribute type MUST be rejected. RELEASE_AFTER_ARTIFACT_ID is the only repeatable common attribute in ABI draft 0.1; its values MUST be non-zero, unique, and sorted by ascending artifact_id. RELEASE_AFTER_SUBSYSTEM MUST occur at most once; registry_id, registry_version, and subsystem_id MUST be non-zero and reserved MUST be zero. Both release-target attributes MUST have the CRITICAL attribute flag set. Unknown non-critical attribute values are skipped using value_length and alignment. Attribute-specific enum registries and full value semantics are a follow-up registry task; consumers MUST NOT infer defaults for absent attributes.
+Each common attribute MUST have exactly the value_length defined by its encoding. SUBALLOCATION_ALIGNMENT MUST be non-zero and is valid only for MEMORY resources. MAX_ADDRESS is valid only for ADDRESS_RANGE locators with a non-zero address_space_id, and its exclusive upper bound MUST be greater than locator_base. Duplicate instances of a singleton attribute type MUST be rejected. RELEASE_AFTER_ARTIFACT_ID is the only repeatable common attribute in ABI draft 0.1; its values MUST be non-zero, unique, and sorted by ascending artifact_id. RELEASE_AFTER_SUBSYSTEM MUST occur at most once; registry_id, registry_version, and subsystem_id MUST be non-zero and reserved MUST be zero. Both release-target attributes and FUTURE_OWNER MUST have the CRITICAL attribute flag set. FUTURE_OWNER MUST occur at most once and have value_length 24. future_owner_kind and authority_kind MUST be defined non-NONE owner kinds; their IDs MUST satisfy the namespace rules. transition_event MUST be a defined non-NONE release event compatible with the RDR lifetime/release_event. ARTIFACT_CONSUMED requires the complete RELEASE_AFTER_ARTIFACT_ID set; SUBSYSTEM_INITIALIZED requires exactly one RELEASE_AFTER_SUBSYSTEM; EXTERNAL_AUTHORITY_RELEASE requires exactly one RELEASE_AUTHORITY relationship; HANDOFF_CONSUMED and EXPLICIT_KERNEL_RELEASE require no release target. FUTURE_OWNER describes ownership only after that event has been satisfied by the named authority. Until then, current ownership and access remain in force. It grants no access, ALLOCATE, or RECLAIM right. Unknown non-critical attribute values are skipped using value_length and alignment. Attribute-specific enum registries and full value semantics are a follow-up registry task; consumers MUST NOT infer defaults for absent attributes.
 
 #### 7.8.12. Relationship array
 
@@ -947,7 +1178,7 @@ For common relationships, extension_registry_id MUST be zero. For an extension r
 
 1. Each RAD describes exactly one artifact, and artifact_id is unique across KAD and RAD.
 2. The kernel image MUST be represented only by the KAD in the common CHP core.
-3. Every required additional artifact MUST have exactly one critical RAD. An optional artifact, when described, MUST have exactly one non-critical RAD.
+3. Every required additional artifact MUST have exactly one REQUIRED, critical RAD. An optional artifact, when described, MUST have exactly one OPTIONAL RAD; its criticality MAY be critical or non-critical and is determined independently by safe-skip semantics.
 4. Every payload extent reference MUST resolve to exactly one RDR of the permitted locator/resource kind, with valid access, bounds, ownership, sharing, and lifetime.
 5. Every required artifact MUST be PRESENT, supported, compatible, and usable before the kernel relies on it. A required unavailable, malformed, unsupported-critical, or unresolved artifact invalidates the handoff.
 6. An optional artifact failure does not invalidate the handoff unless a required dependency or selected profile makes it necessary.
@@ -972,7 +1203,7 @@ Numeric equality between values from different namespaces is permitted and has n
 
 The following cross-record requirements apply to every conforming CHP handoff:
 
-1. Exactly one critical record of each type 1, 2, 3, 4, and 6 MUST exist; at least one type-5 RDR MUST exist, and every RDR satisfying a mandatory resource requirement MUST be critical; type-7 RAD records are repeatable and may be absent only when no additional artifact is required or supplied.
+1. Exactly one critical record of each type 1, 2, 3, 4, and 6 MUST exist; BCR MUST reference the unique MRID; EPD MUST match root architecture, binding revision, and entry profile; BPIR MUST identify the processor actually executing the entry; at least one type-5 RDR MUST exist, and every RDR satisfying a mandatory resource requirement MUST be critical; type-7 RAD records are repeatable and may be absent only when no additional artifact is required or supplied.
 2. Every mandatory resource reference from the handoff, KAD, RAD, or another supported core/extension record MUST resolve to exactly one RDR. The referenced RDR MUST satisfy the referring record's resource-kind, locator, access, extent, ownership, sharing, and lifetime requirements.
 3. The complete metadata extent [root_pointer, root_pointer + total_size) MUST be contained in exactly one MEMORY RDR ADDRESS_RANGE in the address space in which the architecture entry profile defines root_pointer. That RDR MUST grant READ and MUST NOT grant WRITE; the producer MUST keep the metadata immutable, and the consumer MUST NOT modify it, through handoff consumption. Its lifetime MUST NOT expire before the consumer finishes parsing/copying the metadata. The endpoint MUST be checked for overflow. A producer MUST NOT rely on an undocumented virtual-to-physical inference to establish this coverage.
 4. Every RDR with locator_kind ADDRESS_RANGE MUST be contained in exactly one MRID coverage entry with the same address_space_id. This includes non-memory address ranges; coverage is not limited to physical RAM.
@@ -985,7 +1216,7 @@ The following cross-record requirements apply to every conforming CHP handoff:
 
 Minimum valid record sizes in ABI draft 0.1, including mandatory variable arrays, are: RDR 136 bytes; MRID 104 bytes; KAD 168 bytes; RAD 120 bytes. The common 24-byte record header is included in each size. A type-specific minimum MUST be checked after generic framing and before reading that record's fields.
 
-The field-level schemas for Boot Context (type 1), Entry Profile Descriptor (type 2), and Boot Processor Identity (type 3) are not yet defined in this draft. Their semantic requirements and cardinalities are established by CHP, but a complete binary ABI cannot be implemented or frozen until their fixed payloads, variable data, enumerations, validation rules, and cross-record references are specified. At minimum, type 1 must encode boot-path class, source-protocol identity/revision and explicit unknown/not-applicable states, producer provenance, and inventory observation scope; type 2 must correlate exactly with the root entry_profile_id and define the root-pointer address space, stack pointer/extent or resource reference, active translation regime and required translation resources, privilege/mode, interrupt/exception state, and architecture-specific entry guarantees; type 3 must encode the boot processor's identifier value, namespace, scope, and correlation rule to the actual executing processor. Their absence is an explicit design-closure gap, not permission to invent private layouts.
+Candidate schema 1.0 minimum valid record sizes, including mandatory fixed payloads, are BCR 88 bytes, EPD 288 bytes (plus the translation-resource array when translation is enabled), BPIR 68 bytes, RDR 136 bytes, MRID 104 bytes, KAD 168 bytes, and RAD 120 bytes. The EPD architecture-state block is mandatory. The BCR selected-coverage index array and EPD translation-resource array are each subject to the common 4,096-entry and checked-arithmetic limits.
 
 ## 8. Parser/resource limits
 
@@ -1001,23 +1232,23 @@ Proposed ABI 1.0 hard maxima for the metadata blob:
 
 A profile MAY impose lower limits but MUST NOT silently raise common hard maxima. Large kernel, initramfs, firmware, and other payload bytes MUST be outside the metadata blob and described by bounded resource/artifact records.
 
-The consumer MUST reject values exceeding limits before allocating memory or iterating over producer-controlled counts. Every variable-length array or TLV sequence in one record MUST contain no more than 4,096 entries, and the sum of all such entries in one record MUST also not exceed 4,096. This applies to MRID coverage entries, KAD segments and source-copy references, RAD payload extents and dependencies, RDR relationships, and RDR attribute TLVs. A profile MAY impose lower limits. The consumer MUST validate count, entry size, multiplication, offset, and end bounds before iterating. Parser work MUST be bounded by validated extent and count.
+The consumer MUST reject values exceeding limits before allocating memory or iterating over producer-controlled counts. Every variable-length array or TLV sequence in one record MUST contain no more than 4,096 entries, and the sum of all such entries in one record MUST also not exceed 4,096. This applies to MRID coverage entries, KAD segments and source-copy references, RAD payload extents and dependencies, RDR relationships, and RDR attribute TLVs. A profile MAY impose lower limits. The consumer MUST validate count, entry size, multiplication, offset, and end bounds before iterating. BCR coverage-index arrays and EPD translation-resource arrays are subject to the same per-array and aggregate 4,096-entry limits. Parser work MUST be bounded by validated extent and count.
 
 ## 9. Common entry-register proposal
 
-The root pointer is passed in the architecture's first integer argument register:
+The root pointer is passed in the architecture's first integer argument register; RISC-V64 additionally passes the boot hart ID in a1:
 
 | Architecture | Proposed register |
 |---|---|
 | x86_64 | RDI |
 | AArch64 | X0 |
-| RISC-V64 | a0 (x10) |
+| RISC-V64 | a0 (x10); a1 (x11) carries BPIR.identifier_value |
 
-The register contains a pointer to the root in the address space active at entry. The pointer MUST be readable under the selected entry profile and refer to the root's first byte. If translation is disabled, the architecture binding defines its physical interpretation. Boot processor identity is carried in its mandatory record, not duplicated in another register.
+The register contains a pointer to the root in the address space active at entry. The pointer MUST be readable under the selected entry profile and refer to the root's first byte. If translation is disabled, the architecture binding defines its physical interpretation. Boot processor identity is carried in its mandatory record. Where the architecture uses an input register to correlate the executing processor (RISC-V64 a1), that input MUST equal BPIR.identifier_value and is a validation copy, not a second identity namespace.
 
 Transfer is a non-returning jump, not a language-level function call. No return address is present unless an architecture supplement explicitly defines one. All registers other than the root argument and explicitly enumerated architecture state are unspecified; the consumer MUST NOT rely on incidental loader register contents.
 
-This register allocation is a proposal, not yet a frozen entry ABI. Each architecture supplement MUST define stack alignment, privilege state, translation, interrupt/exception state, cache synchronization, register clobbers, and exact profile identifiers.
+This register allocation and the profile IDs in Section 7.2.5 are candidate ABI 1.0 conventions, not yet frozen. The EPD defines the corresponding stack, privilege, translation, interrupt/exception, cache/coherency, and architecture-state fields. Exact register clobbers and all profile-specific state requirements remain subject to architecture-manual review.
 
 ## 10. Validation sequence
 
