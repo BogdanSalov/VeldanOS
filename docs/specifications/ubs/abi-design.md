@@ -504,7 +504,7 @@ All fields are little-endian. Offsets in this table are relative to the beginnin
 | 48 | 8 | unreported_policy_contract_id | Contract identifier when the selected policy delegates interpretation |
 | 56 | 8 | reserved | MUST be zero |
 
-The fixed payload occupies [24,64). The coverage array MUST begin at or after offset 64, MUST be 8-byte aligned, and MUST lie wholly within record_size. The array MUST contain exactly coverage_entry_count entries of coverage_entry_size bytes. No trailing bytes or implicit entries are permitted. All gaps and padding MUST be zero.
+The fixed payload occupies [24,64). The coverage array MUST begin at or after offset 64, MUST be 8-byte aligned, and MUST lie wholly within record_size. The array MUST contain exactly coverage_entry_count entries of coverage_entry_size bytes. coverage_entry_count MUST NOT exceed 4,096. No trailing bytes or implicit entries are permitted. All gaps and padding MUST be zero.
 
 The initial common classification registry is registry ID 1, version 1, and uses the common classification values defined in the RDR schema. A producer using another registry MUST identify a registered extension registry; an unsupported critical registry MUST cause the handoff to be rejected. Registry ID and version zero are invalid.
 
@@ -716,4 +716,4 @@ The design is constrained by the CHP Mandatory Semantic Schema, Core Handoff Pro
 For UEFI producers, the adapter must capture the final memory map before successful ExitBootServices, use the matching current map key, preserve descriptor stride/size, and avoid post-transition dependencies on Boot Services. See the [UEFI 2.11 Boot Services specification](https://uefi.org/specs/UEFI/2.11/07_Services_Boot_Services.html).
 
 ---
-**Design status:** This draft proposes a common framing architecture only. It is not a frozen ABI and MUST NOT be used as an interoperability guarantee until the open decisions in Section 12 are closed.
+**Design status:** This draft contains a proposed common framing architecture and candidate field-level schemas for RDR and MRID. It is not a frozen ABI and MUST NOT be used as an interoperability guarantee until the open decisions in Section 12 are closed.
