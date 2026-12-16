@@ -245,6 +245,8 @@ Architecture-specific entry code belongs with the relevant platform support. The
 
 This separation is intended to let Veldan OS change bootloaders, firmware environments, and supported processor architectures without redesigning the common kernel subsystems.
 
+The cross-document feasibility assessment and recommended adapter strategy are documented in the [UBS Implementation and Compatibility Review](ubs/implementation-and-compatibility-review.md). UBS is implementable, but the current documents remain design proposals until the binary ABI, mandatory core profile, architecture entry conventions, limits, and conformance tests are specified.
+
 ## 20. Open design areas
 
 This document establishes the intended architecture, not a finalized wire format. The following areas require separate design work before UBS can be considered a complete normative standard:
