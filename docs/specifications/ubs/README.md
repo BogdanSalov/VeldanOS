@@ -4,6 +4,7 @@ This directory contains the design documents that elaborate the [Unified Boot Sp
 
 ## Documents
 
+- [Architecture Bindings](architecture-bindings.md) — architecture-specific entry contracts for x86_64, AArch64, and RISC-V64, including privilege state, translation, interrupts, coherency, and processor startup boundaries.
 - [Handoff Data Model](handoff-data-model.md) — logical organization of the handoff root, typed records, references, criticality, provenance, snapshot consistency, and validation.
 - [Memory and Resource Model](memory-and-resource-model.md) — physical memory inventory, resource identity and extent, ownership, access rights, sharing, lifetime, reclamation, boot allocations, and non-memory resources.
 - [Processor and Execution Model](processor-and-execution-model.md) — processor identity and inventory, topology, boot-processor correlation, initial execution guarantees, secondary-processor readiness and startup contracts, and per-processor capabilities.
