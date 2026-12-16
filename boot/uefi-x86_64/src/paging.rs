@@ -10,6 +10,33 @@ use core::convert::TryFrom;
 
 pub const PAGE_SIZE: u64 = 4096;
 pub const ENTRIES_PER_TABLE: usize = 512;
+
+/// Returns true only when the processor supports NX and firmware has already
+/// enabled EFER.NXE. This routine is observational: it never changes machine
+/// state. The transition path must not install NX-bearing tables otherwise.
+pub fn nx_is_enabled() -> bool {
+    // SAFETY: CPUID is available in the x86_64 execution environment.
+    let maximum = unsafe { core::arch::x86_64::__cpuid(0x8000_0000) }.eax;
+    if maximum < 0x8000_0001 { return false; }
+    // SAFETY: the extended feature leaf was checked above.
+    let features = unsafe { core::arch::x86_64::__cpuid(0x8000_0001) };
+    if features.edx & (1 << 20) == 0 { return false; }
+
+    let low: u32;
+    let high: u32;
+    // SAFETY: UEFI applications execute at CPL0; EFER is an architectural MSR.
+    unsafe {
+        core::arch::asm!(
+            "rdmsr",
+            in("ecx") 0xC000_0080u32,
+            out("eax") low,
+            out("edx") high,
+            options(nomem, nostack, preserves_flags),
+        );
+    }
+    (((high as u64) << 32) | low as u64) & (1 << 11) != 0
+}
+
 const PRESENT: u64 = 1 << 0;
 const WRITABLE: u64 = 1 << 1;
 const NO_EXECUTE: u64 = 1 << 63;
