@@ -81,6 +81,88 @@ impl HandoffRoot {
     }
 }
 
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub enum RootValidateError {
+    TruncatedRoot, InvalidMagic, UnsupportedAbi, InvalidRootFlags, InvalidExtent,
+    UnsupportedProfile, UnsupportedChp, UnsupportedArchitecture, InvalidEntryProfile,
+    RecordStream(super::record::RecordParseError), EntryProfileMismatch,
+}
+
+/// Validates root framing, bounded record framing, baseline CHP cardinality,
+/// and agreement between root identity and the mandatory EPD.
+pub fn validate_chp_handoff<'a>(
+    handoff: &'a [u8],
+    views: &mut [Option<super::record::RecordView<'a>>],
+) -> Result<usize, RootValidateError> {
+    use super::record::{parse_record_stream, RecordParseError, RECORD_FLAG_CRITICAL};
+    if handoff.len() < ROOT_HEADER_SIZE { return Err(RootValidateError::TruncatedRoot); }
+    let root = &handoff[..ROOT_HEADER_SIZE];
+    if root[..8] != ROOT_MAGIC { return Err(RootValidateError::InvalidMagic); }
+    if get16(root,8) != ABI_MAJOR || get16(root,10) != ABI_MINOR
+        || get16(root,12) as usize != ROOT_HEADER_SIZE {
+        return Err(RootValidateError::UnsupportedAbi);
+    }
+    if get16(root,14) != 0 { return Err(RootValidateError::InvalidRootFlags); }
+    let total = usize::try_from(get64(root,16)).map_err(|_|RootValidateError::InvalidExtent)?;
+    let records_offset = usize::try_from(get64(root,24)).map_err(|_|RootValidateError::InvalidExtent)?;
+    let records_size = usize::try_from(get64(root,32)).map_err(|_|RootValidateError::InvalidExtent)?;
+    let count = get32(root,40) as usize;
+    let end = records_offset.checked_add(records_size).ok_or(RootValidateError::InvalidExtent)?;
+    if total != handoff.len() || records_offset != ROOT_HEADER_SIZE
+        || records_size == 0 || end != total || count == 0 {
+        return Err(RootValidateError::InvalidExtent);
+    }
+    if get32(root,44) != CHP_BASELINE_PROFILE_ID || get16(root,48) != 1 || get16(root,50) != 0 {
+        return Err(RootValidateError::UnsupportedProfile);
+    }
+    if get32(root,64) != CHP_CORE_ID || get16(root,60) != CHP_CORE_MAJOR || get16(root,62) != CHP_CORE_MINOR {
+        return Err(RootValidateError::UnsupportedChp);
+    }
+    let architecture = get16(root,52);
+    if !(1..=3).contains(&architecture) || get16(root,54) != 1 {
+        return Err(RootValidateError::UnsupportedArchitecture);
+    }
+    let entry_id = get32(root,56);
+    let entry_major = get16(root,68);
+    let entry_minor = get16(root,70);
+    if entry_id == 0 || entry_major == 0 { return Err(RootValidateError::InvalidEntryProfile); }
+
+    parse_record_stream(&handoff[records_offset..end],count,views)
+        .map_err(RootValidateError::RecordStream)?;
+    let mut counts=[0u32;8];
+    let mut epd=None;
+    for view in views[..count].iter().flatten() {
+        if (1..=7).contains(&view.type_id) {
+            if view.schema_major != 1 || view.schema_minor != 0 {
+                return Err(RootValidateError::RecordStream(RecordParseError::UnsupportedCoreSchema));
+            }
+            if view.flags & RECORD_FLAG_CRITICAL == 0 {
+                return Err(RootValidateError::RecordStream(RecordParseError::NonCriticalMandatoryRecord));
+            }
+            counts[view.type_id as usize]+=1;
+            if view.type_id==2 { epd=Some(*view); }
+        } else if view.flags & RECORD_FLAG_CRITICAL != 0 {
+            return Err(RootValidateError::RecordStream(RecordParseError::UnsupportedCriticalRecord));
+        }
+    }
+    for id in [1usize,2,3,4,6] {
+        if counts[id]==0 { return Err(RootValidateError::RecordStream(RecordParseError::MissingMandatoryRecord)); }
+        if counts[id]!=1 { return Err(RootValidateError::RecordStream(RecordParseError::DuplicateMandatoryRecord)); }
+    }
+    if counts[5]==0 { return Err(RootValidateError::RecordStream(RecordParseError::MissingMandatoryRecord)); }
+    let epd=epd.ok_or(RootValidateError::RecordStream(RecordParseError::MissingMandatoryRecord))?;
+    let payload=epd.payload();
+    if payload.len()<16 || get16(payload,0)!=architecture || get16(payload,2)!=get16(root,54)
+        || get32(payload,4)!=entry_id || get16(payload,8)!=entry_major || get16(payload,10)!=entry_minor {
+        return Err(RootValidateError::EntryProfileMismatch);
+    }
+    Ok(count)
+}
+
+fn get16(bytes:&[u8],o:usize)->u16 { u16::from_le_bytes([bytes[o],bytes[o+1]]) }
+fn get32(bytes:&[u8],o:usize)->u32 { u32::from_le_bytes(bytes[o..o+4].try_into().unwrap()) }
+fn get64(bytes:&[u8],o:usize)->u64 { u64::from_le_bytes(bytes[o..o+8].try_into().unwrap()) }
+
 fn put16(out: &mut [u8], offset: usize, value: u16) {
     out[offset..offset + 2].copy_from_slice(&value.to_le_bytes());
 }
@@ -125,5 +207,33 @@ mod tests {
         assert_eq!(bad.encode(24, 1), Err(RootEncodeError::InvalidProfileIdentity));
         let mut bad = root(); bad.architecture_revision = 0;
         assert_eq!(bad.encode(24, 1), Err(RootEncodeError::InvalidArchitectureIdentity));
+    }
+    #[test]
+    fn validates_complete_root_record_framing_and_epd_identity() {
+        use super::super::record::{RecordHeader,RecordStream,RECORD_FLAG_CRITICAL};
+        let mut stream=RecordStream::<1024>::new();
+        for type_id in [1u32,3,4,5,6] {
+            stream.push(RecordHeader{type_id,schema_major:1,schema_minor:0,flags:RECORD_FLAG_CRITICAL,record_size:24,instance_id:type_id+10},&[]).unwrap();
+        }
+        let mut epd=[0u8;264];
+        epd[0..2].copy_from_slice(&1u16.to_le_bytes());
+        epd[2..4].copy_from_slice(&1u16.to_le_bytes());
+        epd[4..8].copy_from_slice(&0x0001_0001u32.to_le_bytes());
+        epd[8..10].copy_from_slice(&1u16.to_le_bytes());
+        stream.push(RecordHeader{type_id:2,schema_major:1,schema_minor:0,flags:RECORD_FLAG_CRITICAL,record_size:288,instance_id:12},&epd).unwrap();
+        let header=root().encode(stream.len(),stream.record_count()).unwrap();
+        let mut handoff=[0u8;1096];
+        handoff[..72].copy_from_slice(&header);
+        handoff[72..72+stream.len()].copy_from_slice(stream.as_bytes());
+        let mut views=[None;8];
+        assert_eq!(validate_chp_handoff(&handoff[..72+stream.len()],&mut views),Ok(6));
+        epd[4..8].copy_from_slice(&0x1234u32.to_le_bytes());
+        let mut bad=RecordStream::<1024>::new();
+        for type_id in [1u32,3,4,5,6] { bad.push(RecordHeader{type_id,schema_major:1,schema_minor:0,flags:1,record_size:24,instance_id:type_id+10},&[]).unwrap(); }
+        bad.push(RecordHeader{type_id:2,schema_major:1,schema_minor:0,flags:1,record_size:288,instance_id:12},&epd).unwrap();
+        let header=root().encode(bad.len(),bad.record_count()).unwrap();
+        handoff[..72].copy_from_slice(&header);
+        handoff[72..72+bad.len()].copy_from_slice(bad.as_bytes());
+        assert_eq!(validate_chp_handoff(&handoff[..72+bad.len()],&mut views),Err(RootValidateError::EntryProfileMismatch));
     }
 }
