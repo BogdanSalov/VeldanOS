@@ -117,7 +117,7 @@ A feature being supported by the processor is not the same as that feature being
 
 The entry point is a 64-bit instruction address interpreted under the declared paging profile.
 
-The candidate ABI in [UBS Binary ABI Design](abi-design.md) assigns RDI to the handoff root. The boot processor identity is reported in BPIR and MUST match the initial APIC ID obtained using the registered CPUID topology/ID selection rule.
+The candidate ABI in [UBS Binary ABI Design](abi-design.md) assigns RDI to the handoff root. The boot processor identity is reported in BPIR and MUST match the APIC ID obtained using the registered CPUID topology/ID selection rule.
 
 No other general-purpose register may be assumed to contain a useful value. The candidate ABI defines a non-returning jump, no return address, and leaves all registers other than explicitly assigned inputs/state unspecified; exact clobber rules remain subject to architecture-manual review.
 
