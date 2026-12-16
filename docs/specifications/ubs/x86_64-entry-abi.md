@@ -102,11 +102,11 @@ All reserved bits MUST have their architecturally required values. These require
 
 PAE (bit 5) MUST be 1. LA57 (bit 12) MUST be 0 for four-level paging and 1 for five-level paging. PCIDE (bit 17) MUST agree with PCID_STATE. SMEP (bit 20) and SMAP (bit 21) MUST agree with their respective state fields. CET (bit 23), PKE (bit 22), and PKS (bit 24) MUST be 0 for both initial profiles.
 
-Other CR4 bits MUST be architecturally valid and MUST NOT enable an unrepresented facility whose active state changes the initial kernel execution or memory-access contract. In particular, the producer MUST document and validate any platform-specific control state not covered by this baseline before claiming the profile.
+For the initial baseline, every CR4 bit other than PAE, LA57, PCIDE, SMEP, and SMAP MUST be zero unless a future explicitly versioned profile defines it. In particular PGE, PSE, OSFXSR, OSXMMEXCPT, OSXSAVE, FSGSBASE, UMIP, VMXE, and SMXE are clear at entry. The kernel entry stub is responsible for enabling facilities it intends to use after establishing its own policy. This rule makes the raw CR4 value fully checkable rather than relying on an open-ended interpretation of unspecified bits.
 
 ### 4.3 EFER and NX
 
-EFER.LME (bit 8) and EFER.LMA (bit 10) MUST be 1. NX_STATE MUST be 2 exactly when EFER.NXE (bit 11) is 1; otherwise NX_STATE MUST be 1. Unsupported or reserved EFER bits MUST have their architecturally required values. EFER is reported as an actual register value, not as a list of processor capabilities.
+EFER.LME (bit 8) and EFER.LMA (bit 10) MUST be 1. NX_STATE MUST be 2 exactly when EFER.NXE (bit 11) is 1; otherwise NX_STATE MUST be 1. EFER.SCE MUST be zero. For the initial baseline, every other defined EFER bit except LME, LMA, and optional NXE MUST be zero; reserved bits MUST have their architecturally required values. EFER is reported as an actual register value, not as a list of processor capabilities.
 
 ### 4.4 RFLAGS
 
@@ -166,6 +166,8 @@ The IDT MUST contain all 32 architectural exception vectors (0 through 31) as pr
 The complete IDT storage MUST be mapped readable and covered by a critical MEMORY RDR. The GDT storage MUST likewise be mapped readable and covered by a critical MEMORY RDR. All these resources and handler code MUST remain valid until Auren installs its own descriptor and exception state.
 
 NMI is delivered through vector 2 and machine check through vector 18 at the architectural CPU interface. IF=0 does not mask NMI or machine-check events. The producer MUST NOT claim that asynchronous non-maskable events cannot occur. A platform-specific route outside the local architectural delivery path requires a selected platform contract and explicit resource/lifetime authority.
+
+Both initial profiles MUST also enter with DR0-DR3=0 and DR7=0. DR6.B0-B3, BD, BS, and BT MUST be clear while architecturally fixed/reserved bits retain their required values. IA32_U_CET and IA32_S_CET MUST be zero where implemented; PKRU and PKRS MUST be zero where implemented. These hidden execution/protection states are not additional wire fields: they are mandatory profile invariants.
 
 The early handlers MUST NOT call UEFI Boot Services or depend on firmware state. A minimal handler that records no state and halts is valid if it is mapped, executable, and safe for the event classes it receives.
 
