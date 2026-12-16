@@ -479,6 +479,158 @@ A consumer MUST validate at least:
 
 The kernel MUST NOT add a resource to a general allocator unless the resource is memory of an allocatable classification, the inventory says its range is within the declared covered scope, ownership/access explicitly grant allocation, its lifetime permits allocation, and no overlapping reservation or contradictory relationship exists. Otherwise the resource remains described but unavailable for general allocation.
 
+
+### 7.9. Memory/Resource Inventory Descriptor (MRID) — candidate schema
+
+The MRID is the single mandatory inventory-scope record identified by core record type ID 4. It describes the declared coverage and completeness of the resource inventory; it does not describe individual resources and grants no access or allocation rights. Individual resources remain represented by RDR records.
+
+The MRID MUST occur exactly once in a conforming CHP handoff. Its record criticality MUST be set. The candidate schema below is designed to make partial inventories safe and explicit rather than to require every producer to enumerate all platform address spaces.
+
+#### 7.9.1. Fixed payload
+
+The common 24-byte record header is followed by a 40-byte fixed payload. Therefore the minimum MRID record_size is 64 bytes.
+
+All fields are little-endian. Offsets in this table are relative to the beginning of the MRID record.
+
+| Offset | Size | Field | Meaning |
+|---:|---:|---|---|
+| 24 | 4 | inventory_flags | Inventory-wide flags; MUST be zero in ABI draft 0.1 |
+| 28 | 2 | coverage_entry_size | MUST equal 40 |
+| 30 | 2 | coverage_entry_count | Number of coverage entries; MUST be non-zero |
+| 32 | 8 | coverage_offset | Record-relative offset to the coverage-entry array |
+| 40 | 4 | classification_registry_id | Registry defining classification values used by RDRs |
+| 44 | 2 | classification_registry_version | Version of that registry |
+| 46 | 2 | unreported_range_policy | Policy for ranges not represented by an applicable RDR |
+| 48 | 8 | unreported_policy_contract_id | Contract identifier when the selected policy delegates interpretation |
+| 56 | 8 | reserved | MUST be zero |
+
+The fixed payload occupies [24,64). The coverage array MUST begin at or after offset 64, MUST be 8-byte aligned, and MUST lie wholly within record_size. The array MUST contain exactly coverage_entry_count entries of coverage_entry_size bytes. No trailing bytes or implicit entries are permitted. All gaps and padding MUST be zero.
+
+The initial common classification registry is registry ID 1, version 1, and uses the common classification values defined in the RDR schema. A producer using another registry MUST identify a registered extension registry; an unsupported critical registry MUST cause the handoff to be rejected. Registry ID and version zero are invalid.
+
+#### 7.9.2. Coverage entry
+
+Each entry describes one explicit scope within one address space. The array is a packed sequence of 40-byte entries.
+
+| Entry offset | Size | Field | Meaning |
+|---:|---:|---|---|
+| 0 | 2 | address_space_id | Address-space registry value used by RDR locators |
+| 2 | 2 | coverage_kind | Shape of the declared scope |
+| 4 | 2 | completeness | Completeness within this exact scope |
+| 6 | 2 | provenance_kind | Known source/derivation of this scope's inventory |
+| 8 | 4 | coverage_flags | MUST be zero in ABI draft 0.1 |
+| 12 | 4 | reserved | MUST be zero |
+| 16 | 8 | scope_base | Base for BOUNDED_RANGE; otherwise zero |
+| 24 | 8 | scope_length | Length for BOUNDED_RANGE; otherwise zero |
+| 32 | 4 | provenance_source_id | Optional source identifier in the producer/extension namespace; zero if unavailable |
+| 36 | 4 | reserved | MUST be zero |
+
+Candidate coverage_kind values:
+
+| Value | Name | Meaning |
+|---:|---|---|
+| 0 | INVALID | Invalid; MUST be rejected |
+| 1 | FULL_ADDRESS_SPACE | The entire address space identified by address_space_id |
+| 2 | BOUNDED_RANGE | The half-open interval [scope_base, scope_base + scope_length) |
+| 3-0x7FFF | Reserved | MUST be rejected |
+| 0x8000-0xFFFF | Extension | Extension-defined |
+
+For FULL_ADDRESS_SPACE, scope_base and scope_length MUST both be zero. The meaning and bounds of the address space MUST be defined by its address-space registry entry. For BOUNDED_RANGE, scope_length MUST be non-zero and endpoint arithmetic MUST be checked for overflow. The scope is a half-open interval. Address-space ID zero and unregistered address spaces MUST be rejected.
+
+Candidate completeness values:
+
+| Value | Name | Meaning |
+|---:|---|---|
+| 0 | UNKNOWN | Producer cannot establish completeness |
+| 1 | COMPLETE | Every resource/range relevant to the declared inventory contract within this exact scope is represented |
+| 2 | PARTIAL | Known omissions or limitations exist within this scope |
+| 3 | FILTERED | Information is intentionally omitted by platform or producer policy |
+| 4-0x7FFF | Reserved | MUST be rejected |
+| 0x8000-0xFFFF | Extension | Extension-defined |
+
+COMPLETE applies only to the exact scope encoded by this entry. It MUST NOT be interpreted as complete machine-wide, host-wide, or guest-wide inventory unless that exact scope is defined by the address-space registry and actually guaranteed. PARTIAL, UNKNOWN, and FILTERED MUST NOT be treated as exhaustive.
+
+Candidate provenance_kind values:
+
+| Value | Name | Meaning |
+|---:|---|---|
+| 0 | UNKNOWN | Source/derivation is not known |
+| 1 | FIRMWARE_REPORTED | Derived from firmware-provided information |
+| 2 | LOADER_DISCOVERED | Discovered directly by the producer/loader |
+| 3 | INHERITED | Inherited from a previous boot stage |
+| 4 | HYPERVISOR_PROVIDED | Supplied by a hypervisor or virtual-machine monitor |
+| 5 | PLATFORM_FIXED | Established by a fixed platform definition |
+| 6 | NORMALIZED | Derived by normalization from one or more known sources |
+| 7 | MIXED | Combines multiple provenance classes |
+| 8-0x7FFF | Reserved | MUST be rejected |
+| 0x8000-0xFFFF | Extension | Extension-defined |
+
+Provenance is descriptive and MUST NOT be treated as proof of correctness, authenticity, or trust. provenance_source_id is meaningful only in the producer or extension namespace associated with the provenance kind; zero means no more specific source identifier is supplied. Consumers MUST NOT infer trust from a provenance value.
+
+#### 7.9.3. Unreported-range policy
+
+Candidate unreported_range_policy values:
+
+| Value | Name | Meaning |
+|---:|---|---|
+| 0 | INVALID | Invalid; MUST be rejected |
+| 1 | UNAVAILABLE | Every unreported or unclassified physical range is unavailable for general allocation |
+| 2 | EXTERNAL_CONTRACT | An explicitly identified external contract defines the status of otherwise unreported ranges |
+| 3-0x7FFF | Reserved | MUST be rejected |
+| 0x8000-0xFFFF | Extension | Extension-defined |
+
+For UNAVAILABLE, unreported_policy_contract_id MUST be zero. For EXTERNAL_CONTRACT, the identifier MUST be non-zero and MUST resolve through a contract mechanism defined by the selected profile or a supported extension. If that contract is unavailable or unsupported, the consumer MUST fall back to treating all unreported physical ranges as unavailable. ABI draft 0.1 producers SHOULD use UNAVAILABLE.
+
+The policy MUST NOT be used to infer that an unreported range is RAM, accessible, owned by the kernel, or safe to map. It only defines the conservative treatment of omissions. A policy other than UNAVAILABLE MUST NOT weaken any explicit RDR ownership, access, lifetime, or classification requirement.
+
+#### 7.9.4. Scope and coverage invariants
+
+1. Each coverage entry MUST identify exactly one registered address space.
+2. Entries for the same address space MUST NOT overlap. A FULL_ADDRESS_SPACE entry MUST be the only entry for that address space.
+3. Multiple BOUNDED_RANGE entries for one address space MAY describe disjoint scopes. They MUST NOT be merged implicitly by the consumer.
+4. A range-based RDR MUST be wholly contained in exactly one coverage entry for its address space. A resource MUST NOT straddle two entries, even if their ranges are adjacent; the producer must use one encompassing scope or split the resource into separately identified resources where semantically valid.
+5. Coverage entries describe the scope in which the producer makes inventory claims; they do not assert that every byte in the scope is RAM or a usable resource.
+6. Every range offered as allocatable MUST have a complete RDR description, regardless of whether the enclosing coverage entry is COMPLETE or PARTIAL.
+7. PARTIAL, UNKNOWN, and FILTERED scopes MAY still contain explicitly described allocatable ranges, but only those exact RDR extents that independently satisfy all RDR allocation conditions may be used. Omitted or unclassified ranges remain unavailable.
+8. A producer MUST NOT claim COMPLETE merely because it has copied a firmware map. It must establish that the normalized inventory covers the declared scope and all relevant resource classes required by the profile.
+9. The inventory descriptor does not override a more restrictive platform, architecture, security, or profile contract.
+
+The coverage array MUST be sorted by ascending address_space_id and then ascending scope_base. For a given address space, FULL_ADDRESS_SPACE sorts before no other entry because no other entry is permitted. Producers MUST emit this canonical order; consumers MUST reject unsorted entries, duplicate entries, and overlapping scopes. This deterministic order is for canonical encoding only and MUST NOT imply semantic priority.
+
+#### 7.9.5. Relationship to RDR and allocator safety
+
+The MRID and RDR form one contract:
+
+- MRID declares which address-space scopes are inventoried and the completeness of each scope.
+- RDR declares individual resources, their typed extents, classification, ownership, access rights, sharing, and lifetime.
+- The root record stream's order has no semantic effect.
+
+A consumer MUST validate the MRID before using any RDR to initialize memory management. It MUST verify every range-based RDR against exactly one matching coverage entry and validate the RDR extent with checked arithmetic.
+
+The kernel MUST NOT treat an address range as allocatable merely because it lies inside a COMPLETE scope. It MUST still require an explicit RDR with memory kind, an allocatable memory classification, transferred or explicitly delegated ownership, ALLOCATE permission, compatible lifetime, and no contradictory reservation or overlap. Conversely, a PARTIAL inventory does not automatically invalidate a fully described allocatable RDR extent; it only prevents assumptions about omitted ranges.
+
+For physical-memory allocation, unreported, unclassified, or out-of-scope physical ranges MUST be excluded from the allocator unless a supported external contract explicitly establishes their status. A consumer MUST NOT synthesize free ranges by subtracting reported resources from a presumed machine-wide address range.
+
+#### 7.9.6. Required semantic validation
+
+A consumer MUST validate at least:
+
+1. Exactly one critical MRID record exists and its schema version is supported.
+2. The fixed payload is present; reserved fields and unsupported flags are zero.
+3. coverage_entry_size equals 40; count is non-zero and within the profile/common hard limit.
+4. coverage_offset, count multiplication, array end, and alignment are validated using checked arithmetic before reading entries.
+5. The classification registry ID/version is supported.
+6. The unreported-range policy and its contract identifier are mutually consistent and supported.
+7. Every coverage entry uses a supported address space, coverage kind, completeness value, and provenance kind.
+8. FULL_ADDRESS_SPACE and BOUNDED_RANGE field constraints are satisfied.
+9. Entries are canonically sorted, unique, and non-overlapping.
+10. Every range-based RDR is contained by exactly one matching scope.
+11. No completeness state is promoted by the consumer; COMPLETE is limited to the encoded scope.
+12. No absent RDR or unreported range is interpreted as free, allocatable, or accessible by default.
+
+Malformed MRID data invalidates the mandatory inventory and therefore the CHP handoff. An unsupported critical extension or registry required to interpret coverage MUST cause rejection rather than fallback to guessed address-space semantics.
+
+
 ## 8. Parser/resource limits
 
 Proposed ABI 1.0 hard maxima for the metadata blob:
