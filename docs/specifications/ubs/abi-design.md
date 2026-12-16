@@ -1,7 +1,7 @@
 # UBS Binary ABI Design
 
 **Status:** Initial ABI design proposal; not yet frozen  
-**Version:** Design draft 0.4  
+**Version:** Design draft 0.5  
 **Scope:** Common wire format and first CHP entry ABI layer  
 **Parent:** [UBS Core Handoff Profile](core-handoff-profile.md)
 
