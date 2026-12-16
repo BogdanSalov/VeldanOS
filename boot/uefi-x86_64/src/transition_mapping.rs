@@ -98,6 +98,49 @@ impl TransitionMappingPlan {
         Ok(())
     }
 
+    /// Conservative upper bound for a four-level, 4 KiB-only hierarchy.
+    ///
+    /// Counts table pages independently per mapping, so shared ancestors may
+    /// be counted more than once. This intentionally over-allocates rather than
+    /// risking an undersized arena. One page is always reserved for the PML4.
+    pub fn required_table_pages_upper_bound(&self) -> Result<usize, MappingPlanError> {
+        let mut total = 1usize; // PML4 root
+        for mapping in self.entries[..self.count].iter().flatten() {
+            let start = mapping.virtual_start;
+            let length = mapping.length;
+            let count_at_granularity = |granularity: u64| -> Result<usize, MappingPlanError> {
+                let offset = start & (granularity - 1);
+                let span = offset.checked_add(length)
+                    .ok_or(MappingPlanError::AddressOverflow)?;
+                usize::try_from((span - 1) / granularity + 1)
+                    .map_err(|_| MappingPlanError::AddressOverflow)
+            };
+            // One PT per touched 2 MiB region, one PD per 1 GiB region,
+            // and one PDPT per 512 GiB PML4 slot.
+            for granularity in [1u64 << 21, 1u64 << 30, 1u64 << 39] {
+                total = total.checked_add(count_at_granularity(granularity)?)
+                    .ok_or(MappingPlanError::AddressOverflow)?;
+            }
+        }
+        Ok(total)
+    }
+
+    /// Applies the validated inventory to the low-level page-table builder.
+    /// Caller must ensure NX is enabled and the arena remains identity-mapped.
+    pub fn populate(&self, builder: &mut crate::paging::PageTableBuilder<'_>)
+        -> Result<(), crate::paging::PagingError>
+    {
+        for mapping in self.entries[..self.count].iter().flatten() {
+            builder.map_range(
+                mapping.virtual_start,
+                mapping.physical_start,
+                mapping.length,
+                mapping.permissions,
+            )?;
+        }
+        Ok(())
+    }
+
     pub const fn len(&self) -> usize { self.count }
     pub const fn is_empty(&self) -> bool { self.count == 0 }
     pub fn mapping(&self, index: usize) -> Option<Mapping> {
