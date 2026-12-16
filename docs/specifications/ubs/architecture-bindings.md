@@ -137,7 +137,7 @@ The producer must describe relevant pending-event or routing constraints when kn
 
 Although 64-bit mode largely removes segmentation from ordinary address calculation, descriptor state remains relevant to privilege transitions, system calls, exceptions, and task-state mechanisms.
 
-The candidate EPD layout defines GDTR/IDTR bases and limits, segment selectors, and TR_SELECTOR. Its initial x86_64 profile requires a valid early IDT for the architectural exception vectors, mapped GDT/IDT storage, and no inherited IST dependency; a non-zero TR_SELECTOR must identify a valid TSS descriptor. The kernel must install its own IDT and descriptor/TSS state before enabling external interrupts or relying on privilege transitions.
+The candidate EPD layout defines GDTR/IDTR bases and limits, segment selectors, and TR_SELECTOR. The initial x86_64 profiles require a loaded 64-bit TSS (TR_SELECTOR=0x10), a normalized GDT (CS=0x08 and null SS/data selectors), a complete 32-entry 64-bit IDT, and dedicated TSS IST stacks for #DF, NMI, #MC, and #PF. The TSS descriptor must be busy after successful LTR; a null TR is invalid. The producer must map and report the GDT, IDT, TSS, entry stack, and all IST stacks with the required access and lifetime. CR4.FRED must be clear so IDT-based delivery remains authoritative. Guest profiles must additionally define any hypervisor-delivered exceptions such as #VE/#VC in a virtual-platform contract. The kernel must install its own GDT/IDT/TSS state and valid RSP0 before privilege transitions.
 
 The kernel must not depend on undocumented selectors or descriptor contents.
 
