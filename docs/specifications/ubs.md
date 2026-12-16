@@ -1,6 +1,6 @@
 # Unified Boot Specification (UBS)
 
-**Status:** Draft specification architecture; semantic models and Core Handoff Profile are not yet a frozen binary ABI  
+**Status:** Normative semantic architecture and CHP baseline; binary ABI not yet frozen  
 **Scope:** Loader-to-kernel handoff contract  
 **Intended consumer:** Auren and other kernels that choose to implement UBS
 
