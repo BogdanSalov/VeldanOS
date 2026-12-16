@@ -117,13 +117,13 @@ A feature being supported by the processor is not the same as that feature being
 
 The entry point is a 64-bit instruction address interpreted under the declared paging profile.
 
-The future x86_64 ABI must define a reserved register or an equivalent unambiguous mechanism for locating the UBS handoff root. It must also define the boot-processor identity input or the rule by which it is derived.
+The candidate ABI in [UBS Binary ABI Design](abi-design.md) assigns RDI to the handoff root. The boot processor identity is reported in BPIR and MUST match the initial APIC ID obtained using the registered CPUID topology/ID selection rule.
 
-No general-purpose register may be assumed to contain a useful value unless the ABI explicitly assigns it. The ABI must identify registers reserved for handoff inputs and registers whose contents are unspecified or clobbered.
+No other general-purpose register may be assumed to contain a useful value. The candidate ABI defines a non-returning jump, no return address, and leaves all registers other than explicitly assigned inputs/state unspecified; exact clobber rules remain subject to architecture-manual review.
 
 ### 5.4. Stack
 
-The stack must be writable, mapped, and aligned according to the selected x86_64 entry convention. The final ABI must define exact alignment at the entry instruction and whether a return address or synthetic frame is present.
+The stack must be writable and mapped. The candidate ABI requires a 16-byte-aligned RSP at the first kernel instruction and defines a non-returning jump with no return address or synthetic call frame.
 
 The stack resource must be described in the Memory and Resource Model. A kernel must not assume that a bootloader-owned stack can be reclaimed or repurposed unless ownership has been transferred.
 
@@ -213,13 +213,13 @@ The initial interoperable design should favor an explicit MMU state and a kernel
 
 The entry point is an AArch64 instruction address interpreted under the declared translation regime.
 
-The future ABI must reserve a register or another unambiguous mechanism for the handoff root and define the boot-processor identity convention. Register assignments must be standardized before implementation and must not conflict with the selected procedure-call or platform ABI.
+The candidate ABI assigns X0 to the handoff root. BPIR identifies the executing processor by the registered MPIDR_EL1 affinity value. These assignments remain provisional until architecture-manual review and ABI freeze.
 
 All other register contents are unspecified unless explicitly guaranteed.
 
 ### 6.5. Stack
 
-The stack must be valid, writable, mapped, and aligned to the AArch64 procedure-call standard requirements adopted by the final ABI. The exact entry alignment and any required stack frame semantics must be stated normatively.
+The stack must be valid, writable, and mapped. The candidate ABI requires a 16-byte-aligned SP at the first kernel instruction and defines a non-returning transfer with no synthetic call frame; other general-purpose registers, including LR, are unspecified unless separately guaranteed.
 
 The kernel must not rely on a firmware exception stack or an undocumented stack belonging to an earlier boot stage.
 
@@ -292,13 +292,13 @@ The kernel must not assume that the producer's page tables are suitable for its 
 
 The entry point is an instruction address interpreted under the declared privilege and translation state.
 
-The future ABI must define the handoff-root register convention and boot-hart identity convention. The design may use the standard RISC-V boot convention as a compatibility basis, but exact register assignments and their relationship to SBI or platform boot protocols must be frozen only in the dedicated ABI revision.
+The candidate ABI assigns a0 to the handoff root and a1 to the boot hart ID. a1 MUST equal BPIR.identifier_value. These assignments are provisional until architecture-manual and platform-protocol review.
 
-The ABI must define which argument registers are inputs and which registers are unspecified. A consumer must not assume that firmware or a previous stage preserved arbitrary register contents.
+Only a0 and a1 are defined inputs for the initial RISC-V profiles. The transfer is a non-returning jump with no return address; all other registers are unspecified unless the selected profile explicitly defines them.
 
 ### 7.5. Stack
 
-The stack must be valid, writable, and aligned to the RISC-V ABI adopted by the final UBS profile. The producer must define whether the stack is per-hart and describe its resource ownership.
+The stack must be valid, writable, and mapped. The candidate ABI requires a 16-byte-aligned SP at the first kernel instruction. The stack resource and ownership are described by the EPD and RDR; the kernel must not assume the stack is per-hart unless its platform profile says so.
 
 The kernel must not reuse a firmware or boot-stage stack without an explicit ownership transfer.
 
