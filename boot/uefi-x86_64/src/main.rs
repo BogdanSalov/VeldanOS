@@ -10,6 +10,8 @@ use veldan_uefi_x86_64::{
     descriptor_tables::{EarlyDescriptorTables, StackRange},
     exception_handlers,
     transition_resources::PageAllocation,
+    paging::PagePermissions,
+    transition_mapping::{MappingKind, TransitionMappingPlan},
 };
 
 #[entry]
@@ -133,9 +135,62 @@ fn main() -> Status {
         ).is_err() { return Status::LOAD_ERROR; }
     }
 
-    // This validates the kernel image, entry/IST stacks, and descriptor storage.
-    // EFI image code (including handlers), active firmware stack, handoff records,
-    // page-table arena, and final memory-map buffer remain to be accounted for.
+    // Build the currently-known identity mapping inventory. This remains
+    // deliberately separate from PageTableBuilder until every live firmware
+    // dependency and the final handoff buffers have explicit extents.
+    let mut transition_mappings = TransitionMappingPlan::new();
+    for index in 0..plan.segment_count() {
+        let Some(segment) = plan.segment(index) else { return Status::LOAD_ERROR; };
+        let rounded = match (segment.memory_size as u64).checked_add(4095) {
+            Some(value) => value & !4095,
+            None => return Status::LOAD_ERROR,
+        };
+        let permissions = if segment.flags & 1 != 0 {
+            PagePermissions::READ_EXECUTE
+        } else if segment.flags & 2 != 0 {
+            PagePermissions::READ_WRITE
+        } else {
+            PagePermissions::READ_ONLY
+        };
+        let kind = if segment.flags & 1 != 0 {
+            MappingKind::KernelText
+        } else if segment.flags & 2 != 0 {
+            MappingKind::KernelData
+        } else {
+            MappingKind::KernelReadOnly
+        };
+        if transition_mappings.add_identity(
+            segment.virtual_address, rounded, permissions, kind,
+        ).is_err() {
+            return Status::LOAD_ERROR;
+        }
+    }
+
+    if transition_mappings.add_identity(
+        entry_stack.base, entry_stack.length, PagePermissions::READ_WRITE,
+        MappingKind::KernelEntryStack,
+    ).is_err() {
+        return Status::LOAD_ERROR;
+    }
+    if transition_mappings.add_identity(
+        descriptor_allocation.physical_start(), descriptor_allocation.length(),
+        PagePermissions::READ_WRITE, MappingKind::DescriptorTables,
+    ).is_err() {
+        return Status::LOAD_ERROR;
+    }
+    for allocation in &ist_allocations {
+        if transition_mappings.add_identity(
+            allocation.physical_start(), allocation.length(),
+            PagePermissions::READ_WRITE, MappingKind::ExceptionStack,
+        ).is_err() {
+            return Status::LOAD_ERROR;
+        }
+    }
+
+    // The inventory above is intentionally partial. EFI image code/data
+    // (including exception stubs), the active firmware stack, page-table arena,
+    // handoff records, and the final memory-map buffer are not yet represented.
+    // Consequently no page tables are built and CR3 is not changed.
 
     Status::UNSUPPORTED
 }
