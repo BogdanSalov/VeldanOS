@@ -414,7 +414,7 @@ Candidate common attribute types:
 | Value | Name | Value encoding |
 |---:|---|---|
 | 1 | CACHE_POLICY | u16 enum |
-| 2 | RESERVED | MUST be zero/not emitted in ABI draft 0.1; CPU access rights are defined exclusively by access_flags |
+| 2 | RESERVED | MUST NOT be emitted in ABI draft 0.1; CPU access rights are defined exclusively by access_flags |
 | 3 | COHERENCY | u16 enum |
 | 4 | PERSISTENCE | u16 enum |
 | 5 | ENCRYPTION_STATE | u16 enum |
