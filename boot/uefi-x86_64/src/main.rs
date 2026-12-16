@@ -49,7 +49,7 @@ fn main() -> Status {
     // Allocate stable backing pages for the initial stack and descriptor state.
     // The descriptor table object is placed in its own page; its TSS descriptor
     // is built against the actual TSS field address inside that allocation.
-    let mut entry_stack_allocation = match PageAllocation::allocate(4) {
+    let entry_stack_allocation = match PageAllocation::allocate(4) {
         Ok(allocation) => allocation,
         Err(_) => return Status::OUT_OF_RESOURCES,
     };
@@ -58,7 +58,7 @@ fn main() -> Status {
         length: entry_stack_allocation.length(),
     };
 
-    let mut ist_allocations = [
+    let ist_allocations = [
         match PageAllocation::allocate(1) { Ok(a) => a, Err(_) => return Status::OUT_OF_RESOURCES },
         match PageAllocation::allocate(1) { Ok(a) => a, Err(_) => return Status::OUT_OF_RESOURCES },
         match PageAllocation::allocate(1) { Ok(a) => a, Err(_) => return Status::OUT_OF_RESOURCES },
@@ -118,7 +118,7 @@ fn main() -> Status {
     }
 
     for (kind, allocation) in [
-        (ReservationKind::ActiveStack, &entry_stack_allocation),
+        (ReservationKind::KernelEntryStack, &entry_stack_allocation),
         (ReservationKind::DescriptorTables, &descriptor_allocation),
     ] {
         if transition_plan.reserve(
@@ -137,8 +137,5 @@ fn main() -> Status {
     // EFI image code (including handlers), active firmware stack, handoff records,
     // page-table arena, and final memory-map buffer remain to be accounted for.
 
-    // current stack, handoff records, descriptor tables, handlers, IST stacks,
-    // page-table arena, and final memory-map buffer still need explicit
-    // allocation and reservation before ExitBootServices can be attempted.
     Status::UNSUPPORTED
 }
