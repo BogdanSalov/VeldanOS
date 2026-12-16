@@ -98,7 +98,7 @@ The binding must describe the active translation context sufficiently for the ke
 
 ### 5.2. Privilege and control state
 
-The initial profile requires entry at CPL 0 with RFLAGS.IF, TF, DF, NT, RF, VM, IOPL, and AC clear (bit 1 retains its architectural fixed value). DF=0 is mandatory for the compiler/runtime calling convention. Entry at another privilege level is not part of the initial x86_64 UBS profile and requires a separate profile with explicit transition semantics.
+The initial profile requires entry at CPL 0 with RFLAGS exactly 0x2 (architectural fixed bit 1 set and every other flag clear). This includes IF=0 and DF=0. Entry at another privilege level is not part of the initial x86_64 UBS profile and requires a separate profile with explicit transition semantics.
 
 The binding must describe or guarantee relevant state including:
 
@@ -117,9 +117,9 @@ A feature being supported by the processor is not the same as that feature being
 
 The entry point is a 64-bit instruction address interpreted under the declared paging profile.
 
-The candidate ABI in [UBS Binary ABI Design](abi-design.md) assigns RDI to the handoff root. The boot processor identity is reported in BPIR and MUST match the APIC ID obtained using the registered CPUID topology/ID selection rule.
+The x86_64 entry supplement assigns RDI to the handoff root. The boot processor identity is reported in BPIR and MUST match the APIC ID obtained using the registered CPUID topology/ID selection rule, with the x2APIC MSR fallback defined by the ABI design.
 
-No other general-purpose register may be assumed to contain a useful value. The candidate ABI defines a non-returning jump, no return address, and leaves all registers other than explicitly assigned inputs/state unspecified; exact clobber rules remain subject to architecture-manual review.
+The transfer is a non-returning jump with no return address or synthetic call frame. RDI, RSP, RIP, RFLAGS, and the EPD-described control/descriptor state are defined; all other general-purpose registers are unspecified. At the first kernel instruction RFLAGS MUST equal 0x2 and RSP MUST be 16-byte aligned. The complete field layout and state invariants are specified by the [x86_64 Entry ABI Supplement](x86_64-entry-abi.md).
 
 ### 5.4. Stack
 
@@ -131,7 +131,7 @@ The stack resource must be described in the Memory and Resource Model. A kernel 
 
 The initial interoperable profile requires maskable external interrupts disabled at entry (the architectural IF state). This does not mask NMI, machine-check conditions, or other non-maskable events. A producer must not promise that NMI cannot occur; it must describe any platform-specific NMI routing or handling constraints that it can establish. The kernel must provide a safe early path for architecturally possible non-maskable events before relying on normal interrupt infrastructure.
 
-The producer must describe relevant pending-event or routing constraints when known. The initial profile requires all 32 architectural exception vectors to be valid present 64-bit gates with mapped executable targets and a valid early stack; IST use is forbidden. NMI is delivered through vector 2 and machine check through vector 18, subject to platform-specific routing. The platform binding must identify any NMI/MCE authority outside the local IDT and guarantee its lifetime. The kernel must not interpret IF=0 as masking NMI or machine check. Any non-zero TR selector must identify a valid TSS descriptor. The kernel must install its own IDT and descriptor/TSS state before enabling external interrupts or relying on privilege transitions.
+The producer must describe relevant pending-event or routing constraints when known. The initial profile requires all 32 exception vectors (0 through 31) to be valid present 64-bit gates with mapped executable targets and a valid early stack; IST use is forbidden. The IDT limit is at least 511 (512 bytes total) and IDTR_LIMIT+1 is a multiple of 16. NMI is delivered through vector 2 and machine check through vector 18, subject to platform-specific routing. The platform binding must identify any NMI/MCE authority outside the local IDT and guarantee its lifetime. The kernel must not interpret IF=0 as masking NMI or machine check. Any non-zero TR selector must identify a valid TSS descriptor. The kernel must install its own IDT and descriptor/TSS state before enabling external interrupts or relying on privilege transitions.
 
 ### 5.6. Descriptor tables and segmentation
 
