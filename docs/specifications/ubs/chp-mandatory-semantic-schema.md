@@ -98,6 +98,7 @@ Every resource extent needed to satisfy a mandatory CHP guarantee MUST be descri
 - the active entry stack and any stack whose use continues after transfer;
 - the handoff root, record storage, and referenced handoff data;
 - active translation tables and other entry-state structures required to remain valid;
+- producer-provided exception vector tables and early handler code required until the kernel installs and activates its own exception handling;
 - all required artifact payloads and their backing storage;
 - reservations and non-RAM ranges whose omission could make a range offered as allocatable unsafe.
 
