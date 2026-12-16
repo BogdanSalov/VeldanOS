@@ -66,11 +66,11 @@ The requirement to account for the handoff root, records, and referenced storage
 **Severity:** Critical for interoperability; not an architectural feasibility defect.  
 **Affected documents:** All UBS documents.
 
-The CHP intentionally defers root and record layouts, primitive widths, byte order, reference encoding, exact field schemas, numeric identifiers, register conventions, and hard limits. Therefore it is not possible to write two independent interoperable binary implementations from the current text alone.
+The normative CHP semantic baseline intentionally defers root and record layouts, primitive widths, byte order, reference encoding, binary field layouts, numeric identifiers, register conventions, and hard limits. Therefore it is not possible to write two independent interoperable binary implementations from the current text alone.
 
 **Required rule:** Keep the semantic profile separate from the ABI. The ABI must normatively define every field, size, alignment, reference, limit, compatibility rule, and entry register before claiming binary interoperability.
 
-**Disposition:** This is an explicit remaining blocker, not something to conceal with prose changes.
+**Disposition:** Semantic closure is complete and recorded in [CHP Semantic Closure Review](semantic-closure-review.md). The binary interoperability blocker remains until the ABI and conformance suite are specified and tested.
 
 ### F-06 — The corpus mixes normative rules and design rationale
 
