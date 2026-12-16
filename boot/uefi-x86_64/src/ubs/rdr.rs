@@ -196,27 +196,152 @@ fn validate(r: &ResourceDescription<'_>) -> Result<(), RdrError> {
         6 if !matches!(r.release_event,4|5) => return Err(RdrError::InvalidLifetime),
         _ => {}
     }
-    validate_attributes(r.attributes)?;
+    validate_attributes(r)?;
     validate_relationships(r.relationships, r.resource_id)?;
+    let release_authorities = r.relationships.chunks_exact(RDR_RELATIONSHIP_SIZE)
+        .filter(|entry| g16(entry, 8) == 6).count();
+    if (r.lifetime_class == 6 && r.release_event == 5 && release_authorities != 1)
+        || ((r.lifetime_class != 6 || r.release_event != 5) && release_authorities != 0) {
+        return Err(RdrError::InvalidLifetime);
+    }
     Ok(())
 }
 
-fn validate_attributes(b:&[u8])->Result<(),RdrError>{
-    let mut o=0usize; let mut prev=0u16; let mut count=0usize;
-    while o<b.len(){
-        count+=1; if count>4096 || b.len()-o<8{return Err(RdrError::InvalidAttributes);}
-        let k=g16(b,o); let f=g16(b,o+2); let n=g32(b,o+4) as usize;
-        if k==0 || k<prev || f&!1!=0 || k==prev && k!=11
-            || (14..=0x7fff).contains(&k) || k>=0x8000 && f&1!=0 {
+fn validate_attributes(r: &ResourceDescription<'_>) -> Result<(), RdrError> {
+    let b = r.attributes;
+    let mut o = 0usize;
+    let mut prev = 0u16;
+    let mut count = 0usize;
+    let mut artifact_ids = [0u64; RDR_MAX_VARIABLE_ENTRIES];
+    let mut artifact_count = 0usize;
+    let mut subsystem_count = 0usize;
+    let mut future_owner_count = 0usize;
+    let mut has_max_address = false;
+    let mut has_suballocation_alignment = false;
+    while o < b.len() {
+        count += 1;
+        if count > RDR_MAX_VARIABLE_ENTRIES || b.len() - o < 8 {
             return Err(RdrError::InvalidAttributes);
         }
-        let raw=8usize.checked_add(n).ok_or(RdrError::SizeOverflow)?;
-        let extent=align8(raw).ok_or(RdrError::SizeOverflow)?;
-        let end=o.checked_add(extent).ok_or(RdrError::SizeOverflow)?;
-        if end>b.len() || b[o+raw..end].iter().any(|v|*v!=0){return Err(RdrError::InvalidAttributes);}
-        let expected=match k{1|3|4|5|7|10=>Some(2),6=>Some(4),8|9|11=>Some(8),12=>Some(16),13=>Some(48),2=>return Err(RdrError::InvalidAttributes),_=>None};
-        if expected.is_some_and(|v|v!=n) || matches!(k,11|12|13)&&f&1==0{return Err(RdrError::InvalidAttributes);}
-        prev=k;o=end;
+        let k = g16(b, o);
+        let f = g16(b, o + 2);
+        let n = g32(b, o + 4) as usize;
+        if k == 0 || k < prev || f & !1 != 0 || k == prev && k != 11
+            || (14..=0x7fff).contains(&k) || k >= 0x8000 && f & 1 != 0 {
+            return Err(RdrError::InvalidAttributes);
+        }
+        let raw = 8usize.checked_add(n).ok_or(RdrError::SizeOverflow)?;
+        let extent = align8(raw).ok_or(RdrError::SizeOverflow)?;
+        let end = o.checked_add(extent).ok_or(RdrError::SizeOverflow)?;
+        if end > b.len() || b[o + raw..end].iter().any(|v| *v != 0) {
+            return Err(RdrError::InvalidAttributes);
+        }
+        let expected = match k {
+            1 | 3 | 4 | 5 | 7 | 10 => Some(2),
+            6 => Some(4),
+            8 | 9 | 11 => Some(8),
+            12 => Some(16),
+            13 => Some(48),
+            2 => return Err(RdrError::InvalidAttributes),
+            _ => None,
+        };
+        if expected.is_some_and(|v| v != n) || matches!(k, 11 | 12 | 13) && f & 1 == 0 {
+            return Err(RdrError::InvalidAttributes);
+        }
+        match k {
+            8 => {
+                has_suballocation_alignment = true;
+                let alignment = g64(b, o + 8);
+                if alignment == 0 || r.resource_kind != 1 {
+                    return Err(RdrError::InvalidAttributes);
+                }
+            }
+            9 => {
+                has_max_address = true;
+                let max_address = g64(b, o + 8);
+                if r.locator_kind != 1 || r.address_space_id == 0
+                    || max_address <= r.locator_base {
+                    return Err(RdrError::InvalidAttributes);
+                }
+            }
+            11 => {
+                let id = g64(b, o + 8);
+                if id == 0 || artifact_count != 0 && id <= artifact_ids[artifact_count - 1] {
+                    return Err(RdrError::InvalidAttributes);
+                }
+                artifact_ids[artifact_count] = id;
+                artifact_count += 1;
+            }
+            12 => {
+                subsystem_count += 1;
+                if g32(b, o + 8) == 0 || g16(b, o + 12) == 0
+                    || g16(b, o + 14) != 0 || g64(b, o + 16) == 0 {
+                    return Err(RdrError::InvalidAttributes);
+                }
+            }
+            13 => {
+                future_owner_count += 1;
+                let state = g16(b, o + 8);
+                let owner_kind = g16(b, o + 10);
+                let event = g16(b, o + 12);
+                let sharing = g16(b, o + 14);
+                let owner_id = g64(b, o + 16);
+                let access = g32(b, o + 24);
+                let authority_kind = g16(b, o + 28);
+                let authority_id = g64(b, o + 32);
+                let contract_registry = g32(b, o + 40);
+                let contract_version = g16(b, o + 44);
+                let contract_id = g64(b, o + 48);
+                if state > 4 || sharing > 5 || owner_kind > 6
+                    || authority_kind == 0 || authority_kind > 6 || authority_id == 0
+                    || g16(b, o + 30) != 0 || g16(b, o + 46) != 0
+                    || access & !0x7f != 0 {
+                    return Err(RdrError::InvalidAttributes);
+                }
+                match state {
+                    0 if owner_kind != 0 || owner_id != 0 || sharing != 0 || access != 0 =>
+                        return Err(RdrError::InvalidAttributes),
+                    1 if owner_kind != 5 || owner_id != 0 =>
+                        return Err(RdrError::InvalidAttributes),
+                    2 if owner_kind == 0 || owner_kind == 5 || owner_id == 0 =>
+                        return Err(RdrError::InvalidAttributes),
+                    3 if !matches!(owner_kind, 2..=4 | 6) || owner_id == 0 =>
+                        return Err(RdrError::InvalidAttributes),
+                    4 if owner_kind == 0 || owner_id == 0 =>
+                        return Err(RdrError::InvalidAttributes),
+                    _ => {}
+                }
+                if sharing == 1 && access & 2 != 0
+                    || access & 4 != 0 && r.resource_kind != 1
+                    || access & 0x10 != 0
+                        && (r.resource_kind != 1 || r.classification != 1 || state != 1)
+                    || access & 0x20 != 0
+                        && (state != 1 || !matches!(r.lifetime_class, 2..=6))
+                    || event == 0 || (7..=0x7fff).contains(&event) {
+                    return Err(RdrError::InvalidAttributes);
+                }
+                if matches!(event, 1 | 2) {
+                    if contract_registry != 0 || contract_version != 0 || contract_id != 0 {
+                        return Err(RdrError::InvalidAttributes);
+                    }
+                } else if !(3..=6).contains(&event)
+                    || contract_registry == 0 || contract_version == 0 || contract_id == 0 {
+                    return Err(RdrError::InvalidAttributes);
+                }
+            }
+            _ => {}
+        }
+        prev = k;
+        o = end;
+    }
+    if has_max_address && r.locator_kind != 1
+        || has_suballocation_alignment && r.resource_kind != 1
+        || future_owner_count > 1 || subsystem_count > 1
+        || (r.lifetime_class == 4) != (artifact_count != 0)
+        || (r.lifetime_class == 5) != (subsystem_count == 1)
+        || (r.lifetime_class != 4 && artifact_count != 0)
+        || (r.lifetime_class != 5 && subsystem_count != 0) {
+        return Err(RdrError::InvalidAttributes);
     }
     Ok(())
 }
