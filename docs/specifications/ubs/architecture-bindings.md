@@ -67,7 +67,7 @@ Each architecture binding should define the following areas:
 14. Architecture-specific resource and security metadata.
 15. Validation requirements and failure behavior.
 
-The final binary ABI must assign exact encodings and register conventions. Until that work is completed, references to logical register roles in this document are descriptive rather than normative assignments.
+The candidate encodings and register conventions are proposed in [UBS Binary ABI Design](abi-design.md): RDI for x86_64 root, X0 for AArch64 root, and a0/a1 for RISC-V64 root/hart identity. These remain draft values until architecture-manual review, independent interoperability tests, and ABI freeze; semantic requirements in this document remain normative.
 
 ## 4. Common entry contract
 
@@ -219,7 +219,7 @@ All other register contents are unspecified unless explicitly guaranteed.
 
 ### 6.5. Stack
 
-The stack must be valid, writable, and mapped. The candidate ABI requires a 16-byte-aligned SP at the first kernel instruction and defines a non-returning transfer with no synthetic call frame; other general-purpose registers, including LR, are unspecified unless separately guaranteed.
+The stack must be valid, writable, and mapped. The candidate ABI requires a 16-byte-aligned SP at the first kernel instruction, with SPSel selecting SP_ELx, and defines a non-returning transfer with no synthetic call frame; other general-purpose registers, including LR, are unspecified unless separately guaranteed.
 
 The kernel must not rely on a firmware exception stack or an undocumented stack belonging to an earlier boot stage.
 
