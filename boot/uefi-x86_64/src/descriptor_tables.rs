@@ -24,10 +24,14 @@ pub enum DescriptorError {
 }
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
+#[repr(C, align(16)))]
+pub struct AlignedTss(pub [u8; TSS_SIZE]);
+
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
 #[repr(C, align(16))]
 pub struct EarlyDescriptorTables {
     pub gdt: [u64; 4],
-    pub tss: [u8; TSS_SIZE],
+    pub tss: AlignedTss,
     pub idt: [[u8; IDT_ENTRY_SIZE]; IDT_ENTRY_COUNT],
 }
 
@@ -59,14 +63,14 @@ impl EarlyDescriptorTables {
         }
 
         let mut result = Self {
-            gdt: [0; 4], tss: [0; TSS_SIZE],
+            gdt: [0; 4], tss: AlignedTss([0; TSS_SIZE]),
             idt: [[0; IDT_ENTRY_SIZE]; IDT_ENTRY_COUNT],
         };
         result.gdt[1] = KERNEL_CODE_DESCRIPTOR;
         result.gdt[2] = encode_tss_low(tss_address);
         result.gdt[3] = (tss_address >> 32) & 0xFFFF_FFFF;
 
-        write_u64(&mut result.tss, 0x04, entry_stack.top().unwrap());
+        write_u64(&mut result.tss.0, 0x04, entry_stack.top().unwrap());
         for (offset, stack) in [0x24usize, 0x2C, 0x34, 0x3C].into_iter().zip(ist_stacks) {
             write_u64(&mut result.tss, offset, stack.top().unwrap());
         }
@@ -158,8 +162,8 @@ mod tests {
         assert_eq!(t.gdt[1], KERNEL_CODE_DESCRIPTOR);
         assert_eq!((t.gdt[2] >> 40) & 0xFF, 0x89);
         assert_eq!(t.gdt[2] & 0xFFFF, 0x67);
-        assert_eq!(u64::from_le_bytes(t.tss[4..12].try_into().unwrap()), entry.top().unwrap());
-        assert_eq!(u16::from_le_bytes(t.tss[0x66..0x68].try_into().unwrap()), 0x68);
+        assert_eq!(u64::from_le_bytes(t.tss.0[4..12].try_into().unwrap()), entry.top().unwrap());
+        assert_eq!(u16::from_le_bytes(t.tss.0[0x66..0x68].try_into().unwrap()), 0x68);
     }
     #[test]
     fn builds_idt_with_fixed_ist_assignments() {
@@ -190,3 +194,9 @@ mod tests {
         assert_eq!((t.gdt[2] >> 40) & 0xFF, 0x8B);
     }
 }
+
+const _: () = {
+    assert!(core::mem::offset_of!(EarlyDescriptorTables, gdt) % 8 == 0);
+    assert!(core::mem::offset_of!(EarlyDescriptorTables, tss) % 16 == 0);
+    assert!(core::mem::offset_of!(EarlyDescriptorTables, idt) % 16 == 0);
+};
