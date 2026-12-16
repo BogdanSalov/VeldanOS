@@ -16,7 +16,7 @@ This crate is the native UEFI application and initial UBS producer for x86_64.
 - Bounded in-memory PE32+ parser for the executing UEFI image, deriving page-granular RX/RO/RW identity mappings from section characteristics; malformed, unaligned, overlapping, and W^X sections are rejected.
 - Bounded transition mapping inventory sized for the maximum supported PE section and ELF PT_LOAD counts, plus transition stacks and descriptor tables (256 entries).
 - Fixed-point page-table arena sizing that includes the arena's own identity mapping; the UEFI entry path allocates, reserves, and populates a four-level hierarchy without activating CR3.
-- Read-only CPU paging checks: long-mode paging must already be active, CR4.LA57 must be clear for the four-level builder, NX must be supported and EFER.NXE already enabled, and every mapped physical extent must fit the CPUID-reported physical-address width. Active AMD SME and Intel TME are rejected until a platform address/memory-type binding exists. The loader does not modify EFER, CR4, or CR3.
+- Observational x86_64 machine-state snapshot for CR0/2/3/4, EFER, RFLAGS, GDTR/IDTR, segment/TR/LDTR selectors, PAT, FS/GS bases, and debug registers; decoded helpers expose paging, WP, LMA, NXE, LA57, and FRED state. Capture is explicitly a snapshot of the current loader context, not proof of the eventual kernel-entry state.\n- Read-only CPU paging checks: long-mode paging must already be active, CR4.LA57 must be clear for the four-level builder, NX must be supported and EFER.NXE already enabled, and every mapped physical extent must fit the CPUID-reported physical-address width. Active AMD SME and Intel TME are rejected until a platform address/memory-type binding exists. The loader does not modify EFER, CR4, or CR3.
 - UEFI Loaded Image protocol integration that inventories and reserves the loader image sections in the transition plan.
 - Active firmware RSP discovery against the captured UEFI memory map; the complete containing BootServicesData descriptor is retained and mapped RW because UEFI does not publish exact stack bounds.
 - Thirty-two COFF-compatible terminal assembly exception stubs, with vector-ordered handler-address export.
@@ -46,10 +46,10 @@ Cargo's incremental compilation is used automatically. The image target requires
 5. ~~Add a standalone four-level page-table construction primitive.~~
 6. ~~Add normalized GDT/TSS/IDT data construction and terminal assembly exception stubs.~~
 7. ~~Discover and inventory the executing UEFI PE image, and add its section mappings and reservations to the transition plan.~~
-8. Complete inventory of the active firmware stack, firmware/system-table dependencies, page-table arena, and final handoff buffers; integrate page-table mappings only after the full transition-resource plan is closed.
-9. Add a formally specified relocation policy.
-10. Discover UEFI memory and GOP state; preserve loader allocations.
-11. Build and validate all seven mandatory CHP record types and root framing.
-12. Obtain the final UEFI memory map and call ExitBootServices.
-13. Establish exact x86_64 entry state and transfer control to Auren.
-14. Add QEMU/OVMF integration and malformed-input tests.
+8. ~~Add observational capture of the current x86_64 machine state.~~\n9. Complete inventory of the active firmware stack, firmware/system-table dependencies, page-table arena, and final handoff buffers; integrate page-table mappings only after the full transition-resource plan is closed.
+10. Add a formally specified relocation policy.
+11. Discover UEFI memory state and preserve loader allocations; GOP/framebuffer remains optional under the base profile.
+12. Build and validate all seven mandatory CHP record types and root framing.
+13. Obtain the final UEFI memory map and call ExitBootServices.
+14. Establish exact x86_64 entry state and transfer control to Auren.
+15. Add QEMU/OVMF integration and malformed-input tests.
