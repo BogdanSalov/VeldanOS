@@ -158,7 +158,7 @@ pub fn validate_chp_core_record_set(records: &[RecordView<'_>]) -> Result<(), Re
     for record in records {
         if (1..=7).contains(&record.type_id) {
             if record.schema_major != 1 || record.schema_minor != 0 { return Err(RecordParseError::UnsupportedCoreSchema); }
-            if record.type_id != 5 && record.flags & RECORD_FLAG_CRITICAL == 0 { return Err(RecordParseError::NonCriticalMandatoryRecord); }
+            if record.type_id != 5 && record.type_id != 7 && record.flags & RECORD_FLAG_CRITICAL == 0 { return Err(RecordParseError::NonCriticalMandatoryRecord); }
             counts[record.type_id as usize] += 1;
         } else if record.flags & RECORD_FLAG_CRITICAL != 0 { return Err(RecordParseError::UnsupportedCriticalRecord); }
     }
