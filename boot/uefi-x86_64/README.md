@@ -15,6 +15,7 @@ This crate is the native UEFI application and initial UBS producer for x86_64.
 - Allocation-free GDT/TSS/IDT data builder with 16-byte-aligned TSS and IDT storage.
 - Bounded in-memory PE32+ parser for the executing UEFI image, deriving page-granular RX/RO/RW identity mappings from section characteristics; malformed, unaligned, overlapping, and W^X sections are rejected.
 - UEFI Loaded Image protocol integration that inventories and reserves the loader image sections in the transition plan.
+- Active firmware RSP discovery against the captured UEFI memory map; the complete containing BootServicesData descriptor is retained and mapped RW because UEFI does not publish exact stack bounds.
 - Thirty-two COFF-compatible terminal assembly exception stubs, with vector-ordered handler-address export.
 
 The firmware entry point locates and reads `\\EFI\\VeldanOS\\AUREN.ELF` from the same filesystem as BOOTX64.EFI, validates its ELF64 headers and program headers, then builds a strict load plan. The first policy accepts only ET_EXEC with identity-linked PT_LOAD segments; ET_DYN, PT_INTERP, PT_DYNAMIC, writable-executable segments, unaligned segments, and overlapping page ranges are rejected.
