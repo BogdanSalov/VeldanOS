@@ -111,7 +111,7 @@ The binding must describe or guarantee relevant state including:
 - whether protection mechanisms such as SMEP, SMAP, or related facilities are enabled;
 - whether PCID or other translation features affect the active context.
 
-A feature being supported by the processor is not the same as that feature being enabled. Capability and active-state reporting must remain separate.
+A feature being supported by the processor is not the same as that feature being enabled. Capability and active-state reporting must remain separate. For both initial x86_64 profiles the producer MUST enter with CET/shadow-stack disabled (CR4.CET clear and IA32_U_CET/IA32_S_CET zero where implemented), protection keys disabled (CR4.PKE/PKS clear, PKRU/PKRS zero where implemented), FS_BASE/GS_BASE/KERNEL_GS_BASE zero, DR0-DR3 zero, and DR7 zero. DR6 status causes MUST be cleared while architecturally fixed bits retain their required values. These constraints are part of the baseline profile, not optional recommendations. A future profile that enables any such facility must explicitly describe its state and kernel obligations. For encrypted-memory systems, the platform binding must define how encryption attributes affect physical addresses and RDR extents; host-private encryption metadata must never be exposed to a guest.
 
 ### 5.3. Entry point and handoff discovery
 
@@ -131,7 +131,7 @@ The stack resource must be described in the Memory and Resource Model. A kernel 
 
 The initial interoperable profile requires maskable external interrupts disabled at entry (the architectural IF state). This does not mask NMI, machine-check conditions, or other non-maskable events. A producer must not promise that NMI cannot occur; it must describe any platform-specific NMI routing or handling constraints that it can establish. The kernel must provide a safe early path for architecturally possible non-maskable events before relying on normal interrupt infrastructure.
 
-The producer must describe relevant pending-event or routing constraints when known.
+The producer must describe relevant pending-event or routing constraints when known. The initial profile requires all 32 architectural exception vectors to be valid present 64-bit gates with mapped executable targets and a valid early stack; IST use is forbidden. NMI is delivered through vector 2 and machine check through vector 18, subject to platform-specific routing. The platform binding must identify any NMI/MCE authority outside the local IDT and guarantee its lifetime. The kernel must not interpret IF=0 as masking NMI or machine check.
 
 The producer must provide a valid early IDT covering the architectural exception vectors and mapped executable handlers until the kernel installs its own. The initial profile requires the first 32 IDT gates to be present and valid, with no inherited IST-stack dependency; any non-zero TR selector must identify a valid TSS descriptor. IF=0 does not mask NMI or machine-check events. The kernel must install its own IDT and descriptor/TSS state before enabling external interrupts or relying on privilege transitions.
 
@@ -190,7 +190,7 @@ The binding must identify:
 - whether lower or higher exception levels remain available to the kernel;
 - whether the kernel is expected to manage EL2 or rely on a hypervisor.
 
-The availability of EL2, EL3, Secure state, or Realm-related features is platform-dependent. A capability must not be treated as an active execution context.
+The availability of EL2, EL3, Secure state, or Realm-related features is platform-dependent. A capability must not be treated as an active execution context. The initial EL2 profiles are explicitly non-VHE: HCR_EL2.E2H=0 and HCR_EL2.TGE=0, with the non-VHE EL2 stage-1 regime. They do not support EL2&0/VHE semantics. EL2 stage-1 translation uses TTBR0_EL2; a profile must not assume an EL2 TTBR1 regime. HCR_EL2.VM must be clear and stage-2 translation inactive. The same control restrictions apply to EL2 MMU-off entry. Any future VHE or EL2&0 support requires a separate entry-profile ID and explicit translation/exception semantics.
 
 ### 6.3. Address translation
 
@@ -205,7 +205,7 @@ For an MMU-enabled profile, the binding must provide enough information to estab
 - whether the kernel image and handoff are mapped and with what access permissions;
 - relevant cacheability and shareability attributes.
 
-The candidate EPD layout represents the active translation regime, root address, granule, and every RDR resource backing the active translation structures. For a guest entering at EL1, it describes guest-visible stage-1 tables in guest-physical space only; hypervisor-private stage-2 tables and EL2 registers are not exposed as guest resources. For bare-metal EL1 or EL2 entry, the selected profile describes the corresponding stage-1 regime. This description is sufficient to validate the entry mappings but does not require the consumer to adopt the producer's page tables; the kernel may establish its own translation regime after safely entering.
+The candidate EPD layout represents the active translation regime, root address, granule, and every RDR resource backing the active translation structures. For a guest entering at EL1, it describes guest-visible stage-1 tables in guest-physical space only; hypervisor-private stage-2 tables and EL2 registers are not exposed as guest resources. The guest profile must additionally report the IPA width selected by the hypervisor's stage-2 regime through the EPD GUEST_PHYSICAL_ADDRESS_BITS field. That value must come from a defined hypervisor/virtual-platform contract; an EL1 guest must not attempt to read VTCR_EL2 or infer IPA width from TCR_EL1.IPS. Guest-visible resources and stage-1 tables must fit within the declared IPA width. The field is zero outside guest entry. For bare-metal EL1 or EL2 entry, the selected profile describes the corresponding stage-1 regime. This description is sufficient to validate the entry mappings but does not require the consumer to adopt the producer's page tables; the kernel may establish its own translation regime after safely entering.
 
 The initial interoperable design should favor an explicit MMU state and a kernel-owned transition path. A producer must not imply that its page tables are suitable for long-term kernel operation.
 
@@ -227,7 +227,7 @@ The kernel must not rely on a firmware exception stack or an undocumented stack 
 
 The binding must define the expected DAIF mask state and describe relevant exception routing and vector-base assumptions.
 
-The initial interoperable profile requires IRQ and FIQ to be masked at entry. DAIF masking does not disable synchronous exceptions, SError, or all debug events. The producer must document exception classes that may still be delivered or routed to another exception level; the kernel must establish safe vectors and stacks for the exceptions it may receive.
+The initial interoperable profile requires IRQ and FIQ to be masked at entry. DAIF masking does not disable synchronous exceptions, SError, or all debug events. All 16 architectural vector slots in the active 2 KiB VBAR_ELx table must contain valid branch/handler entries for the selected current-EL and SPx/SP0 groups, with executable mapped targets. The producer must document the routing of SError and debug exceptions, including any higher-EL authority that retains them; the kernel must establish safe vectors and stacks for every event that can reach the current EL.
 
 The producer must provide a valid 2 KiB-aligned VBAR_ELx vector table with mapped executable handlers until the kernel installs its own vectors. DAIF masking does not prevent synchronous exceptions or all SError/debug events. The kernel must install its own vector table and exception stacks before unmasking exception classes; it must not depend on a firmware vector table remaining valid.
 
@@ -306,9 +306,9 @@ The kernel must not reuse a firmware or boot-stage stack without an explicit own
 
 The binding must describe relevant `sstatus`, `sie`, `sip`, `stvec`, delegation, and virtualization assumptions that affect entry. For M-mode profiles, the corresponding machine-level state must be specified separately.
 
-The initial S-mode profile MUST require sstatus.SIE clear at entry; the initial M-mode profile MUST require mstatus.MIE clear. The producer must report the actual delegation state (medeleg/mideleg when implemented) and document whether relevant events are delegated to the current privilege level or remain routed to a higher privilege/platform authority.
+The initial S-mode profile MUST require sstatus.SIE clear and sie=0 at entry; the initial M-mode profile MUST require mstatus.MIE clear and mie=0. The producer must report the actual delegation state (medeleg/mideleg when implemented) and document whether relevant events are delegated to the current privilege level or remain routed to a higher privilege/platform authority. For S-mode, medeleg/mideleg are machine-level CSRs and cannot be read by S-mode code: an M-mode producer or other machine-privileged component must capture their actual values before mret and transport them unchanged to the S-mode producer. An S-mode-only shim must not fabricate zero or claim this profile without that captured state. The BCR producer/provenance fields identify the observation source but do not confer trust. If the platform cannot provide the values, it must use a separately registered profile with an explicit alternative delegation contract. For M-mode entry, mstatus.MPRV MUST be zero and mstatus.MPP MUST equal M (3), preventing inherited lower-privilege effective data accesses. The platform binding must guarantee PMP/PMA access to all mandatory kernel, stack, handoff, and trap-handler resources; for S-mode this guarantee must be established by the M-mode authority when PMP controls access.
 
-The producer must provide a valid Direct-mode stvec/mtvec base with a mapped executable handler until the kernel installs its own trap vector. Global interrupt masking does not prevent synchronous exceptions or all platform-routed events. The kernel must establish its own trap vector and interrupt policy before enabling interrupts; it must not depend on a firmware trap handler unless an explicit platform service profile requires it.
+The producer must provide a valid Direct-mode stvec/mtvec base with a mapped executable synchronous-exception handler until the kernel installs its own trap vector. The base must be 4-byte aligned and executable. In the initial profiles, SIE/MIE and the individual current-level interrupt-enable register (sie/mie) are zero; pending bits may remain set but must not be delivered before the kernel installs its trap policy. Global interrupt masking does not prevent synchronous exceptions or all platform-routed events. Delegated events must have a valid current-level handler; non-delegated events must have an identified higher-level/platform authority with a valid handler and resource-lifetime contract. The kernel must establish its own trap vector and interrupt policy before enabling interrupts; it must not depend on a firmware trap handler unless an explicit platform service profile requires it.
 
 ### 7.7. Memory ordering and cache coherence
 
@@ -322,7 +322,7 @@ The producer must ensure that the kernel image and handoff writes are visible to
 
 The binding must describe the implemented and enabled state of floating-point and vector extensions, including relevant status fields and context-management expectations. In particular, extension presence, current privilege-level access, and whether the initial register state is valid for use must be reported separately.
 
-The initial conservative profile should require the kernel to establish its own policy and initialize state before using optional floating-point or vector facilities. Vector length and state size must be represented as capabilities where the vector extension is available.
+The initial conservative profile requires FS and VS status fields to be Off (0) for every implemented F/D/V extension at entry; absent extensions have zero corresponding status fields. The kernel must establish its own policy and initialize state before using optional floating-point or vector facilities. Vector length and state size must be represented as capabilities where the vector extension is available.
 
 ### 7.9. Hart identity and secondary harts
 
@@ -334,7 +334,13 @@ Secondary-hart startup may use SBI, a platform-specific mechanism, a firmware-me
 
 A generic UBS consumer must not assume that SBI is available unless the selected platform profile explicitly declares it.
 
-### 7.10. Validation
+### 7.10. ISA profile and memory-access baseline
+
+The UBS ISA_PROFILE_ID registry is distinct from RISC-V architectural encodings: 1 RV64I_M_MODE_BASE, 2 RV64I_S_MODE_BASE, 3 RVA20S64, 4 RVA22S64, 5 RVA23S64, 6 RVA20U64, 7 RVA22U64, and 8 RVA23U64. The S64 and U64 families MUST NOT be interchanged. S-mode kernel entry must use the baseline S-mode value or an S-capable RVA profile; U-profile values do not guarantee supervisor mode or supervisor extensions. M-mode entry must use the M-mode baseline or a separately registered M-mode profile.
+
+For the initial M-mode profile, mstatus.MPRV must be zero and mstatus.MPP must be M (3). The platform binding must guarantee that PMP/PMA permissions permit access to every mandatory kernel, handoff, stack, translation, and trap-handler resource. An RDR declaration alone does not override PMP/PMA denial. For S-mode entry, the M-mode authority must establish the corresponding PMP permissions and retain them until the kernel has installed its own memory-protection policy.
+
+### 7.11. Validation
 
 The consumer must validate privilege mode, translation mode, addressability, stack alignment, interrupt and delegation assumptions, required ISA extensions, and the boot-hart identity before relying on the handoff.
 
