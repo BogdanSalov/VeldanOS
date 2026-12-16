@@ -61,3 +61,10 @@ Cargo's incremental compilation is used automatically. The image target requires
 ### UBS Resource Description Record encoder
 
 `ubs::rdr` now emits the candidate ABI 1.0 RDR fixed payload (112 bytes) behind the common 24-byte record header. It validates bounded TLV and relationship-array framing, reserved bits, locator arithmetic, basic ownership/access/lifetime combinations, and exact little-endian field offsets. The caller supplies already encoded attribute and relationship bytes; registry-specific semantics, cross-record resource-ID resolution, alias/overlap graph validation, mandatory resource inventory construction, and effective x86 cache-policy derivation remain separate required work. This encoder alone does not establish CHP conformance or enable kernel handoff.
+
+
+### UBS Memory/Resource Inventory Descriptor encoder
+
+The `ubs::mrid` module emits the critical candidate ABI 1.0 MRID record: the 40-byte fixed payload and canonical 40-byte coverage entries. It validates classification registry identity, unreported-range policy, coverage count, supported common enum ranges, checked bounded-range endpoints, canonical ordering, duplicate/full-space constraints, and overlap rejection. Reserved bytes and flags are emitted as zero.
+
+The encoder requires callers to supply explicit coverage claims; it does not infer a machine-wide physical address space or completeness from the UEFI memory map. Cross-record validation (exactly one MRID, RDR containment in exactly one matching coverage scope, registry resolution, and global resource overlap/relationship checks) remains required before the records can form a conforming handoff.
