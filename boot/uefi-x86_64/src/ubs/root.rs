@@ -85,7 +85,7 @@ impl HandoffRoot {
 pub enum RootValidateError {
     TruncatedRoot, InvalidMagic, UnsupportedAbi, InvalidRootFlags, InvalidExtent,
     UnsupportedProfile, UnsupportedChp, UnsupportedArchitecture, InvalidEntryProfile,
-    RecordStream(super::record::RecordParseError), EntryProfileMismatch,
+    RecordStream(super::record::RecordParseError), CoreSemantic(super::core::CoreSemanticError), EntryProfileMismatch,
 }
 
 /// Validates root framing, bounded record framing, baseline CHP cardinality,
@@ -156,6 +156,8 @@ pub fn validate_chp_handoff<'a>(
         || get32(payload,4)!=entry_id || get16(payload,8)!=entry_major || get16(payload,10)!=entry_minor {
         return Err(RootValidateError::EntryProfileMismatch);
     }
+    super::core::validate_bcr_bpir(&views[..count],architecture)
+        .map_err(RootValidateError::CoreSemantic)?;
     Ok(count)
 }
 
