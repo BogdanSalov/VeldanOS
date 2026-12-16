@@ -1,6 +1,6 @@
 # UBS Handoff Data Model
 
-**Status:** Design proposal  
+**Status:** Normative semantic model for CHP-referenced concepts; binary ABI deferred
 **Scope:** Logical model of information transferred from a boot environment to a kernel  
 **Parent specification:** [Unified Boot Specification](../ubs.md)  
 **Normative status:** Not yet frozen; this document defines proposed semantics, not a binary ABI
@@ -372,3 +372,22 @@ No implementation should treat the examples or conceptual names in this document
 ## 16. Recommended next design document
 
 The next document should be **UBS Memory and Resource Model**. It should define the semantics of memory regions, resource identity, ownership, access permissions, sharing, address spaces, lifetime, and reclamation. These concepts are prerequisites for safely specifying data references and resource-bearing records in the handoff ABI.
+
+## 17. Normative semantic requirements
+
+The exact mandatory CHP object schemas are defined in [CHP Mandatory Semantic Schema](chp-mandatory-semantic-schema.md).
+
+- **UBS-HO-001:** A handoff MUST have exactly one root identifying the contract/profile revisions, architecture binding, entry profile, bounded extent, and record inventory.
+- **UBS-HO-002:** Every record MUST have an unambiguous type, schema revision, unique handoff-local identity, bounded extent, and criticality.
+- **UBS-HO-003:** Identity MUST NOT be inferred from record order, address, or enumeration position.
+- **UBS-HO-004:** Every reference MUST define its target category and address-space interpretation; required references MUST resolve to a compatible target within bounds.
+- **UBS-HO-005:** A reference MUST NOT grant access, ownership, or reclamation rights.
+- **UBS-HO-006:** Unknown non-critical records MAY be skipped only when framing permits safe traversal and no mandatory invariant depends on them. Unknown critical records MUST cause rejection.
+- **UBS-HO-007:** Unsupported schema revisions MUST follow an explicit compatibility rule; forward compatibility MUST NOT be assumed.
+- **UBS-HO-008:** The producer MUST stop mutating the snapshot before transfer and preserve referenced data for its declared lifetime.
+- **UBS-HO-009:** Consumers MUST validate root bounds, framing, identity/cardinality, and references before semantic use or dereferencing.
+- **UBS-HO-010:** Unknown, unavailable, not-applicable, and partial states MUST remain distinct wherever safety or interpretation depends on them.
+- **UBS-HO-011:** External data MUST have bounded typed location and explicit address-space, ownership, access, and lifetime semantics.
+- **UBS-HO-012:** Duplicate identities, duplicate required singletons, invalid critical references, and out-of-bounds records MUST invalidate the handoff.
+
+These are logical semantics only; numeric tags, binary framing, primitive widths, and reference encoding remain ABI work.
