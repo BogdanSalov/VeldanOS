@@ -14,6 +14,32 @@ pub const ENTRIES_PER_TABLE: usize = 512;
 /// Returns true only when the processor supports NX and firmware has already
 /// enabled EFER.NXE. This routine is observational: it never changes machine
 /// state. The transition path must not install NX-bearing tables otherwise.
+/// Returns the active 48-bit paging prerequisite used by this builder:
+/// long-mode paging must be enabled and CR4.LA57 must be clear.
+pub fn four_level_paging_is_active() -> bool {
+    let cr0: u64;
+    let cr4: u64;
+    // SAFETY: reading CR0/CR4 is permitted in the ring-0 UEFI environment.
+    unsafe {
+        core::arch::asm!("mov {}, cr0", out(reg) cr0, options(nomem, nostack, preserves_flags));
+        core::arch::asm!("mov {}, cr4", out(reg) cr4, options(nomem, nostack, preserves_flags));
+    }
+    cr0 & (1 << 31) != 0 && cr4 & (1 << 12) == 0
+}
+
+/// Effective architectural physical-address width reported by CPUID.
+/// Platform-reserved encryption/KeyID bits require a separate platform
+/// contract and are intentionally not subtracted here.
+pub fn physical_address_bits() -> Option<u8> {
+    // SAFETY: CPUID is available in the x86_64 execution environment.
+    let maximum = unsafe { core::arch::x86_64::__cpuid(0x8000_0000) }.eax;
+    if maximum < 0x8000_0008 { return None; }
+    // SAFETY: the extended address-width leaf was checked above.
+    let widths = unsafe { core::arch::x86_64::__cpuid(0x8000_0008) };
+    let bits = (widths.eax & 0xff) as u8;
+    if (32..=52).contains(&bits) { Some(bits) } else { None }
+}
+
 pub fn nx_is_enabled() -> bool {
     // SAFETY: CPUID is available in the x86_64 execution environment.
     let maximum = unsafe { core::arch::x86_64::__cpuid(0x8000_0000) }.eax;
