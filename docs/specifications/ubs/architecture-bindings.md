@@ -427,9 +427,7 @@ These details must be based on the relevant architecture manuals and platform st
 
 ## 13. Status
 
-This document is an architectural design proposal. It establishes the separation and intended semantics of x86_64, AArch64, and RISC-V64 bindings. It does not define a frozen register ABI or binary handoff format.
-
-The next specification stage should define the common binary handoff ABI and then separate architecture ABI supplements, using these bindings as the semantic source of truth.
+This document defines the normative architecture-specific semantic requirements for x86_64, AArch64, and RISC-V64 CHP entry. It does not freeze exact register assignments, numeric entry-profile identifiers, machine encodings, or a binary handoff format. Those details belong to architecture ABI supplements and MUST preserve the semantic requirements in this document.
 
 ## 14. Normative architecture-binding requirements
 
