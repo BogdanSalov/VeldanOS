@@ -31,7 +31,7 @@ The planner must produce non-overlapping physical reservations, validate every r
 
 `TransitionMemoryPlan` provides a bounded ledger for up to 64 explicitly supplied live-resource ranges. Each reservation must be page-aligned, non-empty, fully contained in one descriptor, and non-overlapping with every prior reservation. It accepts explicitly identified loader and boot-services code/data extents; it rejects runtime, MMIO, unaccepted, conventional, and reserved ranges. The caller must provide actual addresses and lengths for every live resource—the ledger does not infer the running image, stack, or other allocations from descriptor types alone.
 
-The ledger is currently a library primitive and is not yet populated by `main.rs`. It does not select free pages or generate page-table mappings. A complete planner still needs to reconcile the live reservation set against the final post-allocation memory map and generate resource-specific mapping requirements.
+The ledger is now populated by `main.rs` for each page-rounded loaded kernel PT_LOAD allocation. It does not yet register the running EFI image, active stack, handoff records, descriptor tables, handlers, IST stacks, page-table arena, or final memory-map buffer. It does not select free pages or generate page-table mappings. A complete planner still needs to reconcile the full live reservation set against the final post-allocation memory map and generate resource-specific mapping requirements.
 
 ## Not implemented yet
 
