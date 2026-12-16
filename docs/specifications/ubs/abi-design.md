@@ -697,7 +697,7 @@ Candidate integrity_status values:
 | 3-0x7FFF | Reserved | MUST be rejected |
 | 0x8000-0xFFFF | Extension | Extension-defined |
 
-EVIDENCE_SUPPLIED does not mean verified, trusted, authentic, or policy-accepted. The actual evidence, subject identity, covered bytes/representation, verification result, and policy outcome belong to the Security and Trust Model and its records. KAD MUST NOT encode a boolean "trusted" assertion.
+EVIDENCE_SUPPLIED does not mean verified, trusted, authentic, or policy-accepted. The actual evidence, subject identity, covered bytes/representation, verification result, and policy outcome belong to the Security and Trust Model and its records. KAD MUST NOT encode a boolean "trusted" assertion. KAD describes the loaded runtime image: a segment marked WRITABLE may be modified after handoff only as permitted by the image format, architecture binding, and RDR WRITE authority. Integrity evidence MUST identify whether it covers the source image, loaded pre-relocation image, relocated image, or another precisely defined stage; evidence for one stage MUST NOT be assumed to cover later mutations.
 
 #### 7.10.2. Loaded segment descriptor
 
@@ -949,7 +949,7 @@ For common relationships, extension_registry_id MUST be zero. For an extension r
 6. An optional artifact failure does not invalidate the handoff unless a required dependency or selected profile makes it necessary.
 7. Artifact dependencies MUST resolve within the shared KAD/RAD artifact identity namespace and MUST obey the declared relationship semantics.
 8. A security-evidence reference MUST bind to the artifact identity and exact content stage; integrity status is not a policy verdict.
-9. Artifact bytes MUST remain immutable for the declared lifetime unless the applicable artifact/security contract explicitly defines a mutation or transformation boundary.
+9. RAD payload bytes MUST remain immutable for the declared lifetime unless the applicable artifact/security contract explicitly defines a mutation or transformation boundary. KAD runtime-image mutability is governed separately by KAD segment permissions, the executable format, architecture binding, and RDR authority.
 10. No artifact role, name, record order, or format label grants execution authority. Executable or interpreted content requires an explicit consumer policy and supported format.
 
 Before using an artifact, the consumer MUST validate the fixed payload, all offsets/counts, arrays, UTF-8 name, role and format registries, availability/requiredness/criticality agreement, representation-specific extent rules, checked arithmetic, every RDR reference, dependencies, and any required integrity policy. A malformed required RAD invalidates CHP. A malformed optional non-critical RAD may be discarded only when it is safely isolated from required references and invariants.
