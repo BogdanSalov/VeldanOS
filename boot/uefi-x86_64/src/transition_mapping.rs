@@ -1,0 +1,155 @@
+//! Explicit, bounded inventory of identity mappings for the x86_64 transition.
+//!
+//! This is a planning layer only. It does not allocate page tables or activate
+//! them. The plan is intentionally incomplete until firmware execution,
+//! handoff buffers, and all live loader dependencies are inventoried.
+
+use crate::paging::{PagePermissions, PAGE_SIZE};
+
+pub const MAX_TRANSITION_MAPPINGS: usize = 64;
+
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub enum MappingKind {
+    KernelText,
+    KernelReadOnly,
+    KernelData,
+    KernelEntryStack,
+    ExceptionStack,
+    DescriptorTables,
+    PageTableArena,
+    LoaderCode,
+    LoaderData,
+    ActiveStack,
+    HandoffData,
+}
+
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub struct Mapping {
+    pub virtual_start: u64,
+    pub physical_start: u64,
+    pub length: u64,
+    pub permissions: PagePermissions,
+    pub kind: MappingKind,
+}
+
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub enum MappingPlanError {
+    EmptyRange,
+    UnalignedRange,
+    AddressOverflow,
+    WritableExecutable,
+    InvalidPatIndex,
+    NonCanonicalVirtualRange,
+    VirtualOverlap,
+    PhysicalOverlap,
+    TooManyMappings,
+}
+
+pub struct TransitionMappingPlan {
+    entries: [Option<Mapping>; MAX_TRANSITION_MAPPINGS],
+    count: usize,
+}
+
+impl TransitionMappingPlan {
+    pub const fn new() -> Self {
+        Self { entries: [None; MAX_TRANSITION_MAPPINGS], count: 0 }
+    }
+
+    /// Adds a mapping. Physical aliases are rejected in this initial profile:
+    /// the transition map is deliberately identity-linked and one-to-one.
+    pub fn add_identity(
+        &mut self,
+        start: u64,
+        length: u64,
+        permissions: PagePermissions,
+        kind: MappingKind,
+    ) -> Result<(), MappingPlanError> {
+        if length == 0 { return Err(MappingPlanError::EmptyRange); }
+        if start % PAGE_SIZE != 0 || length % PAGE_SIZE != 0 {
+            return Err(MappingPlanError::UnalignedRange);
+        }
+        if permissions.writable && permissions.executable {
+            return Err(MappingPlanError::WritableExecutable);
+        }
+        if permissions.pat_index > 7 { return Err(MappingPlanError::InvalidPatIndex); }
+        let end = start.checked_add(length).ok_or(MappingPlanError::AddressOverflow)?;
+        if !canonical(start) || !canonical(end - 1)
+            || ((start >> 47) & 1) != (((end - 1) >> 47) & 1) {
+            return Err(MappingPlanError::NonCanonicalVirtualRange);
+        }
+        if self.count == MAX_TRANSITION_MAPPINGS {
+            return Err(MappingPlanError::TooManyMappings);
+        }
+        for prior in self.entries[..self.count].iter().flatten() {
+            let prior_end = prior.virtual_start.checked_add(prior.length)
+                .ok_or(MappingPlanError::AddressOverflow)?;
+            if start < prior_end && prior.virtual_start < end {
+                return Err(MappingPlanError::VirtualOverlap);
+            }
+        }
+        self.entries[self.count] = Some(Mapping {
+            virtual_start: start,
+            physical_start: start,
+            length,
+            permissions,
+            kind,
+        });
+        self.count += 1;
+        Ok(())
+    }
+
+    pub const fn len(&self) -> usize { self.count }
+    pub const fn is_empty(&self) -> bool { self.count == 0 }
+    pub fn mapping(&self, index: usize) -> Option<Mapping> {
+        self.entries.get(index).copied().flatten()
+    }
+}
+
+impl Default for TransitionMappingPlan {
+    fn default() -> Self { Self::new() }
+}
+
+fn canonical(address: u64) -> bool {
+    let upper = address >> 48;
+    if (address >> 47) & 1 == 0 { upper == 0 } else { upper == 0xffff }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn records_identity_mapping_and_permissions() {
+        let mut plan = TransitionMappingPlan::new();
+        plan.add_identity(0x20_0000, PAGE_SIZE, PagePermissions::READ_EXECUTE,
+            MappingKind::KernelText).unwrap();
+        let mapping = plan.mapping(0).unwrap();
+        assert_eq!(mapping.virtual_start, 0x20_0000);
+        assert_eq!(mapping.physical_start, 0x20_0000);
+        assert_eq!(mapping.permissions, PagePermissions::READ_EXECUTE);
+    }
+
+    #[test]
+    fn rejects_writable_executable_and_overlap() {
+        let mut plan = TransitionMappingPlan::new();
+        assert_eq!(plan.add_identity(0x20_0000, PAGE_SIZE,
+            PagePermissions { writable: true, executable: true, pat_index: 0 },
+            MappingKind::KernelText), Err(MappingPlanError::WritableExecutable));
+        plan.add_identity(0x20_0000, PAGE_SIZE, PagePermissions::READ_ONLY,
+            MappingKind::KernelReadOnly).unwrap();
+        assert_eq!(plan.add_identity(0x20_0000, PAGE_SIZE,
+            PagePermissions::READ_WRITE, MappingKind::KernelData),
+            Err(MappingPlanError::VirtualOverlap));
+    }
+
+    #[test]
+    fn rejects_noncanonical_and_unaligned_ranges() {
+        let mut plan = TransitionMappingPlan::new();
+        assert_eq!(plan.add_identity(0x0001_0000_0000_0000, PAGE_SIZE,
+            PagePermissions::READ_ONLY, MappingKind::LoaderData),
+            Err(MappingPlanError::NonCanonicalVirtualRange));
+        assert_eq!(plan.add_identity(0x20_0001, PAGE_SIZE,
+            PagePermissions::READ_ONLY, MappingKind::LoaderData),
+            Err(MappingPlanError::UnalignedRange));
+    }
+}
