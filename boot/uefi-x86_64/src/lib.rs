@@ -1,0 +1,6 @@
+#![no_std]
+
+//! Loader primitives for the x86_64 UEFI producer.
+//! Wire-format encoding remains separate while the UBS ABI is a design draft.
+
+pub mod elf;
