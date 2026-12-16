@@ -52,7 +52,7 @@ build() {
 
   # Cargo fingerprints dependencies and source files; unchanged crates are
   # reused automatically. Use --release for optimized artifacts.
-  cargo build --workspace --release --target "$UEFI_TARGET" -p veldan-uefi-x86_64
+  cargo build --release --target "$UEFI_TARGET" -p veldan-uefi-x86_64
   install -m 0644 "target/$UEFI_TARGET/release/BOOTX64.efi" "$EFI_ARTIFACT"
 
   # Auren is currently a no_std library scaffold, not yet a linked kernel
@@ -145,7 +145,8 @@ run_qemu() {
     exit 2
   }
 
-  mapfile -t firmware < <(find_ovmf)
+  firmware_output="$(find_ovmf)"
+  mapfile -t firmware <<< "$firmware_output"
   local vars_copy="$BUILD_DIR/OVMF_VARS.run.fd"
   mkdir -p "$BUILD_DIR"
   cp "${firmware[1]}" "$vars_copy"
