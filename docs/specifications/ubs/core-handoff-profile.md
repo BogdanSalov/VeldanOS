@@ -17,7 +17,7 @@ A **source loader** loads the kernel and transfers control under a native boot p
 
 ## 2. Scope and design principles
 
-CHP establishes only what every conforming consumer needs to safely identify the handoff, interpret the initial execution environment, locate and protect boot-time resources, and begin kernel initialization.
+CHP establishes only what every conforming consumer needs to safely identify the handoff, interpret the initial execution environment, locate and protect boot-time resources, and begin kernel initialization. The baseline profile defines one control-transfer event and one boot processor entering the consumer. Simultaneous multi-processor entry is outside CHP; any such model requires a separately identified extension profile.
 
 The profile follows these principles:
 
