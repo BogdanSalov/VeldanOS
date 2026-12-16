@@ -158,12 +158,13 @@ pub fn validate_chp_core_record_set(records: &[RecordView<'_>]) -> Result<(), Re
     for record in records {
         if (1..=7).contains(&record.type_id) {
             if record.schema_major != 1 || record.schema_minor != 0 { return Err(RecordParseError::UnsupportedCoreSchema); }
-            if record.flags & RECORD_FLAG_CRITICAL == 0 { return Err(RecordParseError::NonCriticalMandatoryRecord); }
+            if record.type_id != 5 && record.flags & RECORD_FLAG_CRITICAL == 0 { return Err(RecordParseError::NonCriticalMandatoryRecord); }
             counts[record.type_id as usize] += 1;
         } else if record.flags & RECORD_FLAG_CRITICAL != 0 { return Err(RecordParseError::UnsupportedCriticalRecord); }
     }
     for type_id in [1usize, 2, 3, 4, 6] { if counts[type_id] == 0 { return Err(RecordParseError::MissingMandatoryRecord); } if counts[type_id] != 1 { return Err(RecordParseError::DuplicateMandatoryRecord); } }
     if counts[5] == 0 { return Err(RecordParseError::MissingMandatoryRecord); }
+    if !records.iter().any(|record| record.type_id == 5 && record.flags & RECORD_FLAG_CRITICAL != 0) { return Err(RecordParseError::NonCriticalMandatoryRecord); }
     Ok(())
 }
 fn read_u16(bytes: &[u8], offset: usize) -> u16 { u16::from_le_bytes([bytes[offset], bytes[offset + 1]]) }
