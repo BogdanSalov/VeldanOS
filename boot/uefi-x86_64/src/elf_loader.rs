@@ -294,7 +294,7 @@ mod tests {
 
     fn fixture(image_type: u16, flags: u32) -> [u8; 120] {
         let mut bytes = [0u8; 120];
-        bytes[0..4].copy_from_slice(b"\\x7fELF");
+        bytes[0..4].copy_from_slice(b"\x7fELF");
         bytes[4] = 2; // ELFCLASS64
         bytes[5] = 1; // ELFDATA2LSB
         bytes[6] = 1; // EV_CURRENT
