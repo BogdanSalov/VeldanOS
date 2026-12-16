@@ -40,6 +40,9 @@ pub struct MemoryRegion {
     pub physical_start: u64,
     pub length: u64,
     pub kind: MemoryRegionKind,
+    /// Raw EFI_MEMORY_ATTRIBUTES bitset from EFI_MEMORY_DESCRIPTOR.att.
+    /// Preserve unknown bits; interpretation belongs to the platform binding.
+    pub attributes: u64,
 }
 
 impl MemoryRegion {
@@ -108,6 +111,7 @@ impl MemoryMapSnapshot {
                 physical_start: descriptor.phys_start,
                 length,
                 kind: classify(descriptor.ty),
+                attributes: descriptor.att.bits(),
             };
             let end = region.physical_end().ok_or(MemoryMapError::AddressOverflow)?;
 
@@ -217,6 +221,7 @@ mod tests {
             physical_start: 0x10_0000,
             length: 0x20_000,
             kind: MemoryRegionKind::BootServicesData,
+            attributes: 0,
         });
         assert_eq!(map.region_containing(0x10_0000), map.region(0));
         assert_eq!(map.region_containing(0x11_ffff), map.region(0));
@@ -225,7 +230,7 @@ mod tests {
 
     #[test]
     fn conventional_range_requires_full_single_descriptor_coverage() {
-        let map = snapshot_with(MemoryRegion { physical_start: 0x10_0000, length: 0x20_000, kind: MemoryRegionKind::Conventional });
+        let map = snapshot_with(MemoryRegion { physical_start: 0x10_0000, length: 0x20_000, kind: MemoryRegionKind::Conventional, attributes: 0 });
         assert!(map.is_conventional_range(0x10_1000, 0x2000));
         assert!(!map.is_conventional_range(0x0f_f000, 0x2000));
         assert!(!map.is_conventional_range(0x10_1000, 0));
@@ -235,14 +240,30 @@ mod tests {
     #[test]
     fn loader_and_boot_services_memory_are_not_conventional() {
         for kind in [MemoryRegionKind::LoaderCode, MemoryRegionKind::LoaderData, MemoryRegionKind::BootServicesCode, MemoryRegionKind::BootServicesData, MemoryRegionKind::RuntimeServicesData, MemoryRegionKind::Mmio] {
-            let map = snapshot_with(MemoryRegion { physical_start: 0x20_0000, length: 0x1000, kind });
+            let map = snapshot_with(MemoryRegion { physical_start: 0x20_0000, length: 0x1000, kind, attributes: 0 });
             assert!(!map.is_conventional_range(0x20_0000, 0x1000));
         }
     }
 
+
+    #[test]
+    fn preserves_raw_firmware_memory_attributes() {
+        // Raw attributes are intentionally opaque here: the ABI registry and
+        // architecture binding, not this snapshot layer, interpret the bits.
+        let attributes = 0x8000_0000_0000_0001;
+        let region = MemoryRegion {
+            physical_start: 0x30_0000,
+            length: 0x1000,
+            kind: MemoryRegionKind::Conventional,
+            attributes,
+        };
+        let map = snapshot_with(region);
+        assert_eq!(map.region(0).unwrap().attributes, attributes);
+    }
+
     #[test]
     fn range_end_overflow_is_rejected() {
-        let map = snapshot_with(MemoryRegion { physical_start: 0xffff_ffff_ffff_f000, length: 0x2000, kind: MemoryRegionKind::Conventional });
+        let map = snapshot_with(MemoryRegion { physical_start: 0xffff_ffff_ffff_f000, length: 0x2000, kind: MemoryRegionKind::Conventional, attributes: 0 });
         assert!(!map.is_conventional_range(0xffff_ffff_ffff_f000, 0x2000));
     }
 }
@@ -353,6 +374,7 @@ impl TransitionMemoryPlan {
             physical_start,
             length,
             kind,
+            attributes: 0,
         });
         self.count += 1;
         Ok(())
