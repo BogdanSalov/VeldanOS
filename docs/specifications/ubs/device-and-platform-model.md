@@ -522,7 +522,7 @@ This gives a kernel a portable, verifiable account of the environment at handoff
 
 ## 21. Normative device and platform requirements
 
-Device, facility, and native platform descriptions are optional in baseline CHP. When supplied:
+The mandatory CHP subset and cross-object invariants are defined in [CHP Mandatory Semantic Schema](chp-mandatory-semantic-schema.md). Device, facility, and native platform descriptions are optional in baseline CHP. When supplied:
 
 - **UBS-DEV-001:** Device identity MUST be unique within the handoff; ambiguous hardware identifiers MUST include namespace/scope.
 - **UBS-DEV-002:** Topology MUST use explicit typed relationships; consumers MUST NOT assume one universal tree or infer parentage from order.
