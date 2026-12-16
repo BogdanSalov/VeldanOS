@@ -6,7 +6,9 @@
 //! position-independent kernels require a later explicit mapping/relocation
 //! contract and are rejected here.
 
-use crate::elf::{ElfError, ElfImage, LoadSegment};
+use crate::elf::{ElfImage, LoadSegment};
+use uefi::boot::{self, AllocateType, MemoryType};
+use uefi::Status;
 
 pub const MAX_LOAD_SEGMENTS: usize = 32;
 pub const MAX_IMAGE_SPAN: u64 = 64 * 1024 * 1024;
