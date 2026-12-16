@@ -317,9 +317,9 @@ architecture_state_kind = 2. The active register bank is selected by privilege_l
 | 40 | 8 | MAIR_ELx |
 | 48 | 8 | DAIF |
 | 56 | 8 | VBAR_ELx |
-| 64 | 8 | EL2_CONTROL (HCR_EL2; zero for non-guest EL1) |
-| 72 | 8 | EL2_TRANSLATION_CONTROL (VTCR_EL2; zero for non-guest EL1) |
-| 80 | 8 | EL2_TRANSLATION_ROOT (VTTBR_EL2; zero for non-guest EL1) |
+| 64 | 8 | EL2_CONTROL (HCR_EL2; zero if EL2 unavailable) |
+| 72 | 8 | EL2_TRANSLATION_CONTROL (VTCR_EL2; zero if stage-2 inactive) |
+| 80 | 8 | EL2_TRANSLATION_ROOT (VTTBR_EL2; zero if stage-2 inactive) |
 | 88 | 2 | PHYSICAL_ADDRESS_BITS |
 | 90 | 2 | VIRTUAL_ADDRESS_BITS |
 | 92 | 2 | GRANULE_ID |
