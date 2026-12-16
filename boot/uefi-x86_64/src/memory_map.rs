@@ -342,3 +342,72 @@ impl TransitionMemoryPlan {
 impl Default for TransitionMemoryPlan {
     fn default() -> Self { Self::new() }
 }
+
+#[cfg(test)]
+mod transition_plan_tests {
+    use super::*;
+
+    fn map(kind: MemoryRegionKind) -> MemoryMapSnapshot {
+        let mut regions = [None; MAX_MEMORY_REGIONS];
+        regions[0] = Some(MemoryRegion {
+            physical_start: 0x10_0000,
+            length: 0x20_000,
+            kind,
+        });
+        MemoryMapSnapshot {
+            regions,
+            count: 1,
+            descriptor_size: 40,
+            descriptor_version: 1,
+        }
+    }
+
+    #[test]
+    fn accepts_non_overlapping_loader_owned_reservations() {
+        let map = map(MemoryRegionKind::LoaderData);
+        let mut plan = TransitionMemoryPlan::new();
+        assert_eq!(plan.reserve(&map, ReservationKind::KernelImage, 0x10_0000, 0x2000), Ok(()));
+        assert_eq!(plan.reserve(&map, ReservationKind::PageTables, 0x10_2000, 0x1000), Ok(()));
+        assert_eq!(plan.len(), 2);
+    }
+
+    #[test]
+    fn rejects_overlapping_reservations() {
+        let map = map(MemoryRegionKind::LoaderData);
+        let mut plan = TransitionMemoryPlan::new();
+        plan.reserve(&map, ReservationKind::KernelImage, 0x10_0000, 0x3000).unwrap();
+        assert_eq!(
+            plan.reserve(&map, ReservationKind::PageTables, 0x10_2000, 0x1000),
+            Err(TransitionPlanError::OverlappingReservations),
+        );
+    }
+
+    #[test]
+    fn rejects_firmware_owned_and_mmio_ranges() {
+        let firmware_map = map(MemoryRegionKind::BootServicesData);
+        let mut plan = TransitionMemoryPlan::new();
+        assert_eq!(
+            plan.reserve(&firmware_map, ReservationKind::Other, 0x10_0000, 0x1000),
+            Err(TransitionPlanError::NotLoaderOwned),
+        );
+        let mmio_map = map(MemoryRegionKind::Mmio);
+        assert_eq!(
+            plan.reserve(&mmio_map, ReservationKind::Other, 0x10_0000, 0x1000),
+            Err(TransitionPlanError::NotLoaderOwned),
+        );
+    }
+
+    #[test]
+    fn rejects_unaligned_and_out_of_map_ranges() {
+        let map = map(MemoryRegionKind::LoaderData);
+        let mut plan = TransitionMemoryPlan::new();
+        assert_eq!(
+            plan.reserve(&map, ReservationKind::Other, 0x10_0001, 0x1000),
+            Err(TransitionPlanError::UnalignedRange),
+        );
+        assert_eq!(
+            plan.reserve(&map, ReservationKind::Other, 0x20_0000, 0x1000),
+            Err(TransitionPlanError::OutsideMemoryMap),
+        );
+    }
+}
