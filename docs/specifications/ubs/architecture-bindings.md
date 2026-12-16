@@ -306,7 +306,7 @@ The kernel must not reuse a firmware or boot-stage stack without an explicit own
 
 The binding must describe relevant `sstatus`, `sie`, `sip`, `stvec`, delegation, and virtualization assumptions that affect entry. For M-mode profiles, the corresponding machine-level state must be specified separately.
 
-The initial S-mode profile should require supervisor interrupts disabled at entry. The producer must document whether interrupts are delegated to S-mode or remain routed to M-mode or a hypervisor.
+The initial S-mode profile MUST require sstatus.SIE clear at entry; the initial M-mode profile MUST require mstatus.MIE clear. The producer must report the actual delegation state (medeleg/mideleg when implemented) and document whether relevant events are delegated to the current privilege level or remain routed to a higher privilege/platform authority.
 
 The producer must provide a valid Direct-mode stvec/mtvec base with a mapped executable handler until the kernel installs its own trap vector. Global interrupt masking does not prevent synchronous exceptions or all platform-routed events. The kernel must establish its own trap vector and interrupt policy before enabling interrupts; it must not depend on a firmware trap handler unless an explicit platform service profile requires it.
 
