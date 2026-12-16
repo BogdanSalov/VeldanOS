@@ -1,7 +1,7 @@
 # UBS Binary ABI Closure Review
 
 **Status:** completed document-level closure review; ABI freeze not approved  
-**Reviewed baseline:** ABI design draft 0.5 and the normative CHP semantic document set on `main`  
+**Reviewed baseline:** ABI design draft 0.6 and the normative CHP semantic document set on `main`  
 **Resulting ABI design:** draft 0.6  
 **Scope:** common wire framing, seven core records, cross-record invariants, resource/artifact closure, and the 12 initial architecture entry profiles  
 **Non-goal:** this review does not claim hardware conformance or independent binary interoperability.
