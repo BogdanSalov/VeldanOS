@@ -167,6 +167,318 @@ The first ABI increment MUST define the seven CHP record types above.
 
 These are semantic payload requirements, not yet complete byte layouts. Full field-by-field layouts and enumerations are the next design deliverable.
 
+### 7.8. Resource Description Record (RDR) — candidate schema
+
+This section defines the first field-level wire schema. It is normative only after the ABI draft is explicitly frozen; until then, numeric enum assignments are provisional. One RDR describes exactly one resource identity. A resource with multiple independently meaningful extents MUST be represented by multiple resource records linked by typed relationships, not by treating a discontiguous span as contiguous.
+
+#### 7.8.1. Fixed payload
+
+The RDR has a fixed 112-byte payload immediately following the 24-byte common record header. Therefore its minimum record_size is 136 bytes. All offsets below are relative to the beginning of the RDR record, including its common header. The fixed payload occupies record offsets [24, 136).
+
+| Record offset | Size | Field | Meaning |
+|---:|---:|---|---|
+| 24 | 8 | resource_id | Non-zero u64 identity, unique across all RDRs in this handoff |
+| 32 | 2 | resource_kind | Fundamental resource class |
+| 34 | 2 | locator_kind | Tagged locator representation |
+| 36 | 2 | address_space_id | Address-space registry ID; zero only where locator kind says no address space |
+| 38 | 2 | unit_id | Unit of base/length for range locators |
+| 40 | 8 | locator_base | Range start or identifier-range first value; zero for locator forms that do not use it |
+| 48 | 8 | locator_length | Range length/count; zero only for locator forms that do not use it |
+| 56 | 2 | classification | Semantic classification independent of resource_kind |
+| 58 | 2 | ownership_state | Ownership at the handoff boundary |
+| 60 | 4 | access_flags | Rights granted to the kernel consumer |
+| 64 | 2 | sharing_policy | Sharing and conflict semantics |
+| 66 | 2 | lifetime_class | Reclamation class |
+| 68 | 2 | release_event | Event that ends a conditional lifetime |
+| 70 | 2 | owner_kind | Namespace/class of current controlling authority |
+| 72 | 8 | owner_id | Authority identifier in owner_kind namespace; zero only for owner_kind NONE |
+| 80 | 4 | consumer_scope_id | Consumer/access-domain scope; zero means the CHP kernel consumer |
+| 84 | 4 | resource_flags | Defined resource properties |
+| 88 | 8 | alignment | Required base alignment in locator units; zero means no additional alignment guarantee |
+| 96 | 8 | granularity | Minimum allocation/release granularity in locator units; zero means unspecified/not applicable |
+| 104 | 8 | attributes_offset | Record-relative offset to attribute TLV sequence; zero if empty |
+| 112 | 8 | attributes_length | Byte length of attribute TLV sequence |
+| 120 | 8 | relationships_offset | Record-relative offset to relationship array; zero if empty |
+| 128 | 4 | relationships_count | Number of relationship entries |
+| 132 | 2 | relationship_entry_size | MUST be 24 when count is non-zero; zero when count is zero |
+| 134 | 2 | reserved | MUST be zero |
+
+All fields are little-endian. The common record header's record_size bounds the fixed payload and all variable data. The producer MUST set reserved and unused fields to zero. A consumer MUST reject invalid enum values for core-defined fields, invalid field combinations, non-zero reserved fields, and any variable-data range outside [136, record_size).
+
+#### 7.8.2. Resource identity and cardinality
+
+resource_id is distinct from the common record instance_id. instance_id identifies this metadata record and is used for generic record references. resource_id identifies the resource itself and is used by resource relationships and references from other resource-aware schemas.
+
+resource_id MUST be non-zero and unique among all Resource Description records in the handoff. A consumer MUST reject duplicate resource_id values. A resource reference MUST identify a resource_id, not an RDR instance_id, unless the referring field explicitly says record_instance_id.
+
+Resource IDs are local to one handoff snapshot. They are not persistent hardware identifiers and MUST NOT be assumed stable across boots.
+
+#### 7.8.3. Resource-kind registry
+
+Candidate core values:
+
+| Value | Name | Meaning |
+|---:|---|---|
+| 0 | INVALID | Never valid in a producer record |
+| 1 | MEMORY | CPU-addressable memory resource |
+| 2 | IO_RANGE | Architecture/platform I/O address or port range |
+| 3 | INTERRUPT | Interrupt vector, line, or controller allocation |
+| 4 | DMA_CONSTRAINT | Device DMA addressability or constraint resource |
+| 5 | PROCESSOR_FACILITY | Processor-local or processor-associated facility |
+| 6 | PLATFORM_RESOURCE | Platform-defined resource with a registered locator/attribute contract |
+| 7-0x7FFF | Reserved | MUST be rejected when used |
+| 0x8000-0xFFFF | Extension | Defined by a registered extension namespace; unknown critical semantics MUST be rejected |
+
+Resource kind describes what the resource fundamentally is. It MUST NOT be used as a substitute for classification, address space, attributes, ownership, or availability.
+
+#### 7.8.4. Locator kinds and units
+
+Candidate locator kinds:
+
+| Value | Name | Required fields | Semantics |
+|---:|---|---|---|
+| 0 | INVALID | — | Invalid |
+| 1 | ADDRESS_RANGE | address_space_id, unit_id, base, length | Half-open address range [base, base + length) |
+| 2 | IDENTIFIER_RANGE | unit_id, base, length | Half-open numeric identifier range |
+| 3 | OPAQUE_BYTES | attributes-style bounded byte payload | Locator is opaque bytes in the record's variable-data area |
+| 4 | OPAQUE_ID | base as opaque u64 token, address_space_id=0, unit_id=0, length=0 | Opaque scalar identifier, meaningful only under the resource-kind contract |
+| 5-0x7FFF | Reserved | — | MUST be rejected |
+| 0x8000-0xFFFF | Extension | Extension-defined | Requires the corresponding registered locator definition |
+
+For ADDRESS_RANGE, address_space_id MUST be non-zero, unit_id MUST be BYTE, and locator_length MUST be non-zero. The endpoint is computed with checked addition; overflow MUST reject the handoff. For IDENTIFIER_RANGE, address_space_id MUST be zero, unit_id MUST identify the identifier namespace/unit, and locator_length MUST be non-zero. OPAQUE_BYTES uses attributes_offset/attributes_length as the opaque locator byte sequence and MUST NOT simultaneously interpret that same byte sequence as ordinary attributes; the record's resource-kind extension defines its internal meaning. OPAQUE_ID MUST NOT be treated as an address.
+
+Candidate unit IDs:
+
+| Value | Unit |
+|---:|---|
+| 0 | NONE |
+| 1 | BYTE |
+| 2 | INTERRUPT_ID |
+| 3 | IO_PORT |
+| 4-0x7FFF | Reserved |
+| 0x8000-0xFFFF | Extension-defined |
+
+A range length is a count of units, never an inclusive end. For BYTE ranges, length is bytes. The ABI does not permit a single range record to encode a discontiguous extent.
+
+#### 7.8.5. Address-space registry
+
+Candidate common address-space IDs:
+
+| Value | Name | Meaning |
+|---:|---|---|
+| 0 | NONE | No address space; valid only for non-address locators |
+| 1 | SYSTEM_PHYSICAL | Physical address space visible to the current bare-metal kernel |
+| 2 | GUEST_PHYSICAL | Guest-physical address space visible to a virtual machine guest |
+| 3 | KERNEL_VIRTUAL | Virtual address space of the consumer kernel; meaningful only with the applicable entry/address-space context |
+| 4 | IO_PORT | Port-I/O address space |
+| 5 | DEVICE_ADDRESS | Device/DMA address space; not interchangeable with CPU physical addresses |
+| 6-0x7FFF | Reserved | MUST be rejected |
+| 0x8000-0xFFFF | Extension | Platform/architecture registered address-space definitions |
+
+A producer MUST choose the address-space ID that describes the actual locator, not the address format used by its own firmware or loader. SYSTEM_PHYSICAL and GUEST_PHYSICAL are mutually distinct. DEVICE_ADDRESS MUST NOT be mapped or dereferenced as a CPU physical address without a separate explicit translation contract. An extension-defined address space is not safely consumable by a generic kernel unless that extension is supported.
+
+#### 7.8.6. Classification registry
+
+Candidate classification values:
+
+| Value | Name | Meaning |
+|---:|---|---|
+| 0 | UNKNOWN | Classification genuinely unknown; never implies availability |
+| 1 | USABLE_RAM | Ordinary volatile RAM; still subject to ownership, access, and lifetime |
+| 2 | RESERVED_RAM | RAM withheld from general allocation |
+| 3 | BOOT_ALLOCATION | Memory assigned to an object or operation for this boot |
+| 4 | FIRMWARE_OWNED | Resource remains under firmware authority |
+| 5 | PERSISTENT_MEMORY | Memory with persistence semantics |
+| 6 | DEVICE_MEMORY | Device/MMIO memory; not ordinary RAM |
+| 7 | UNUSABLE | Known defective, inaccessible, or unsafe resource |
+| 8 | SPECIAL_PURPOSE | Requires an additional defined attribute or extension contract |
+| 9-0x7FFF | Reserved | MUST be rejected |
+| 0x8000-0xFFFF | Extension | Extension-defined |
+
+Classification MUST NOT independently grant access, ownership, or allocation rights. In particular, USABLE_RAM is not sufficient to place a range into the kernel allocator.
+
+#### 7.8.7. Ownership and access
+
+Candidate ownership states:
+
+| Value | Name | Meaning |
+|---:|---|---|
+| 0 | UNASSIGNED | No ownership transfer or allocation is asserted |
+| 1 | PRODUCER_RETAINED | Producer/another authority retains control |
+| 2 | TRANSFERRED_TO_KERNEL | Control is transferred to the kernel at handoff |
+| 3 | SHARED | Control/access is shared under sharing_policy and access contract |
+| 4 | PLATFORM_MANAGED | Firmware, hypervisor, service processor, or platform authority retains control |
+| 5-0x7FFF | Reserved | MUST be rejected |
+| 0x8000-0xFFFF | Extension | Extension-defined |
+
+owner_kind identifies the authority namespace, not a claim of trust. Candidate values are NONE=0, PRODUCER=1, FIRMWARE=2, HYPERVISOR=3, PLATFORM=4, KERNEL=5, DEVICE=6; 7-0x7FFF are reserved and 0x8000-0xFFFF are extension-defined. owner_id is interpreted only inside that namespace. For owner_kind NONE, owner_id MUST be zero; otherwise owner_id MUST be non-zero unless that namespace explicitly defines zero as a valid authority identifier.
+
+access_flags are rights granted to the kernel consumer, independent of ownership:
+
+| Bit | Name | Meaning |
+|---:|---|---|
+| 0 | READ | Kernel may read |
+| 1 | WRITE | Kernel may modify |
+| 2 | EXECUTE | Kernel may execute, where meaningful |
+| 3 | MAP | Kernel may establish a mapping/exposure for this resource |
+| 4 | ALLOCATE | Kernel may allocate/suballocate the resource for general use |
+| 5 | RECLAIM | Kernel may reclaim/release the resource when lifetime conditions are met |
+| 6 | DEVICE_ACCESS | Device/DMA access is permitted under the associated device contract |
+| 7-31 | Reserved | MUST be zero |
+
+A right MUST NOT be inferred from another right. ALLOCATE requires a resource kind and classification for which allocation is meaningful, ownership transferred or explicitly delegated, a compatible lifetime, and no conflicting reservation. RECLAIM requires an applicable reclamation contract. EXECUTE on non-memory resources is invalid. DEVICE_ACCESS does not imply CPU READ/WRITE. A producer MUST NOT set rights it cannot guarantee at the handoff boundary.
+
+#### 7.8.8. Sharing policy
+
+Candidate values:
+
+| Value | Name | Meaning |
+|---:|---|---|
+| 0 | EXCLUSIVE | No concurrent independent consumer may access/own the resource |
+| 1 | SHARED_READ_ONLY | Multiple declared consumers may read; no write right is implied |
+| 2 | SHARED_COORDINATED | Multiple consumers may access under an explicitly defined coordination contract |
+| 3 | PARTITIONED | The resource is subdivided into non-overlapping ownership/access partitions described by related resources |
+| 4 | ALIASED | Multiple locators refer to the same underlying resource; explicit alias relationships are required |
+| 5 | NOT_APPLICABLE | Sharing semantics do not apply to this resource kind |
+| 6-0x7FFF | Reserved | MUST be rejected |
+| 0x8000-0xFFFF | Extension | Extension-defined |
+
+For SHARED_COORDINATED, the coordination mechanism MUST be defined by a supported profile or extension; this record does not carry callbacks. PARTITIONED requires explicit child/partition resource relationships. ALIASED requires an explicit ALIAS_OF relationship and compatible attributes/ownership. A consumer MUST reject contradictory overlapping exclusive ranges in the same address space unless a defined relationship makes the overlap valid.
+
+#### 7.8.9. Lifetime and reclamation
+
+Candidate lifetime classes:
+
+| Value | Name | Meaning |
+|---:|---|---|
+| 0 | UNSPECIFIED | No safe reclamation assumption; treat as not reclaimable |
+| 1 | PERMANENT | Not reclaimable by the kernel under this contract |
+| 2 | KERNEL_LIFETIME | Assigned for kernel lifetime or until a kernel-defined explicit release |
+| 3 | UNTIL_HANDOFF_CONSUMED | Reclaimable after the kernel has safely copied/finished reading the relevant handoff data |
+| 4 | UNTIL_ARTIFACT_CONSUMED | Reclaimable after the referenced artifact is no longer needed |
+| 5 | UNTIL_SUBSYSTEM_INITIALIZED | Reclaimable after the named subsystem initialization event |
+| 6 | EXPLICIT_RELEASE | Reclaimable only after a defined release protocol/event |
+| 7 | EXTERNALLY_MANAGED | Reclamation controlled by an authority outside the kernel |
+| 8-0x7FFF | Reserved | MUST be rejected |
+| 0x8000-0xFFFF | Extension | Extension-defined |
+
+release_event refines conditional lifetimes:
+
+| Value | Name | Meaning |
+|---:|---|---|
+| 0 | NONE | No event reference |
+| 1 | HANDOFF_CONSUMED | Consumer has copied/finished all relevant handoff data |
+| 2 | ARTIFACT_CONSUMED | The artifact identified by the relationship set is no longer needed |
+| 3 | SUBSYSTEM_INITIALIZED | The subsystem identified by the relationship set is initialized |
+| 4 | EXPLICIT_KERNEL_RELEASE | Kernel has completed the defined release action |
+| 5 | EXTERNAL_AUTHORITY_RELEASE | External authority confirms release |
+| 6-0x7FFF | Reserved | MUST be rejected |
+| 0x8000-0xFFFF | Extension | Extension-defined |
+
+UNSPECIFIED MUST be treated conservatively as non-reclaimable. PERMANENT and EXTERNALLY_MANAGED MUST NOT grant RECLAIM. Conditional lifetime classes MUST specify a compatible non-NONE release_event and the required target relationship (artifact, subsystem, or authority). KERNEL_LIFETIME may use NONE or EXPLICIT_KERNEL_RELEASE. The actual release point is the latest applicable obligation among every object and reference backed by the resource. Reclamation permission does not imply sanitization or zero-filled contents.
+
+#### 7.8.10. Resource flags
+
+Candidate resource_flags:
+
+| Bit | Name | Meaning |
+|---:|---|---|
+| 0 | CONTIGUOUS | Locator denotes one contiguous extent |
+| 1 | DYNAMIC | Resource availability/extent may change under a separately defined contract |
+| 2 | HOTPLUGGABLE | Resource may be added/removed after handoff |
+| 3 | REQUIRES_EXPLICIT_MAPPING | Consumer must establish a mapping before CPU access |
+| 4 | CONTENTS_VALID | Contents are defined/meaningful at handoff |
+| 5 | CONTENTS_ZEROED | Producer guarantees all bytes in the described memory extent are zero at handoff |
+| 6 | ENCRYPTED | Memory contents are in an explicitly defined encrypted state |
+| 7 | CACHE_COHERENT | Coherency is guaranteed for the declared participating agents |
+| 8-31 | Reserved | MUST be zero |
+
+CONTIGUOUS MUST be set for ADDRESS_RANGE and IDENTIFIER_RANGE. CONTENTS_ZEROED implies CONTENTS_VALID and applies only to memory resources. ENCRYPTED and CACHE_COHERENT are descriptive guarantees, not instructions to configure hardware. If a property requires more detail than one bit can express, it MUST be represented by a typed attribute TLV or an extension.
+
+#### 7.8.11. Attribute TLV sequence
+
+attributes_offset and attributes_length identify a sequence within this RDR record. If attributes_length is zero, attributes_offset MUST be zero. Otherwise attributes_offset MUST be at least 136, 8-byte aligned, and the complete sequence MUST lie within record_size.
+
+Each TLV has an 8-byte header:
+
+| Relative offset | Size | Field |
+|---:|---:|---|
+| 0 | 2 | attribute_type |
+| 2 | 2 | attribute_flags |
+| 4 | 4 | value_length |
+
+The value immediately follows the header. Each TLV's total occupied extent is align_up(8 + value_length, 8); inter-TLV padding MUST be zero. The sequence MUST be consumed exactly with no trailing bytes. Bit 0 of attribute_flags is CRITICAL; all other bits are reserved and zero. Unknown non-critical attributes MAY be skipped; unknown critical attributes MUST cause rejection of this RDR if the record is critical, otherwise the record MUST be discarded if it can be safely isolated.
+
+Candidate common attribute types:
+
+| Value | Name | Value encoding |
+|---:|---|---|
+| 1 | CACHE_POLICY | u16 enum |
+| 2 | CPU_ACCESS | u32 bitmask (read/write/execute) |
+| 3 | COHERENCY | u16 enum |
+| 4 | PERSISTENCE | u16 enum |
+| 5 | ENCRYPTION_STATE | u16 enum |
+| 6 | NUMA_NODE | u32 identifier |
+| 7 | DMA_VISIBILITY | u16 enum |
+| 8 | MIN_ALIGNMENT | u64 bytes |
+| 9 | MAX_ADDRESS | u64 exclusive upper bound in the locator address space |
+| 10 | MEMORY_RELIABILITY | u16 enum |
+| 0x8000-0xFFFF | Extension | Extension-defined |
+
+Duplicate instances of a singleton attribute type MUST be rejected. Unknown non-critical attribute values are skipped using value_length and alignment. Attribute-specific enum registries and full value semantics are a follow-up registry task; consumers MUST NOT infer defaults for absent attributes.
+
+#### 7.8.12. Relationship array
+
+relationships_offset and relationships_count identify a packed array of 24-byte entries. If count is zero, offset MUST be zero and relationship_entry_size MUST be zero. If count is non-zero, entry size MUST be 24, offset MUST be at least 136 and 8-byte aligned, and the entire array MUST lie within record_size.
+
+| Entry offset | Size | Field | Meaning |
+|---:|---:|---|---|
+| 0 | 8 | target_resource_id | Non-zero resource_id of another RDR |
+| 8 | 2 | relationship_type | Typed relationship |
+| 10 | 2 | relationship_flags | Bit 0 CRITICAL; remaining bits reserved |
+| 12 | 4 | relationship_scope | Profile/extension-defined scope; zero for common global scope |
+| 16 | 8 | reserved | MUST be zero |
+
+Candidate relationship types:
+
+| Value | Name | Meaning |
+|---:|---|---|
+| 1 | CONTAINS | This resource is a parent/container of the target |
+| 2 | PARTITION_OF | This resource is a partition/subrange of the target |
+| 3 | ALIAS_OF | Both resources identify the same underlying storage/resource through distinct locators |
+| 4 | DEPENDS_ON | Safe use or lifetime of this resource depends on the target |
+| 5 | SHARES_WITH | Resource is shared with the target under compatible sharing rules |
+| 6 | RELEASE_AUTHORITY | Target identifies the authority/resource whose release event governs this resource |
+| 7 | BACKING_RESOURCE | Target provides backing for this resource |
+| 8-0x7FFF | Reserved | MUST be rejected |
+| 0x8000-0xFFFF | Extension | Extension-defined |
+
+Every target_resource_id MUST resolve to exactly one RDR. Self-reference is invalid for all common relationship types. Duplicate identical relationship entries MUST be rejected. Relationship direction is defined by the table and MUST NOT be reversed by interpretation. Cycles are invalid for CONTAINS, PARTITION_OF, and BACKING_RESOURCE; cycles in DEPENDS_ON are invalid. ALIAS_OF MUST be symmetric in the effective graph and its paired records MUST have compatible locator/ownership/access semantics. A non-critical unknown relationship MAY be ignored only if no mandatory invariant depends on it.
+
+#### 7.8.13. Variable-data placement and overlap
+
+The attribute sequence and relationship array MUST each lie wholly within the record payload. They MUST NOT overlap each other. Any OPAQUE_BYTES locator uses a separately defined bounded locator-data field in a future schema revision; ABI draft 0.1 therefore does not permit OPAQUE_BYTES until that field is added. Producers MUST use OPAQUE_ID or an extension locator instead. This avoids overloading attributes_offset with two meanings.
+
+All bytes in gaps between fixed payload and variable regions, and all alignment padding inside those regions, MUST be zero. The consumer MUST validate offsets, lengths, counts, multiplications, and aligned extents with checked arithmetic before reading any variable data.
+
+#### 7.8.14. Required semantic validation
+
+A consumer MUST validate at least:
+
+1. resource_id uniqueness and non-zero value;
+2. supported resource_kind, locator_kind, classification, ownership, sharing, lifetime, owner, and unit enums;
+3. locator-kind field combinations and address-space compatibility;
+4. non-zero range length and checked endpoint arithmetic;
+5. alignment and granularity constraints where non-zero;
+6. access-right compatibility with resource kind, classification, ownership, sharing, and lifetime;
+7. lifetime/release-event compatibility and all required relationship targets;
+8. uniqueness and bounds of TLV and relationship arrays;
+9. relationship target existence, type, direction, and graph-cycle restrictions;
+10. overlap/alias/partition consistency across all resource records;
+11. no inference of access, allocation, or reclamation from classification or record presence alone.
+
+The kernel MUST NOT add a resource to a general allocator unless the resource is memory of an allocatable classification, the inventory says its range is within the declared covered scope, ownership/access explicitly grant allocation, its lifetime permits allocation, and no overlapping reservation or contradictory relationship exists. Otherwise the resource remains described but unavailable for general allocation.
+
 ## 8. Parser/resource limits
 
 Proposed ABI 1.0 hard maxima for the metadata blob:
