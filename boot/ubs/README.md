@@ -2,7 +2,7 @@
 
 UBS defines the loader-independent contract between a boot environment and an operating-system kernel.
 
-The specification is an architectural draft. It describes the intended responsibilities, guarantees, information model, lifecycle, compatibility expectations, and boundaries of the handoff. It deliberately does not define a binary layout, language bindings, numeric identifiers, or implementation procedures.
+The specification is a draft semantic contract. It describes the responsibilities, guarantees, information model, lifecycle, compatibility expectations, and boundaries of the handoff. It does not yet define a binary layout, language bindings, numeric identifiers, or a frozen entry ABI. The current [Core Handoff Profile](../../docs/specifications/ubs/core-handoff-profile.md) defines the minimum semantic producer/consumer contract; independent binary implementations still require the later ABI documents.
 
 ## Documentation
 
@@ -13,6 +13,8 @@ The architectural and normative direction of UBS is documented in [the UBS speci
 UBS is responsible for describing the initial system state and the resources made available to the kernel. Its scope includes the common handoff contract, architecture-specific entry requirements, memory and resource ownership, processor inventory, device and platform descriptions, boot artifacts, optional firmware-native data, security evidence, validation, and compatibility.
 
 UBS is not a bootloader implementation, a kernel image format, a runtime driver API, or a replacement for the kernel's platform and device subsystems.
+
+A UBS producer may be implemented in a native loader, a second-stage loader, a UEFI application/kernel stub, or a kernel-linked early entry shim. A kernel-linked shim must execute under the source protocol before the canonical CHP consumer; it is part of the producer side of the handoff, not a post-entry parser. Upstream loader changes are required only when the shim cannot obtain mandatory inputs or establish the required entry state. See the [adapter compatibility review](../../docs/specifications/ubs/implementation-and-compatibility-review.md) and [specification quality review](../../docs/specifications/ubs/specification-quality-review.md).
 
 ## Design boundary
 
