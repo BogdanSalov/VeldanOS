@@ -23,6 +23,7 @@ pub enum DescriptorError {
     InvalidHandlerAddress, InvalidTssAddress,
 }
 
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
 #[repr(C, align(16))]
 pub struct EarlyDescriptorTables {
     pub gdt: [u64; 4],
