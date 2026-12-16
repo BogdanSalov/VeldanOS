@@ -1009,7 +1009,7 @@ A checksum is not included in the initial root: it is not authentication and doe
 1. Freeze the seven core record payload layouts and all enumerations.
 2. Review and freeze the candidate address-space registry and permitted address-space kinds in Section 7.8.
 3. Review and freeze the candidate u64 handoff-local resource identity, ownership/access/lifetime enumerations, and overlap/alias rules in Section 7.8.
-4. Review and freeze KAD segment descriptors, image-format registry semantics, and the relationship between artifact and resource identities.
+4. Review and freeze KAD segment descriptors, RAD payload/dependency descriptors, role/format/relationship registries, and the shared artifact/resource identity rules.
 5. Define exact architecture entry profiles and register/stack/control-state requirements for all three architectures.
 6. Verify little-endian-only operation against the supported platform scope and document unsupported big-endian environments.
 7. Define vendor/extension type-ID allocation and schema evolution rules.
