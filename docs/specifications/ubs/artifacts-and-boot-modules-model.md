@@ -1,6 +1,6 @@
 # UBS Artifacts and Boot Modules Model
 
-**Status:** Design proposal  
+**Status:** Normative semantic model for CHP-referenced concepts; binary ABI deferred
 **Scope:** Description, delivery, validation, dependencies, and lifetime of kernel-adjacent boot artifacts  
 **Parent specification:** [Unified Boot Specification](../ubs.md)  
 **Normative status:** Not yet frozen; this document defines proposed semantics, not a binary ABI
@@ -421,3 +421,21 @@ These decisions must be resolved before the binary ABI is designed. This documen
 The UBS Artifacts and Boot Modules Model treats every supplied boot object as a typed logical artifact with an explicit role, content format, representation, dependencies, integrity context, availability, and lifetime.
 
 It separates artifact identity from storage location, integrity from authenticity, producer loading order from kernel consumption order, and object description from permission to execute or reclaim it. This allows the same kernel-facing contract to support conventional bootloaders, custom loaders, chainloading, kexec, virtual machines, and embedded systems without imposing one executable, filesystem, or module format.
+
+## 23. Normative artifact requirements
+
+The mandatory CHP artifact schemas are defined in [CHP Mandatory Semantic Schema](chp-mandatory-semantic-schema.md).
+
+- **UBS-ART-001:** Every artifact MUST have unique identity, role, format (or explicit opaque status), payload representation, and requiredness/availability.
+- **UBS-ART-002:** Memory-backed payloads MUST identify bounded extents and resource identities; non-memory payloads MUST use typed bounded locators.
+- **UBS-ART-003:** Contiguous, segmented, embedded, referenced, and opaque representations MUST remain distinct; contiguity MUST NOT be inferred.
+- **UBS-ART-004:** Segmented payloads MUST define ordering and logical-to-backing extent mapping; invalid gaps/overlaps MUST be rejected unless explicitly permitted.
+- **UBS-ART-005:** Ownership, access, and lifetime MUST be explicit and consistent with referenced resources.
+- **UBS-ART-006:** Relevant dependencies/order MUST be explicit; undefined dependency cycles MUST be rejected.
+- **UBS-ART-007:** Requiredness is independent of availability; a missing/inaccessible required artifact MUST reject the selected profile.
+- **UBS-ART-008:** Integrity, authenticity, verification, and measurement MUST remain distinct. A digest is not proof of origin or authorization.
+- **UBS-ART-009:** Integrity metadata MUST identify algorithm and exact covered bytes/representation.
+- **UBS-ART-010:** Mutation after verification MUST invalidate or explicitly qualify the prior result.
+- **UBS-ART-011:** Names, paths, labels, and versions MUST NOT prove identity or authenticity.
+- **UBS-ART-012:** Backing storage MUST remain available until every declared consumer has completed its consumption condition.
+- **UBS-ART-013:** Absent optional artifact and present-but-empty artifact MUST be distinguishable.
