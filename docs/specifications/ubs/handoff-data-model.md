@@ -351,27 +351,19 @@ A conforming consumer:
 - does not assume address-space equivalence or undocumented ordering;
 - does not rely on the handoff after its declared lifetime ends.
 
-## 15. Decisions intentionally deferred
+## 15. Decisions intentionally deferred to the binary ABI
 
-The following decisions are deliberately outside this document and must be resolved in their own design work:
+This semantic model is closed for the logical contract defined by its normative requirements. The following are wire-format decisions, not unresolved semantic questions:
 
-- binary root and record-header layouts;
-- numeric record type identifiers and extension namespace allocation;
-- byte order, alignment, padding, and integer-width rules;
-- exact address-space encoding and architecture-specific address constraints;
-- the memory-region taxonomy, ownership transitions, and reclamation rules;
-- processor topology and processor-state vocabulary;
-- device graph relationship types and resource-sharing semantics;
-- artifact content typing and integrity metadata;
-- security evidence formats and trust semantics;
-- exact core-version and schema-version compatibility rules;
-- architecture-specific register and entry conventions.
+- root and record-header byte layouts and numeric type identifiers;
+- primitive widths, byte order, alignment, padding, and canonical serialization;
+- numeric namespace allocation and extension registry mechanics;
+- exact binary encodings for address-space identifiers and typed locators;
+- exact version-field representation and compatibility bit encodings;
+- finite ABI maxima and canonical numeric error codes;
+- architecture-specific register assignments and entry-state encodings.
 
-No implementation should treat the examples or conceptual names in this document as a frozen ABI.
-
-## 16. Recommended next design document
-
-The next document should be **UBS Memory and Resource Model**. It should define the semantics of memory regions, resource identity, ownership, access permissions, sharing, address spaces, lifetime, and reclamation. These concepts are prerequisites for safely specifying data references and resource-bearing records in the handoff ABI.
+The ABI MUST preserve the semantics in this document and the [CHP Mandatory Semantic Schema](chp-mandatory-semantic-schema.md). It MUST NOT introduce implicit identity, permissions, address-space conversions, ordering dependencies, or ownership transitions.
 
 ## 17. Normative semantic requirements
 
