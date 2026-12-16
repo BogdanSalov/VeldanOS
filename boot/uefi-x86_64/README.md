@@ -70,3 +70,13 @@ The `ubs::mrid` module emits the critical candidate ABI 1.0 MRID record: the 40-
 The encoder requires callers to supply explicit coverage claims; it does not infer a machine-wide physical address space or completeness from the UEFI memory map. Cross-record validation (exactly one MRID, RDR containment in exactly one matching coverage scope, registry resolution, and global resource overlap/relationship checks) remains required before the records can form a conforming handoff.
 
 The RDR module also exposes x86_64-specific validation for the effective CACHE_POLICY TLV: RAM and memory-mapped DEVICE_MEMORY extents require exactly one critical attribute with a candidate common memory-type value. The caller must provide the effective type after PAT/MTRR/platform resolution; raw PAT state is not accepted as a substitute.
+
+
+### UEFI memory descriptor fidelity
+
+The bounded memory-map snapshot preserves the raw `EFI_MEMORY_DESCRIPTOR.att`
+bitset in each region as an opaque `u64`. The snapshot layer does not reinterpret
+unknown bits or infer UBS cache-policy values from them. A future platform
+binding must explicitly map supported UEFI attributes into the frozen UBS
+classification/cache-policy registries and reject unsupported combinations
+where they affect a mandatory guarantee.
