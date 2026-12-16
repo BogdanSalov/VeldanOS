@@ -56,7 +56,7 @@ Every external address MUST be paired with an address-space identifier. A root-r
 
 ## 4. Handoff root
 
-### 4.1. Candidate 64-byte root header
+### 4.1. Candidate 72-byte root header
 
 Offsets are from the first byte of the root.
 
@@ -65,10 +65,10 @@ Offsets are from the first byte of the root.
 | 0 | 8 | magic | Bytes: 55 42 53 00 0D 0A 1A 0A (hexadecimal) |
 | 8 | 2 | abi_major | Common ABI major version |
 | 10 | 2 | abi_minor | Common ABI minor version |
-| 12 | 2 | header_size | 64 for ABI 1.0 |
+| 12 | 2 | header_size | 72 for ABI 1.0 |
 | 14 | 2 | root_flags | Zero for ABI 1.0 |
 | 16 | 8 | total_size | Total metadata extent, including root and records |
-| 24 | 8 | records_offset | Root-relative offset of first record |
+| 24 | 8 | records_offset | Root-relative offset of first record; MUST equal 72 |
 | 32 | 8 | records_size | Extent from first record byte through the final record byte; includes inter-record padding but excludes trailing padding |
 | 40 | 4 | record_count | Exact number of records |
 | 44 | 4 | profile_id | Selected conformance profile identifier |
@@ -79,14 +79,16 @@ Offsets are from the first byte of the root.
 | 56 | 4 | entry_profile_id | Exact architecture entry-profile identifier |
 | 60 | 2 | chp_major | Core Handoff Profile major revision |
 | 62 | 2 | chp_minor | Core Handoff Profile minor revision |
+| 64 | 4 | chp_id | CHP registry identifier; 1 is ubs.core |
+| 68 | 4 | reserved | MUST be zero |
 
-The magic is an identification aid, not authentication. ABI 1.0 requires header_size = 64, records_offset = 64, and records_offset + records_size = total_size. The record stream MUST be fully contained in the root extent; no unaccounted trailing metadata bytes are permitted.
+The magic is an identification aid, not authentication. ABI 1.0 requires header_size = 72, records_offset = 72, and records_offset + records_size = total_size. The record stream MUST be fully contained in the root extent; no unaccounted trailing metadata bytes are permitted.
 
-A consumer MUST first establish safe access to at least 64 bytes, then validate magic, supported ABI revision, header size, total size, record offset/size arithmetic, alignment, and limits. It MUST NOT read a record before these checks succeed.
+A consumer MUST first establish safe access to at least 72 bytes, then validate magic, supported ABI revision, header size, total size, record offset/size arithmetic, alignment, and limits. It MUST NOT read a record before these checks succeed.
 
 ### 4.2. Version compatibility
 
-A change that alters the meaning or layout of an existing field, record header, or validation rule requires an ABI major-version increment. A minor revision may add record types or optional fields only where old parsers can safely skip or ignore them under existing framing and criticality rules. A consumer MUST independently validate the root's CHP major/minor revision against the supported Core Handoff Profile revisions; an ABI-compatible root with an unsupported CHP revision MUST be rejected.
+A change that alters the meaning or layout of an existing field, record header, or validation rule requires an ABI major-version increment. A minor revision may add record types or optional fields only where old parsers can safely skip or ignore them under existing framing and criticality rules. A consumer MUST validate chp_id against the CHP registry and independently validate chp_major/minor against the supported revision of that CHP. Candidate CHP registry value 1 identifies the symbolic profile ubs.core; other common values are reserved and 0x80000000-0xFFFFFFFF are extension values. The initial ubs.core semantic revision is 1.0. An ABI-compatible root with an unsupported CHP ID or revision MUST be rejected. profile_id identifies a conformance profile within the selected CHP; candidate profile_id 1 identifies CHP_BASELINE revision 1.0, while other common values are reserved pending registry allocation.
 
 A consumer MUST reject an unsupported major version. Minor compatibility MUST be defined explicitly; it MUST NOT be inferred from the major version alone. Until a record schema defines an explicit forward-compatible extension area, a consumer MUST accept only schema revisions it explicitly supports and MUST reject unaccounted trailing bytes. New fields MUST NOT be appended and silently ignored. Profile and architecture-binding revisions are checked independently.
 
@@ -1256,7 +1258,7 @@ This register allocation and the profile IDs in Section 7.2.5 are candidate ABI 
 
 A conforming consumer MUST:
 
-1. Establish safe access to the root pointer's minimum 64-byte extent under the architecture entry contract.
+1. Establish safe access to the root pointer's minimum 72-byte extent under the architecture entry contract.
 2. Validate magic, ABI revision, header size, total extent, alignment, record-stream bounds, and hard limits.
 3. Validate record framing, count, sizes, alignment, reserved fields, and unique IDs without interpreting payloads.
 4. Validate profile, architecture binding, and entry-profile compatibility.
