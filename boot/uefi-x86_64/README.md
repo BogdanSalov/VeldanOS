@@ -19,7 +19,7 @@ The entry point now attempts physical placement: it requests each PT_LOAD page r
 
 ## Build and test image
 
-The repository-level automation is described in [Build and run](../../docs/development/build-and-run.md). In short:
+The repository-level automation is described in [Build and run](../../docs/development/build-and-run.md). The standalone paging primitive and its safety boundaries are documented in [x86_64 page tables](../../docs/development/x86_64-page-tables.md). In short:
 
 ```sh
 make build
