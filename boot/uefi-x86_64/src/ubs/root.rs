@@ -152,7 +152,7 @@ pub fn validate_chp_handoff<'a>(
     if counts[5]==0 { return Err(RootValidateError::RecordStream(RecordParseError::MissingMandatoryRecord)); }
     let epd=epd.ok_or(RootValidateError::RecordStream(RecordParseError::MissingMandatoryRecord))?;
     let payload=epd.payload();
-    if payload.len()<16 || get16(payload,0)!=architecture || get16(payload,2)!=get16(root,54)
+    if payload.len()<264 || get16(payload,0)!=architecture || get16(payload,2)!=get16(root,54)
         || get32(payload,4)!=entry_id || get16(payload,8)!=entry_major || get16(payload,10)!=entry_minor {
         return Err(RootValidateError::EntryProfileMismatch);
     }
