@@ -631,6 +631,166 @@ A consumer MUST validate at least:
 Malformed MRID data invalidates the mandatory inventory and therefore the CHP handoff. An unsupported critical extension or registry required to interpret coverage MUST cause rejection rather than fallback to guessed address-space semantics.
 
 
+
+### 7.10. Kernel Artifact Descriptor (KAD) — candidate schema
+
+The KAD is the mandatory core record with type ID 6. Exactly one KAD MUST exist in a conforming CHP handoff and its record criticality MUST be set. It describes the loaded kernel artifact and maps its logical image layout to the resources that back its occupied runtime memory. It does not replace the executable format specification, architecture entry binding, security evidence, or RDR resource authority.
+
+The KAD describes the image that is executing the CHP consumer entry. A compatibility shim linked into the kernel image remains part of that kernel artifact unless a profile explicitly defines a distinct executable artifact boundary.
+
+#### 7.10.1. Fixed payload
+
+The common 24-byte record header is followed by an 88-byte fixed payload. The minimum KAD record_size is therefore 112 bytes.
+
+All fields are little-endian. Offsets are relative to the beginning of the KAD record.
+
+| Offset | Size | Field | Meaning |
+|---:|---:|---|---|
+| 24 | 8 | artifact_id | Non-zero handoff-local artifact identity |
+| 32 | 4 | format_registry_id | Registry namespace for image format |
+| 36 | 4 | format_id | Image format identifier within registry |
+| 40 | 4 | format_version | Format revision/compatibility value |
+| 44 | 2 | architecture_id | Architecture identity of the loaded image |
+| 46 | 2 | representation_kind | Loaded representation |
+| 48 | 4 | descriptor_flags | KAD flags; MUST be zero in ABI draft 0.1 |
+| 52 | 2 | integrity_status | Availability of integrity evidence |
+| 54 | 2 | entry_address_space_id | Address space used by entry_address |
+| 56 | 8 | logical_size | Logical image size in bytes |
+| 64 | 8 | loaded_size | Total occupied runtime memory size in bytes |
+| 72 | 8 | entry_address | Runtime address of the kernel entry point |
+| 80 | 4 | entry_segment_index | Index of segment containing entry |
+| 84 | 2 | segment_entry_size | MUST equal 56 |
+| 86 | 2 | segment_count | Number of loaded segment descriptors |
+| 88 | 8 | segments_offset | Record-relative offset to segment descriptor array |
+| 96 | 8 | source_copy_resource_id | RDR resource identity for a retained source/staging copy; zero if none remains |
+| 104 | 8 | reserved | MUST be zero |
+
+The fixed payload occupies [24,112). ABI draft 0.1 requires segment_count to be non-zero and no greater than 4,096; segment_entry_size MUST equal 56. segments_offset MUST be at or after 112, MUST be 8-byte aligned, and the complete array MUST lie within record_size. The array contains exactly segment_count entries. It MUST NOT overlap any other variable-length KAD data. No unaccounted trailing data is permitted; gaps and padding MUST be zero.
+
+artifact_id is unique among artifact descriptors in the handoff and MUST be non-zero. It is distinct from RDR resource_id and record instance_id. The KAD artifact identity MUST be the identity used by any artifact relationships or integrity evidence that refers to the loaded kernel.
+
+format_registry_id, format_id, and format_version identify the content/image format where known. Registry ID zero is reserved for an explicitly opaque format designation; in that case format_id and format_version MUST both be zero and the consumer MUST NOT infer an executable format. For a known format, all three values MUST be non-zero and the registry/version MUST be supported if format interpretation is required by the selected profile. An unknown non-critical format may be retained as opaque metadata only where the consumer does not need to interpret it to satisfy the mandatory entry contract.
+
+architecture_id MUST identify the same architecture as the root and selected architecture binding. The image format's architecture compatibility MUST be validated independently. ABI draft 0.1 uses the common architecture registry; zero and unregistered values are invalid.
+
+Candidate representation_kind values:
+
+| Value | Name | Meaning |
+|---:|---|---|
+| 0 | INVALID | Invalid; MUST be rejected |
+| 1 | CONTIGUOUS | One loaded runtime extent represented by exactly one segment descriptor |
+| 2 | SEGMENTED | Runtime image consists of multiple explicitly described segments |
+| 3-0x7FFF | Reserved | MUST be rejected |
+| 0x8000-0xFFFF | Extension | Extension-defined |
+
+CONTIGUOUS requires exactly one segment, whose logical_offset is zero and whose memory_length equals loaded_size. SEGMENTED requires at least one segment. Segment ordering is canonical by ascending logical_offset, not record order. Gaps in logical image space are permitted only where the identified image format defines them; they MUST NOT be silently interpreted as backing memory. Every occupied byte of the loaded image MUST be covered by exactly one segment unless the format explicitly defines overlapping/aliased mappings.
+
+Candidate integrity_status values:
+
+| Value | Name | Meaning |
+|---:|---|---|
+| 0 | NOT_SUPPLIED | No integrity evidence is supplied |
+| 1 | EVIDENCE_SUPPLIED | Evidence exists and is described by a supported security/integrity record or contract |
+| 2 | UNAVAILABLE | Producer cannot provide integrity status |
+| 3-0x7FFF | Reserved | MUST be rejected |
+| 0x8000-0xFFFF | Extension | Extension-defined |
+
+EVIDENCE_SUPPLIED does not mean verified, trusted, authentic, or policy-accepted. The actual evidence, subject identity, covered bytes/representation, verification result, and policy outcome belong to the Security and Trust Model and its records. KAD MUST NOT encode a boolean "trusted" assertion.
+
+#### 7.10.2. Loaded segment descriptor
+
+Each segment descriptor is 56 bytes and maps a logical image interval to a runtime address interval backed by a resource.
+
+| Entry offset | Size | Field | Meaning |
+|---:|---:|---|---|
+| 0 | 8 | logical_offset | Offset in the logical image |
+| 8 | 8 | content_length | Number of initialized image bytes supplied for this segment |
+| 16 | 8 | memory_length | Total runtime occupied length, including any format-defined zero-fill tail |
+| 24 | 8 | runtime_base | Base address of the segment in its runtime address space |
+| 32 | 8 | resource_id | RDR resource backing the occupied runtime extent |
+| 40 | 8 | resource_offset | Offset from the beginning of that RDR resource extent |
+| 48 | 2 | runtime_address_space_id | Address-space registry value for runtime_base |
+| 50 | 2 | segment_flags | Segment flags |
+| 52 | 4 | reserved | MUST be zero |
+
+Candidate segment_flags:
+
+| Bit | Name | Meaning |
+|---:|---|---|
+| 0 | ZERO_FILL_TAIL | Bytes in [content_length, memory_length) are required to be zero at entry |
+| 1 | EXECUTABLE | Segment contains instructions that may be executed under the loaded image contract |
+| 2 | WRITABLE | Segment is writable under the loaded image contract |
+| 3 | READABLE | Segment is readable under the loaded image contract |
+| 4-15 | Reserved | MUST be zero |
+
+The permission flags describe the loaded image's intended segment semantics; they do not grant CPU access to the consumer independently of the RDR access rights and architecture mapping state. The effective permissions MUST be compatible with the applicable image format, architecture binding, and active translation state. Unknown flag bits MUST cause rejection of the KAD.
+
+For every segment:
+
+- memory_length MUST be non-zero.
+- content_length MUST NOT exceed memory_length.
+- resource_id MUST be non-zero and resolve to exactly one RDR of kind MEMORY.
+- runtime_address_space_id MUST identify a supported address space permitted for loaded kernel image mappings by the selected architecture binding.
+- runtime_base + memory_length MUST be checked for overflow.
+- resource_offset + memory_length MUST be checked for overflow and MUST fit wholly within the referenced RDR extent.
+- The RDR resource MUST have ownership, access, and lifetime semantics compatible with the kernel image remaining resident and executing.
+- ZERO_FILL_TAIL MUST be set if content_length < memory_length; when set, the producer MUST establish that the entire tail is zero before entry. If content_length equals memory_length, ZERO_FILL_TAIL MUST be clear.
+- If content_length is zero, ZERO_FILL_TAIL MUST be set and the image format MUST permit a pure zero-initialized segment.
+- Segment entries MUST be sorted by ascending logical_offset. Logical intervals MUST NOT overlap unless a supported image-format rule explicitly permits the overlap and the relationship is unambiguous.
+- Runtime intervals in the same address space MUST NOT overlap unless the image format and architecture binding explicitly define a compatible alias. Different address spaces are not assumed to alias or translate identically.
+
+The resource_id and resource_offset identify backing storage through the RDR. They do not assert that the resource's base address equals runtime_base. This distinction permits a physical backing extent to be mapped at a different kernel virtual address. A segment whose runtime address space is physical may use the same numeric value for runtime_base and the resource's physical location only when that equality is actually true and validated.
+
+For CONTIGUOUS, the sole segment MUST have logical_offset zero and memory_length equal loaded_size. Its logical coverage and content_length MUST agree with the image format's loaded image semantics. For SEGMENTED, loaded_size MUST equal the checked sum of all segment memory_length values; logical_size MUST be at least the greatest logical_offset + content_length and MUST agree with the image format's logical image size. No sum or endpoint calculation may overflow.
+
+#### 7.10.3. Entry-point correlation
+
+entry_address_space_id MUST be a supported CPU-addressable address space under the selected architecture binding. entry_address MUST identify an instruction address within the executable portion of exactly one loaded segment. The segment containing the entry MUST have EXECUTABLE set. The entry address MUST be in the same runtime address space as that segment and satisfy the image format's entry alignment and validity rules.
+
+For a segmented KAD, entry_segment_index MUST be less than segment_count and MUST identify the segment containing entry_address. For CONTIGUOUS, the sole segment index is zero and entry_segment_index MUST equal zero. The entry address MUST be within [runtime_base, runtime_base + content_length), not merely within a zero-fill tail.
+
+The entry address and its execution state MUST agree with the actual program counter/control-transfer target defined by the architecture binding. KAD MUST NOT override the root entry profile or architecture binding. A mismatch between KAD and the actual CHP entry contract invalidates the handoff.
+
+#### 7.10.4. Retained source and staging copies
+
+source_copy_resource_id is zero when no source/staging copy remains allocated at handoff. If non-zero, it MUST resolve to exactly one RDR resource describing the retained copy. That RDR independently defines ownership, access, classification, and lifetime. The retained copy MUST NOT be confused with the loaded runtime extents and MUST NOT be included in loaded_size.
+
+A producer MUST describe all retained source files, compressed images, relocation buffers, or staging copies that remain allocated and relevant to the handoff. If the original source copy was released before handoff, it need not be represented as a retained artifact resource.
+
+#### 7.10.5. Cross-record invariants
+
+1. Exactly one critical KAD MUST exist.
+2. artifact_id MUST be unique in the artifact namespace and MUST NOT be confused with record instance_id or RDR resource_id.
+3. Every segment resource reference MUST resolve to exactly one RDR record.
+4. Each referenced RDR MUST be a memory resource with a range locator in a compatible address space and sufficient extent for resource_offset + memory_length.
+5. Every occupied runtime image extent MUST be represented by a segment and a corresponding RDR; no occupied extent may be inferred from the image's nominal file size.
+6. KAD segment runtime ranges MUST be covered by the architecture binding's valid entry/runtime address model. Runtime virtual addresses and backing physical addresses MUST remain distinct.
+7. The active entry point in the architecture binding MUST resolve to the KAD entry address and executable segment.
+8. KAD's image architecture MUST match the root architecture and selected architecture binding.
+9. KAD's loaded image resources MUST remain reserved from general allocation for as long as the image is resident. No KAD segment may be treated as reclaimable while the executing kernel depends on it.
+10. A retained source/staging copy is a separate resource with its own lifetime and MUST NOT be merged into the loaded image extent by inference.
+11. Integrity evidence status MUST NOT be treated as a trust or policy decision.
+12. Unknown critical format or representation semantics required to execute the kernel MUST invalidate the handoff.
+
+#### 7.10.6. Required validation
+
+A consumer MUST validate KAD before using artifact metadata to initialize memory management or security policy. Validation MUST include:
+
+- fixed payload size, schema version, reserved fields, flags, and all array bounds;
+- supported architecture and format registry identifiers;
+- representation/count/offset consistency;
+- unique non-zero artifact identity;
+- segment array ordering, lengths, alignment, checked arithmetic, and non-overlap rules;
+- every RDR reference, resource kind, address space, and resource extent containment;
+- consistency between logical image size, loaded size, segment coverage, and format rules;
+- entry-point containment and executable permission;
+- agreement with the architecture binding's actual entry state;
+- retained source/staging resource validity and independent lifetime;
+- no overlap with unrelated exclusive resources or allocatable ranges;
+- integrity status not misinterpreted as verification or authenticity.
+
+Any malformed KAD, unresolved mandatory resource reference, or contradiction with the actual entry contract invalidates the mandatory CHP handoff.
+
 ## 8. Parser/resource limits
 
 Proposed ABI 1.0 hard maxima for the metadata blob:
