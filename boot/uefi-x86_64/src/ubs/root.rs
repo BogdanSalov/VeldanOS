@@ -85,7 +85,7 @@ impl HandoffRoot {
 pub enum RootValidateError {
     TruncatedRoot, InvalidMagic, UnsupportedAbi, InvalidRootFlags, InvalidExtent,
     UnsupportedProfile, UnsupportedChp, UnsupportedArchitecture, InvalidEntryProfile,
-    RecordStream(super::record::RecordParseError), CoreSemantic(super::core::CoreSemanticError), EntryProfileMismatch,
+    RecordStream(super::record::RecordParseError), CoreSemantic(super::core::CoreSemanticError), Mrid(super::mrid::MridError), EntryProfileMismatch,
 }
 
 /// Validates root framing, bounded record framing, baseline CHP cardinality,
@@ -93,6 +93,7 @@ pub enum RootValidateError {
 pub fn validate_chp_handoff<'a>(
     handoff: &'a [u8],
     views: &mut [Option<super::record::RecordView<'a>>],
+    coverage: &mut [super::mrid::CoverageEntry],
 ) -> Result<usize, RootValidateError> {
     use super::record::{parse_record_stream, RecordParseError, RECORD_FLAG_CRITICAL};
     if handoff.len() < ROOT_HEADER_SIZE { return Err(RootValidateError::TruncatedRoot); }
@@ -158,6 +159,9 @@ pub fn validate_chp_handoff<'a>(
     }
     super::core::validate_bcr_bpir(&views[..count],architecture)
         .map_err(RootValidateError::CoreSemantic)?;
+    let mrid=views[..count].iter().flatten().find(|record|record.type_id==4)
+        .copied().ok_or(RootValidateError::RecordStream(RecordParseError::MissingMandatoryRecord))?;
+    super::mrid::decode_record(mrid,coverage).map_err(RootValidateError::Mrid)?;
     Ok(count)
 }
 
@@ -261,7 +265,8 @@ mod tests {
         handoff[..72].copy_from_slice(&header);
         handoff[72..72+stream.len()].copy_from_slice(stream.as_bytes());
         let mut views=[None;8];
-        assert_eq!(validate_chp_handoff(&handoff[..72+stream.len()],&mut views),Ok(6));
+        let mut coverage=[super::super::mrid::CoverageEntry{address_space_id:0,coverage_kind:0,completeness:0,provenance_kind:0,scope_base:0,scope_length:0,provenance_source_id:0};1];
+        assert_eq!(validate_chp_handoff(&handoff[..72+stream.len()],&mut views,&mut coverage),Ok(6));
 
         epd[4..8].copy_from_slice(&0x1234u32.to_le_bytes());
         let mut bad=RecordStream::<1024>::new();
@@ -274,6 +279,6 @@ mod tests {
         let header=root().encode(bad.len(),bad.record_count()).unwrap();
         handoff[..72].copy_from_slice(&header);
         handoff[72..72+bad.len()].copy_from_slice(bad.as_bytes());
-        assert_eq!(validate_chp_handoff(&handoff[..72+bad.len()],&mut views),Err(RootValidateError::EntryProfileMismatch));
+        assert_eq!(validate_chp_handoff(&handoff[..72+bad.len()],&mut views,&mut coverage),Err(RootValidateError::EntryProfileMismatch));
     }
 }
