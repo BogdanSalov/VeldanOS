@@ -10,6 +10,7 @@ This crate is the native UEFI application and initial UBS producer for x86_64.
 - Strict relocation-free ELF load planner: bounded PT_LOAD count/span, identity-linked segments, page alignment, no overlapping pages, and W^X enforcement.
 - UEFI physical-page allocation at each linked PT_LOAD address, file-byte copying, and zero-fill of each segment's memory tail; allocations are rollback-safe on errors.
 - Exact 128-byte x86_64 EPD architecture-state wire type with compile-time size, alignment, and field-offset assertions.
+- Standalone four-level x86_64 page-table builder: 4 KiB leaves, explicit writable/executable permissions, NX enforcement, canonical-address and physical-range checks, overlap rejection, and caller-provided page-table arena.
 - Versioned x86_64 entry ABI baseline documented in `docs/specifications/ubs/x86_64-entry-abi.md`.
 
 The firmware entry point locates and reads `\\EFI\\VeldanOS\\AUREN.ELF` from the same filesystem as BOOTX64.EFI, validates its ELF64 headers and program headers, then builds a strict load plan. The first policy accepts only ET_EXEC with identity-linked PT_LOAD segments; ET_DYN, PT_INTERP, PT_DYNAMIC, writable-executable segments, unaligned segments, and overlapping page ranges are rejected.
@@ -34,9 +35,11 @@ Cargo's incremental compilation is used automatically. The image target requires
 2. ~~Add UEFI filesystem discovery and bounded kernel-file loading.~~
 3. ~~Add bounded ELF load planning and W^X validation.~~
 4. ~~Add physical segment placement and zero-fill for identity-linked ET_EXEC images.~~
-5. Add page-table mappings and a formally specified relocation policy.
-6. Discover UEFI memory and GOP state; preserve loader allocations.
-7. Build and validate all seven mandatory CHP record types and root framing.
+5. ~~Add a standalone four-level page-table construction primitive.~~
+6. Integrate page-table mappings only after the loader has a complete memory-map and transition-resource plan; preserve all code/data/stack/firmware buffers needed before and after ExitBootServices.
+7. Add a formally specified relocation policy.
+8. Discover UEFI memory and GOP state; preserve loader allocations.
+9. Build and validate all seven mandatory CHP record types and root framing.
 8. Obtain the final UEFI memory map and call ExitBootServices.
-9. Establish exact x86_64 entry state and transfer control to Auren.
-10. Add QEMU/OVMF integration and malformed-input tests.
+11. Establish exact x86_64 entry state and transfer control to Auren.
+12. Add QEMU/OVMF integration and malformed-input tests.
