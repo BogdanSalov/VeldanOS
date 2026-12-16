@@ -497,22 +497,20 @@ The following profile categories are proposed; they are not final identifiers:
 
 Profiles may combine compatible categories. A profile may add mandatory records and stronger guarantees but must not weaken common semantics.
 
-## 19. Open design decisions
+## 19. Semantic decisions closed for CHP
 
-The following decisions remain open until the logical model is reviewed:
+The device and platform model is closed at the logical-semantic level as follows:
 
-- final common Device and Facility record taxonomy and multiplicity;
-- whether buses are represented as Device records, dedicated topology records, or profile-defined alternatives;
-- canonical relationship vocabulary and cycle constraints;
-- common versus namespaced device-class identifiers;
-- exact representation of discovery scope and completeness;
-- formal distinction between availability, authority, and claimability;
-- normalized common subset for interrupt, timer, DMA, IOMMU, power, and reset facilities;
-- conflict-resolution rules between normalized records and native descriptions;
-- whether selected facility records are mandatory in particular core profiles;
-- representation of device configuration guarantees inherited across chainloaded or kexec handoffs.
+1. Device identity is handoff-local and namespaced. Hardware identifiers retain their source namespace and scope; names and enumeration order are not identities.
+2. Device topology is a typed graph, not a universally assumed tree. Relationship direction and endpoint types are explicit. Topology relationships may describe cycles where the underlying platform topology requires them; dependency/initialization-order relationships MUST be acyclic unless a defined extension supplies another resolution model.
+3. Presence, discovery completeness, configuration, operational state, availability, and authority remain independent.
+4. A device description is not a resource grant. Assigned resources are referenced explicitly and their ownership/access/lifetime are governed by the resource model.
+5. Platform facilities (timer, interrupt controller, console, DMA/IOMMU, power/reset, storage/network, and similar capabilities) are guaranteed only when their operational preconditions, authority, access, and lifetime are explicitly stated.
+6. ACPI, Device Tree, hypervisor descriptions, and other native platform data remain typed opaque/native payloads with bounded locations and explicit address-space, access, ownership, and lifetime. They supplement normalized records and do not silently override conflicting mandatory facts.
+7. Inventory completeness is scoped. Empty, unavailable, unknown, and not-discovered inventories remain distinguishable.
+8. Device/platform discovery and full enumeration are optional in baseline CHP. A minimal conforming producer need not enumerate devices or expose optional platform facilities.
 
-These decisions must be resolved before defining the binary ABI. This document does not define numeric identifiers, field layouts, structure packing, or register programming sequences.
+Exact numeric class identifiers, relationship tags, namespace registries, native-format identifiers, and binary payload layouts remain ABI or extension work.
 
 ## 20. Design summary
 
