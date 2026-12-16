@@ -398,23 +398,21 @@ The following profile categories are proposed and are not final identifiers:
 
 Profiles may combine compatible categories and add stronger guarantees without weakening common semantics.
 
-## 21. Open design decisions
+## 21. Semantic decisions closed for CHP
 
-The following decisions remain open until the logical model is reviewed:
+The artifact model is closed at the logical-semantic level as follows:
 
-- final common artifact role and class identifiers;
-- whether the kernel image is always represented as an Artifact record or partly described by the root/architecture binding;
-- canonical representation of segmented payloads and ordering;
-- standard content-format namespace and revision semantics;
-- common vocabulary for artifact availability and requiredness;
-- dependency and conflict relationship semantics;
-- digest coverage rules for transformed and segmented payloads;
-- relationship between artifact verification records and the future Security model;
-- whether command-line data is a dedicated record type or a specialized configuration artifact;
-- profile-specific payload size and resource-budget requirements;
-- representation of artifacts backed by non-memory platform services.
+1. The loaded kernel is represented by exactly one mandatory kernel artifact descriptor in CHP. The root and architecture entry profile may identify the entry point and execution contract, but they do not replace the kernel artifact's identity, representation, and occupied-resource correlation.
+2. Additional required artifacts are represented by one descriptor per logical artifact. Optional artifacts may be supplied without becoming mandatory merely by being present.
+3. Artifact identity is handoff-local. Role, content format (or explicit opaque status), representation, requiredness, availability, backing resources, ownership, and lifetime are distinct properties.
+4. Contiguous, segmented, embedded, externally referenced, and opaque payload representations remain distinct. Segmented payloads define deterministic logical ordering and mapping to bounded backing extents. Gaps, overlaps, and transformations are explicit.
+5. Content-format identifiers use a namespaced extensible vocabulary. Unknown formats may be retained as opaque data; a consumer MUST reject an unknown format only when interpretation is required by a mandatory contract or critical extension.
+6. Dependencies and initialization ordering are typed relationships. Dependency cycles are invalid unless a future explicitly defined relationship type permits them without implying an impossible ordering.
+7. Integrity, authenticity, verification, measurement, and policy acceptance remain distinct. Verification binds to an exact subject and byte/representation coverage; mutation or transformation requires a new or explicitly chained result.
+8. Command-line/configuration data is modeled as a typed artifact or configuration object according to its semantics; it is not implicitly executable or trusted.
+9. An absent optional artifact and a present-but-empty artifact are distinct states. Requiredness and availability are independent.
 
-These decisions must be resolved before the binary ABI is designed. This document does not define numeric identifiers, field offsets, structure packing, compression algorithms, or executable image layouts.
+Numeric artifact-role tags, format registries, digest/signature encodings, dependency tag values, and exact segmented-payload wire layouts remain ABI or extension work.
 
 ## 22. Design summary
 
