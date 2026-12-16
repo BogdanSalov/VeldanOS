@@ -484,22 +484,22 @@ A malicious or defective producer may deliberately describe kernel memory as fre
 
 No document may silently override the ownership, access, or lifetime semantics defined here.
 
-## 17. Open design decisions
+## 17. Semantic decisions closed for CHP
 
-The following decisions are intentionally deferred until the logical model is reviewed:
+The following decisions are settled at the semantic level. Their numeric tags, exact field encodings, and finite ABI limits remain wire-format work.
 
-- exact resource type identifiers and namespace governance;
-- exact encoding of physical address ranges and maximum supported address width;
-- whether the serialized memory inventory is required to be a non-overlapping partition or may use explicit region/subregion records;
-- formal vocabulary and encoding for ownership, access rights, and sharing policies;
-- exact lifetime event identifiers and release protocol representation;
-- representation of aliases, encrypted/decrypted views, and guest-physical address spaces;
-- exact attribute vocabulary for cacheability, persistence, NUMA, reliability, and memory encryption;
-- representation of I/O, interrupt, and DMA resources in the common core;
-- profile identifiers and minimum conformance requirements;
-- architecture-specific and platform-specific validation rules.
+1. **Resource identity and multiplicity:** each resource has one unique handoff-local identity. A resource description may identify one resource with one or more explicitly typed extents/locators where its resource kind requires them. One resource may back multiple records; metadata records do not imply separate allocations.
+2. **Address spaces:** every address-bearing extent identifies exactly one address-space kind. The common vocabulary distinguishes host/platform physical, guest-physical, CPU-virtual, device/DMA, I/O-space, and handoff-relative locations. Platform-defined spaces require a namespaced definition. No conversion or equivalence is implicit.
+3. **Range convention:** memory and range-based resource extents are half-open intervals [base, end). Empty or overflowing extents are invalid. The ABI must encode a bounded extent without relying on unchecked base-plus-length arithmetic.
+4. **Inventory model:** the inventory descriptor declares scope and completeness. A producer may provide a partial inventory, but every allocatable range and every resource needed for mandatory CHP guarantees must be fully described. Omitted or unclassified physical ranges are unavailable for general allocation. A complete inventory is complete only for its explicitly named scope.
+5. **Memory normalization and overlap:** for each declared address-space view, the effective allocatable memory map must be unambiguous. A producer should emit a non-overlapping normalized partition for ordinary memory classification. Intentional aliases, containment, overlays, or subregion reservations are represented as explicit typed relationships; record order and implicit priority never resolve conflicts. Contradictory overlaps are invalid.
+6. **Classification and availability:** memory kind/classification, attributes, ownership, access, and lifetime are independent dimensions. No classification alone grants allocation or access.
+7. **Ownership and access:** ownership disposition and consumer access rights are independent. The common semantic states are producer-retained, transferred, shared, platform-managed, and unassigned. Access rights are explicit and scoped; absent rights grant no permission. A producer cannot promise transfer or release beyond its authority.
+8. **Lifetime and reclamation:** each resource has a defined lifetime/reclamation condition or an explicit permanent/external-management disposition. When multiple live objects share backing storage, the most restrictive applicable release condition governs the whole extent unless independently reclaimable subextents are described.
+9. **Resource kinds:** the common model distinguishes CPU memory, MMIO/device memory, I/O-space, interrupt resources, DMA constraints/windows, and namespaced opaque platform resources. A typed locator is required where a conventional address range is not meaningful. Device assignment or mere description does not itself grant authority.
+10. **Guest and DMA isolation:** guest-physical addresses describe only the guest-visible physical view and do not imply host placement, host ownership, or host DMA reachability. DMA addresses are never assumed equal to CPU physical addresses.
 
-These decisions must be settled before defining the binary ABI. Implementations must not treat this proposal as a frozen wire format.
+These rules are normative semantic decisions for CHP resources. The ABI may choose compact encodings but MUST preserve every distinction above.
 
 ## 18. Design summary
 
