@@ -1,0 +1,435 @@
+# UBS Architecture Bindings
+
+## 1. Purpose
+
+This document defines the architecture-specific portion of the Unified Boot Specification (UBS) for:
+
+- x86_64;
+- AArch64;
+- RISC-V64.
+
+An architecture binding specifies the processor state and entry conditions required to transfer control to a UBS consumer. It complements, but does not redefine, the common UBS handoff, memory, processor, device, artifact, and security models.
+
+The purpose of an architecture binding is to make architecture-dependent facts explicit while keeping common kernel initialization independent of the bootloader and firmware implementation.
+
+This document is a logical architecture contract. It does not yet freeze register assignments, binary structures, calling conventions, page-table formats, trampoline code, or secondary-processor startup protocols. Those details require architecture-specific ABI specifications and conformance tests.
+
+## 2. Design principles
+
+### 2.1. Common semantics, architecture-specific mechanics
+
+The common UBS models define what a memory region, processor, device, artifact, or security claim means. An architecture binding defines how those objects are represented or constrained by a particular processor architecture.
+
+Architecture-specific records must reference canonical common-model objects rather than create competing descriptions of the same resource.
+
+### 2.2. Explicit entry profiles
+
+A binding may define multiple entry profiles when an architecture supports materially different initial states. A producer must identify the profile it uses. A consumer must reject an unsupported mandatory profile rather than guessing the state.
+
+A profile distinguishes:
+
+- guaranteed conditions established by the producer;
+- reported conditions that the producer observed but did not establish;
+- conditions the consumer must establish before relying on them;
+- conditions that are unknown or not applicable.
+
+### 2.3. No implicit firmware dependency
+
+An architecture binding must not require firmware runtime services after handoff. Firmware tables and native platform descriptions may be passed as opaque supplemental artifacts under the common models.
+
+### 2.4. Physical and virtual address separation
+
+Every address-bearing field must identify its address space and interpretation. A physical address, kernel virtual address, device DMA address, I/O address, and offset within a handoff object are distinct types of value.
+
+The architecture binding must describe the address translation state at entry and the addressability limits that apply to the handoff and referenced resources.
+
+### 2.5. No universal register snapshot
+
+UBS does not require a complete snapshot of every architectural register. It specifies only the state necessary to establish a safe and deterministic kernel entry. Additional register state may be supplied through explicitly versioned architecture extensions when a real use case requires it.
+
+## 3. Architecture binding structure
+
+Each architecture binding should define the following areas:
+
+1. Architecture identity and binding revision.
+2. Supported execution modes and privilege levels.
+3. Entry point interpretation and control-transfer requirements.
+4. Handoff-root discovery convention.
+5. Stack requirements and ownership.
+6. General-purpose register guarantees and clobber rules.
+7. Address translation and memory protection state.
+8. Cache, coherency, and memory-ordering requirements.
+9. Interrupt and exception state.
+10. Floating-point, vector, and optional execution-unit state.
+11. Processor identity and boot-processor correlation.
+12. Secondary-processor inventory and startup readiness.
+13. Timer, interrupt-controller, and platform-facility constraints.
+14. Architecture-specific resource and security metadata.
+15. Validation requirements and failure behavior.
+
+The final binary ABI must assign exact encodings and register conventions. Until that work is completed, references to logical register roles in this document are descriptive rather than normative assignments.
+
+## 4. Common entry contract
+
+Regardless of architecture, a UBS producer must satisfy the following common requirements before transferring control:
+
+- The selected kernel entry point is valid for the declared architecture and execution profile.
+- The handoff root and all data required for initial validation are accessible under the declared address-translation state.
+- The initial stack is valid, sufficiently sized, correctly aligned for the architecture and calling convention, and described as a resource.
+- The boot processor is identified unambiguously and correlated with the common Processor Model.
+- The producer has stopped modifying the handoff snapshot and any data declared immutable.
+- Memory regions occupied by the kernel, stack, handoff, page tables, modules, and platform data are described with correct ownership and lifetime.
+- The processor is in a documented privilege state with no hidden dependency on a bootloader callback.
+- Interrupt and exception behavior is documented sufficiently for the kernel to establish its own handlers safely.
+- Cache and coherency guarantees required to read the handoff and execute the kernel are satisfied.
+- Any architecture-specific mandatory extension is identified and validated before entry.
+
+The producer must not transfer control in a state that contradicts the selected profile. The consumer must not infer a guarantee merely because it is common on a particular firmware or bootloader.
+
+## 5. x86_64 binding
+
+### 5.1. Execution environment
+
+The x86_64 binding targets 64-bit mode with the processor executing in IA-32e long mode. The binding must identify the active privilege level and relevant control-state properties.
+
+The initial design should support two explicit translation profiles:
+
+- **Paging enabled** — the processor enters with paging active. The binding describes the active translation context sufficiently for the kernel to determine the mapping assumptions that apply to entry and handoff data.
+- **Paging disabled within long-mode transition profile** — reserved for a future precisely specified transition contract. It must not be treated as equivalent to an ordinary 64-bit long-mode entry. A producer cannot select this profile until its exact architectural preconditions are standardized.
+
+The initial interoperable profile should be Paging enabled. The exact relationship between the kernel image's link address, runtime virtual address, physical load address, and active mappings must be explicit.
+
+### 5.2. Privilege and control state
+
+The initial profile should require entry at CPL 0. Entry at another privilege level is not part of the initial x86_64 UBS profile and requires a separate profile with explicit transition semantics.
+
+The binding must describe or guarantee relevant state including:
+
+- IA-32e mode active;
+- paging active and the active translation root;
+- physical-address width and relevant addressability constraints;
+- NX capability and whether execute-disable enforcement is active;
+- control-register state that affects memory protection or execution;
+- descriptor-table and segment assumptions needed by the kernel's entry code;
+- whether protection mechanisms such as SMEP, SMAP, or related facilities are enabled;
+- whether PCID or other translation features affect the active context.
+
+A feature being supported by the processor is not the same as that feature being enabled. Capability and active-state reporting must remain separate.
+
+### 5.3. Entry point and handoff discovery
+
+The entry point is a 64-bit instruction address interpreted under the declared paging profile.
+
+The future x86_64 ABI must define a reserved register or an equivalent unambiguous mechanism for locating the UBS handoff root. It must also define the boot-processor identity input or the rule by which it is derived.
+
+No general-purpose register may be assumed to contain a useful value unless the ABI explicitly assigns it. The ABI must identify registers reserved for handoff inputs and registers whose contents are unspecified or clobbered.
+
+### 5.4. Stack
+
+The stack must be writable, mapped, and aligned according to the selected x86_64 entry convention. The final ABI must define exact alignment at the entry instruction and whether a return address or synthetic frame is present.
+
+The stack resource must be described in the Memory and Resource Model. A kernel must not assume that a bootloader-owned stack can be reclaimed or repurposed unless ownership has been transferred.
+
+### 5.5. Interrupts and exceptions
+
+The initial interoperable profile should require maskable interrupts disabled at entry. The binding must separately define the expected state of NMI and other non-maskable events to the extent that the platform can guarantee it.
+
+The producer must describe any exception or interrupt state that could make early execution unsafe, including relevant pending-event or routing constraints when known.
+
+The kernel must install a valid IDT and establish its own exception handling before enabling maskable interrupts. It must not rely on firmware or bootloader interrupt handlers remaining usable.
+
+### 5.6. Descriptor tables and segmentation
+
+Although 64-bit mode largely removes segmentation from ordinary address calculation, descriptor state remains relevant to privilege transitions, system calls, exceptions, and task-state mechanisms.
+
+The final binding must define the minimum valid GDT and TSS assumptions, segment selector state, and whether the kernel must replace the producer's descriptor tables before enabling its own interrupt and privilege-transition paths.
+
+The kernel must not depend on undocumented selectors or descriptor contents.
+
+### 5.7. Cache and memory ordering
+
+The producer must ensure that kernel instructions and handoff data are visible to the boot processor under the declared cache-coherency model.
+
+The binding must describe relevant cache mode and memory-type assumptions, including whether memory types are configured through MTRRs and/or page-table memory-type attributes, and any constraints that affect the initial mappings.
+
+The kernel must establish its own cache and memory-type policy before relying on unreported defaults. Required serialization and ordering operations belong to the architecture implementation, not the common handoff model.
+
+### 5.8. Floating-point and vector state
+
+The initial profile must define whether x87, SSE, and AVX-family state is enabled and whether control registers permit their use. The conservative initial contract should require the kernel to initialize the relevant control state and establish its own policy before using these facilities.
+
+The binding must distinguish processor capability, OS enablement, and actual initial register-state validity. It must not imply that extended state is initialized merely because the processor supports it.
+
+### 5.9. Secondary processors
+
+The common Processor Model describes each processor's presence, operational availability, execution state, and startup readiness.
+
+The x86_64 binding must describe the hardware identity namespace used for processor correlation, including APIC identifiers where available. It must not assume that APIC IDs are dense or equal to logical processor indices.
+
+Secondary startup may use platform firmware, INIT/SIPI-based mechanisms, or another platform-defined mechanism. The common binding must describe which processors are already running, parked, kernel-startable, platform-startable, or unavailable. Exact startup vectors, mailbox formats, and inter-processor state transitions belong in a separate x86_64 processor-startup specification.
+
+### 5.10. Validation
+
+The consumer must validate long-mode and privilege assumptions, handoff accessibility, stack alignment and mapping, address-width constraints, and any mandatory control-state claims before using the handoff.
+
+## 6. AArch64 binding
+
+### 6.1. Execution environment
+
+The AArch64 binding targets AArch64 execution state. The entry profile must identify the exception level at which the kernel begins execution.
+
+The initial design should define a primary profile for entry at EL1 and an optional profile for entry at EL2. EL3 entry is not part of the initial interoperable profile and requires a dedicated platform-security and firmware transition contract.
+
+A producer must not leave the kernel to infer its current exception level from assumptions about a particular firmware implementation.
+
+### 6.2. Exception level and security state
+
+The binding must identify:
+
+- current exception level;
+- security state (where exposed and meaningful to the execution environment);
+- whether the kernel is executing as a host, guest, or under another virtualization context;
+- relevant exception-routing controls;
+- whether lower or higher exception levels remain available to the kernel;
+- whether the kernel is expected to manage EL2 or rely on a hypervisor.
+
+The availability of EL2, EL3, Secure state, or Realm-related features is platform-dependent. A capability must not be treated as an active execution context.
+
+### 6.3. Address translation
+
+The entry profile must state whether the MMU is enabled and describe the translation regime active at entry.
+
+For an MMU-enabled profile, the binding must provide enough information to establish:
+
+- the active translation regime and granule size;
+- the relevant translation control configuration;
+- the address-size assumptions;
+- the translation-table root or a precise statement that the kernel must replace the active regime before using its own mappings;
+- whether the kernel image and handoff are mapped and with what access permissions;
+- relevant cacheability and shareability attributes.
+
+The final ABI must define how translation information is represented without requiring the consumer to adopt the producer's page tables.
+
+The initial interoperable design should favor an explicit MMU state and a kernel-owned transition path. A producer must not imply that its page tables are suitable for long-term kernel operation.
+
+### 6.4. Entry point and handoff discovery
+
+The entry point is an AArch64 instruction address interpreted under the declared translation regime.
+
+The future ABI must reserve a register or another unambiguous mechanism for the handoff root and define the boot-processor identity convention. Register assignments must be standardized before implementation and must not conflict with the selected procedure-call or platform ABI.
+
+All other register contents are unspecified unless explicitly guaranteed.
+
+### 6.5. Stack
+
+The stack must be valid, writable, mapped, and aligned to the AArch64 procedure-call standard requirements adopted by the final ABI. The exact entry alignment and any required stack frame semantics must be stated normatively.
+
+The kernel must not rely on a firmware exception stack or an undocumented stack belonging to an earlier boot stage.
+
+### 6.6. Exceptions and interrupts
+
+The binding must define the expected DAIF mask state and describe relevant exception routing and vector-base assumptions.
+
+The initial interoperable profile should require ordinary maskable exceptions to be masked at entry. The producer must document any exception classes that may still be delivered or routed to another exception level.
+
+The kernel must install its own vector table and exception stacks before enabling the corresponding exception classes. It must not depend on a firmware vector table remaining valid.
+
+### 6.7. Cache, coherency, and barriers
+
+The producer must ensure that instruction and data visibility requirements are satisfied before transfer. The binding must describe the cache-maintenance and coherency assumptions under which the kernel image and handoff are safe to consume.
+
+The binding must distinguish hardware cache-coherency capability from the actual coherency state of the participating processing elements and devices.
+
+Where the platform has non-coherent DMA agents, the device and resource models must describe the relevant constraints. The architecture binding must not imply that CPU cache coherency automatically provides DMA coherency.
+
+### 6.8. Floating-point and SIMD state
+
+The binding must describe the availability and enablement of FP/SIMD facilities and relevant access-control state. The initial conservative profile should require the kernel to establish its own FP/SIMD policy before use.
+
+Optional extensions such as SVE and SME must be represented as capabilities with explicit vector-length or state-management constraints where applicable. Their presence must not be inferred from the base AArch64 identity.
+
+### 6.9. Secondary processors
+
+Processor identity should use the platform's AArch64 hardware identity, normally the affinity information exposed by the architecture, while preserving the namespace and width defined by the platform binding.
+
+The common Processor Model determines readiness categories. AArch64-specific startup mechanisms, PSCI use, spin-table release, firmware-mediated startup, and platform mailboxes belong to platform bindings and a separate processor-startup contract.
+
+If PSCI or another firmware service is required to start secondary processors, that dependency must be explicit and must not be represented as a generic guarantee that every UBS system provides firmware calls.
+
+### 6.10. Validation
+
+The consumer must validate the exception level, translation regime, addressability, stack, interrupt mask assumptions, and required cache/coherency guarantees before accessing handoff data or enabling secondary processors.
+
+## 7. RISC-V64 binding
+
+### 7.1. Execution environment
+
+The RISC-V64 binding targets RV64 execution. The entry profile must identify the current privilege mode and the implemented architectural extensions that affect the entry contract.
+
+The initial interoperable profile should target supervisor-mode kernel entry (S-mode). Machine-mode (M-mode) entry may be supported by a separate profile for kernels that intentionally own machine-level platform control. A hypervisor guest profile must identify the virtualization state and the applicable supervisor execution context.
+
+A producer must not assume that all RISC-V systems expose the same privilege modes or extension set.
+
+### 7.2. Privilege and execution state
+
+The binding must describe:
+
+- current privilege mode;
+- whether the kernel is executing in a virtualized guest context;
+- relevant delegation and trap-routing state;
+- implemented ISA extensions required by the kernel image;
+- XLEN and supported address-translation modes;
+- relevant control and status register state that affects memory access, exceptions, or execution.
+
+The kernel must distinguish implemented capabilities from enabled state. An extension being present in hardware does not prove that the execution environment has enabled or permitted its use.
+
+### 7.3. Address translation
+
+For S-mode entry, the binding must identify the active `satp` mode and translation context. The supported translation modes must be compatible with the declared RV64 platform profile.
+
+The producer must describe whether paging is active, the relevant address-space root, and the mapping assumptions for the kernel image, stack, and handoff. If translation is disabled, the physical-address interpretation and transition requirements must be explicit.
+
+The kernel must not assume that the producer's page tables are suitable for its own address-space management. A kernel-owned translation transition must be possible under the selected profile.
+
+### 7.4. Entry point and handoff discovery
+
+The entry point is an instruction address interpreted under the declared privilege and translation state.
+
+The future ABI must define the handoff-root register convention and boot-hart identity convention. The design may use the standard RISC-V boot convention as a compatibility basis, but exact register assignments and their relationship to SBI or platform boot protocols must be frozen only in the dedicated ABI revision.
+
+The ABI must define which argument registers are inputs and which registers are unspecified. A consumer must not assume that firmware or a previous stage preserved arbitrary register contents.
+
+### 7.5. Stack
+
+The stack must be valid, writable, and aligned to the RISC-V ABI adopted by the final UBS profile. The producer must define whether the stack is per-hart and describe its resource ownership.
+
+The kernel must not reuse a firmware or boot-stage stack without an explicit ownership transfer.
+
+### 7.6. Traps and interrupts
+
+The binding must describe relevant `sstatus`, `sie`, `sip`, `stvec`, delegation, and virtualization assumptions that affect entry. For M-mode profiles, the corresponding machine-level state must be specified separately.
+
+The initial S-mode profile should require supervisor interrupts disabled at entry. The producer must document whether interrupts are delegated to S-mode or remain routed to M-mode or a hypervisor.
+
+The kernel must establish its own trap vector and interrupt policy before enabling interrupts. It must not depend on a firmware trap handler unless an explicit platform service profile requires it.
+
+### 7.7. Memory ordering and cache coherence
+
+The base RISC-V architecture defines memory-ordering primitives but does not require every implementation to have identical cache topology or device-coherency behavior.
+
+The binding must describe the platform's coherency assumptions, including whether CPU harts observe coherent memory and whether DMA agents are coherent. Platform-specific cache-management operations and I/O ordering requirements belong in platform bindings.
+
+The producer must ensure that the kernel image and handoff writes are visible to the boot hart before transfer. The kernel must use the appropriate architectural fences and platform mechanisms when establishing its own memory and device access policy.
+
+### 7.8. Floating-point and vector state
+
+The binding must describe the implemented and enabled state of floating-point and vector extensions, including relevant status fields and context-management expectations.
+
+The initial conservative profile should require the kernel to establish its own policy and initialize state before using optional floating-point or vector facilities. Vector length and state size must be represented as capabilities where the vector extension is available.
+
+### 7.9. Hart identity and secondary harts
+
+RISC-V processor identity is based on hart identifiers in the platform-defined namespace. Hart IDs must not be assumed dense, zero-based, or interchangeable with kernel logical CPU indices.
+
+The boot hart must be identified and correlated with the common Processor Model. The handoff should describe the hart-ID namespace and any platform constraints on valid identifiers.
+
+Secondary-hart startup may use SBI, a platform-specific mechanism, a firmware-mediated protocol, or an implementation-defined release mechanism. The common model describes readiness; the platform binding describes the actual startup authority and mechanism.
+
+A generic UBS consumer must not assume that SBI is available unless the selected platform profile explicitly declares it.
+
+### 7.10. Validation
+
+The consumer must validate privilege mode, translation mode, addressability, stack alignment, interrupt and delegation assumptions, required ISA extensions, and the boot-hart identity before relying on the handoff.
+
+## 8. Cross-architecture comparison
+
+The following table summarizes semantic correspondences. It does not imply that the mechanisms are interchangeable.
+
+| Concern | x86_64 | AArch64 | RISC-V64 |
+|---|---|---|---|
+| Primary privilege description | CPL and long-mode state | Exception level and security state | U/S/M privilege mode and virtualization state |
+| Translation control | CR0/CR3/CR4 and EFER-related state | Translation regime and translation control registers | satp and, where applicable, virtualization translation state |
+| Boot processor identity | Platform/APIC identity | Architecture affinity identity | Hart ID |
+| Interrupt masking | IF and non-maskable event constraints | DAIF and exception routing | sstatus/sie and delegation state |
+| Exception entry | IDT and descriptor state | VBAR_ELx and exception-level routing | stvec/mtvec and delegation |
+| Secondary startup | Platform/APIC startup mechanisms | PSCI, spin-table, or platform mechanism | SBI or platform mechanism |
+| Optional vector state | SSE/AVX families | FP/SIMD, SVE, SME | F/D/V and other extensions |
+
+## 9. Architecture-to-common-model mapping
+
+Architecture bindings must preserve the common model's semantics:
+
+- **Handoff Data Model:** architecture binding identity, entry profile, handoff-root reference, and architecture-specific records are typed and versioned records with explicit criticality.
+- **Memory and Resource Model:** page tables, stacks, handoff storage, kernel image, firmware tables, and device regions are canonical resources with physical extents, ownership, access rights, and lifetime.
+- **Processor and Execution Model:** hardware processor identifiers remain in their native namespace; boot-processor correlation and startup readiness are explicit.
+- **Device and Platform Model:** interrupt controllers, timers, IOMMUs, coherency domains, and startup facilities are platform resources, not universal architecture assumptions.
+- **Artifacts and Boot Modules Model:** image format, load address, relocation, and payload representation remain artifact properties; architecture binding describes only execution compatibility and entry state.
+- **Security and Trust Model:** architecture security capabilities and active state are distinct; platform evidence retains its provenance and trust scope.
+
+## 10. Platform bindings versus architecture bindings
+
+An architecture binding describes processor-defined behavior. A platform binding describes how a particular machine or virtual platform realizes that behavior.
+
+Examples of platform-specific concerns include:
+
+- ACPI or Device Tree discovery;
+- interrupt-controller implementation and routing;
+- timer hardware and clock sources;
+- IOMMU topology and DMA coherency;
+- power, reset, and secondary-processor release mechanisms;
+- firmware services and their availability;
+- physical address map and memory encryption;
+- platform-specific security processors and measurement facilities.
+
+A platform binding may refine an architecture binding but must not contradict its guarantees. It must identify the platform profile and the source of each guarantee.
+
+A device or facility being architecturally possible does not mean that it exists on a particular platform.
+
+## 11. Conformance and validation
+
+A producer claiming conformance to an architecture binding must:
+
+1. identify the architecture and binding revision;
+2. select a supported entry profile;
+3. satisfy all mandatory entry-state requirements of that profile;
+4. provide the required boot-processor and handoff-root information;
+5. describe address translation and stack state;
+6. accurately report optional capabilities and active control state;
+7. provide the common resource ownership and lifetime guarantees;
+8. avoid relying on undocumented firmware or loader services after transfer.
+
+A consumer claiming conformance must:
+
+1. validate architecture identity and binding revision;
+2. reject unsupported mandatory entry profiles;
+3. validate all required handoff references and memory ranges;
+4. establish its own exception, interrupt, memory, and processor-management state;
+5. avoid using optional architectural extensions before validating and enabling them;
+6. respect the distinction between capability, configured state, and active state;
+7. avoid assuming dense hardware processor identifiers;
+8. handle unknown optional architecture records according to the common extension rules.
+
+Conformance testing must include both valid and adversarial inputs: unsupported profiles, inconsistent translation claims, inaccessible handoff regions, invalid stacks, unknown processor identifiers, contradictory capability/state reports, and malformed architecture-specific records.
+
+## 12. Deferred ABI decisions
+
+The following decisions must be resolved in a later ABI specification for each architecture:
+
+- exact handoff-root register and boot-processor identity register conventions;
+- exact entry register clobber and preservation rules;
+- stack alignment and entry-frame details;
+- exact privilege and exception-state requirements;
+- supported translation profiles and page-table transition requirements;
+- required cache-maintenance and serialization operations;
+- treatment of debug, performance-monitoring, and optional execution state;
+- secondary-processor startup interfaces and mailbox formats;
+- architecture-specific record identifiers and binary encoding;
+- interaction with platform ABIs and firmware standards.
+
+These details must be based on the relevant architecture manuals and platform standards and validated with independent producer and consumer implementations. They must not be guessed from the behavior of a single bootloader.
+
+## 13. Status
+
+This document is an architectural design proposal. It establishes the separation and intended semantics of x86_64, AArch64, and RISC-V64 bindings. It does not define a frozen register ABI or binary handoff format.
+
+The next specification stage should define the common binary handoff ABI and then separate architecture ABI supplements, using these bindings as the semantic source of truth.
