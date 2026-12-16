@@ -379,35 +379,32 @@ pub fn validate_artifact_release_sets(
         previous = (reference.resource_id, reference.artifact_id);
     }
     for resource in resources {
-        let mut declared = [0u64; RDR_MAX_VARIABLE_ENTRIES];
-        let mut declared_count = 0usize;
         let mut offset = 0usize;
+        let mut reference_index = references.partition_point(|r| r.resource_id < resource.resource_id);
+        let mut declared_count = 0usize;
         while offset < resource.attributes.len() {
             let kind = g16(resource.attributes, offset);
             let len = g32(resource.attributes, offset + 4) as usize;
             let extent = align8(8usize.checked_add(len).ok_or(RdrError::SizeOverflow)?)
                 .ok_or(RdrError::SizeOverflow)?;
             if kind == 11 {
-                if declared_count == declared.len() { return Err(RdrError::InvalidAttributes); }
-                declared[declared_count] = g64(resource.attributes, offset + 8);
+                let declared_id = g64(resource.attributes, offset + 8);
+                if reference_index >= references.len()
+                    || references[reference_index].resource_id != resource.resource_id
+                    || references[reference_index].artifact_id != declared_id {
+                    return Err(RdrError::InvalidAttributes);
+                }
                 declared_count += 1;
+                reference_index += 1;
             }
             offset = offset.checked_add(extent).ok_or(RdrError::SizeOverflow)?;
         }
-        let mut actual_count = 0usize;
-        for reference in references.iter().filter(|r| r.resource_id == resource.resource_id) {
-            if actual_count >= declared_count
-                || declared[actual_count] != reference.artifact_id {
+        let actual_count = references[reference_index..]
+            .iter().take_while(|r| r.resource_id == resource.resource_id).count();
+        if actual_count != 0 || resource.lifetime_class == 4 {
+            if resource.lifetime_class != 4 || declared_count == 0 || actual_count != 0 {
                 return Err(RdrError::InvalidAttributes);
             }
-            actual_count += 1;
-        }
-        if resource.lifetime_class == 4 {
-            if actual_count != declared_count || declared_count == 0 {
-                return Err(RdrError::InvalidAttributes);
-            }
-        } else if declared_count != 0 {
-            return Err(RdrError::InvalidAttributes);
         }
     }
     Ok(())
