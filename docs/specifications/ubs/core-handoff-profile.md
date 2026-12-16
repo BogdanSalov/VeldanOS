@@ -369,6 +369,7 @@ An adapter may need to reject a source environment or a particular boot instance
 ## 14. Relationship to other UBS documents
 
 CHP selects and constrains the common semantics described in:
+- [CHP Mandatory Semantic Schema](chp-mandatory-semantic-schema.md): exact mandatory logical objects, cardinalities, required semantics, cross-object invariants, and failure outcomes;
 - [Handoff Data Model](handoff-data-model.md): root, records, references, criticality, provenance, and validation;
 - [Memory and Resource Model](memory-and-resource-model.md): address spaces, extents, ownership, access, lifetime, and reclamation;
 - [Processor and Execution Model](processor-and-execution-model.md): boot processor identity and execution-state semantics;
@@ -423,9 +424,9 @@ These decisions MUST be made consistently across the common ABI and architecture
 
 The recommended implementation sequence is:
 
-1. Review and stabilize this semantic Core Handoff Profile.
-2. Define the common binary root, record framing, references, and canonical primitive types.
-3. Define exact mandatory record schemas for CHP.
+1. Review and stabilize this semantic Core Handoff Profile and its [mandatory semantic schema](chp-mandatory-semantic-schema.md).
+2. Define the common binary root, record framing, references, and canonical primitive types while preserving the frozen semantic requirements.
+3. Define exact wire encodings for the mandatory CHP logical objects.
 4. Define architecture ABI supplements for x86_64, AArch64, and RISC-V64, including root-register conventions and entry-state details.
 5. Define parser limits, error behavior, and canonical test vectors.
 6. Implement a reference Rust parser and semantic validator.
