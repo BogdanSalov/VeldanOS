@@ -197,6 +197,20 @@ mod tests {
     }
 
     #[test]
+    fn rejects_dynamic_program_header() {
+        let mut bytes = minimal_elf();
+        bytes[64..68].copy_from_slice(&PT_DYNAMIC.to_le_bytes());
+        assert_eq!(ElfImage::parse(&bytes), Err(ElfError::UnsupportedType));
+    }
+
+    #[test]
+    fn rejects_excessive_program_header_count() {
+        let mut bytes = minimal_elf();
+        bytes[56..58].copy_from_slice(&129u16.to_le_bytes());
+        assert_eq!(ElfImage::parse(&bytes), Err(ElfError::InvalidHeader));
+    }
+
+    #[test]
     fn rejects_non_x86_64_machine() {
         let mut bytes = minimal_elf();
         bytes[18..20].copy_from_slice(&62u16.to_le_bytes());
