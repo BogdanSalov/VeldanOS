@@ -6,6 +6,8 @@ This crate is the native UEFI application and initial UBS producer for x86_64.
 
 - Rust no_std UEFI application entry point.
 - Bounds-checked ELF64 little-endian / x86_64 program-header parser.
+- Exact 128-byte x86_64 EPD architecture-state wire type with compile-time size, alignment, and field-offset assertions.
+- Versioned x86_64 entry ABI baseline documented in `docs/specifications/ubs/x86_64-entry-abi.md`.
 - Explicit rejection of malformed and unsupported executable images.
 
 The firmware entry point currently returns EFI_UNSUPPORTED. This is
@@ -15,7 +17,7 @@ handoff and establish the selected x86_64 entry profile.
 
 ## Implementation sequence
 
-1. Freeze or explicitly version x86_64 wire layouts and entry-register rules.
+1. Complete independent review and conformance evidence for the versioned x86_64 entry ABI supplement.
 2. Add UEFI filesystem discovery and bounded kernel-file loading.
 3. Add ELF segment placement, zero-fill, relocation policy, and W^X mappings.
 4. Discover UEFI memory and GOP state; preserve loader allocations.
