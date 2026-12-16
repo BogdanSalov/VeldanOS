@@ -20,3 +20,32 @@ This module does not allocate backing pages, discover handler addresses, establi
 The descriptor storage now uses 16-byte-aligned TSS storage, ensuring that GDT, TSS, and IDT bases can all satisfy the ABI alignment requirements. Compile-time offset assertions guard the TSS and IDT placement.
 
 The UEFI entry point still does not allocate or activate these structures. No handoff or bootability claim follows from this milestone. Integration must allocate stable backing resources, build the TSS descriptor using the final TSS address, populate the reservation ledger, and validate final mappings before privileged descriptor activation.
+
+
+## UEFI backing allocation integration
+
+The UEFI entry point now allocates the following resources with
+`AllocatePages(AnyPages, LoaderData)`:
+
+- a four-page kernel entry stack;
+- four independent one-page IST stacks;
+- one page for the combined GDT/TSS/IDT object.
+
+The TSS descriptor is constructed using the actual TSS field address inside
+the allocated descriptor page. The object is then written into that page.
+After taking a fresh observational UEFI memory-map snapshot, `main.rs`
+registers each page-rounded kernel PT_LOAD allocation, the kernel entry stack,
+all four IST stacks, and the descriptor page in `TransitionMemoryPlan`.
+
+The new `transition_resources::PageAllocation` owns each allocation and
+returns it to Boot Services on ordinary error/return paths. A future successful
+ExitBootServices path must deliberately retain these allocations and must not
+run their Drop implementations after Boot Services become unavailable.
+
+This is still preparation, not activation. The allocated kernel entry stack
+is not yet the CPU's active RSP. The current firmware stack and EFI image
+(including the exception stubs) are not yet explicitly inventoried. The
+descriptor tables are not loaded, no final page-table mapping is installed,
+and the loader still returns `EFI_UNSUPPORTED`. In particular, the new
+reservations must not be mistaken for proof that a complete transition memory
+map or a bootable handoff exists.
