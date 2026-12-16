@@ -56,3 +56,8 @@ Cargo's incremental compilation is used automatically. The image target requires
 13. Obtain the final UEFI memory map and call ExitBootServices.
 14. Establish exact x86_64 entry state and transfer control to Auren.
 15. Add QEMU/OVMF integration and malformed-input tests.
+
+
+### UBS Resource Description Record encoder
+
+`ubs::rdr` now emits the candidate ABI 1.0 RDR fixed payload (112 bytes) behind the common 24-byte record header. It validates bounded TLV and relationship-array framing, reserved bits, locator arithmetic, basic ownership/access/lifetime combinations, and exact little-endian field offsets. The caller supplies already encoded attribute and relationship bytes; registry-specific semantics, cross-record resource-ID resolution, alias/overlap graph validation, mandatory resource inventory construction, and effective x86 cache-policy derivation remain separate required work. This encoder alone does not establish CHP conformance or enable kernel handoff.
