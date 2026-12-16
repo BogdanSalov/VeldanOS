@@ -20,7 +20,13 @@ Veldan OS is an open-source operating system project focused on building a compl
 
 The project is primarily written in Rust. Low-level architecture-specific code may also use assembly where required.
 
-The repository is currently a structural scaffold. Build instructions and supported targets will be documented as the implementation becomes available.
+Build the x86_64 UEFI loader and check the freestanding kernel crate:
+
+```sh
+make build
+```
+
+Build automation, GPT/FAT32 image creation, QEMU/OVMF invocation, dependencies, and current boot limitations are documented in [Build and run](docs/development/build-and-run.md).
 
 ## License
 
