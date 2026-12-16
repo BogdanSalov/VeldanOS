@@ -70,6 +70,32 @@ impl ResourceDescription<'_> {
     }
 }
 
+/// Verifies that an ADDRESS_RANGE RDR is contained in exactly one MRID scope.
+/// Identifier and opaque locators are intentionally not matched to coverage.
+pub fn validate_coverage(
+    resource: &ResourceDescription<'_>,
+    coverage: &[super::mrid::CoverageEntry],
+) -> Result<(), RdrError> {
+    if resource.locator_kind != 1 { return Ok(()); }
+    let end = resource.locator_base.checked_add(resource.locator_length)
+        .ok_or(RdrError::InvalidLocator)?;
+    let mut matches = 0usize;
+    for scope in coverage.iter().copied() {
+        if scope.address_space_id != resource.address_space_id { continue; }
+        let contains = match scope.coverage_kind {
+            1 => true,
+            2 => {
+                let scope_end = scope.scope_base.checked_add(scope.scope_length)
+                    .ok_or(RdrError::InvalidLocator)?;
+                resource.locator_base >= scope.scope_base && end <= scope_end
+            }
+            _ => false,
+        };
+        if contains { matches += 1; }
+    }
+    if matches == 1 { Ok(()) } else { Err(RdrError::InvalidLocator) }
+}
+
 fn validate(r: &ResourceDescription<'_>) -> Result<(), RdrError> {
     if r.instance_id==0 || r.resource_id==0 { return Err(RdrError::InvalidIdentity); }
     if !(1..=6).contains(&r.resource_kind) || !(1..=2).contains(&r.locator_kind) && r.locator_kind!=4
