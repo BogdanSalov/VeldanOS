@@ -69,7 +69,13 @@ pub fn validate_bcr_bpir(
     let selection_entry_size=u16le(b,70) as usize;
     let selection_offset=u64le(b,72) as usize;
     let coverage_count=u16le(mrid.record,30) as usize;
-    if coverage_count==0 || coverage_count>4096 { return Err(CoreSemanticError::InvalidRecordSize); }
+    let coverage_size=u16le(mrid.record,28) as usize;
+    let coverage_offset=u64le(mrid.record,32) as usize;
+    if coverage_count==0 || coverage_count>4096 || coverage_size!=40 || coverage_offset!=64
+        || coverage_offset.checked_add(coverage_count.checked_mul(coverage_size)
+            .ok_or(CoreSemanticError::InvalidRecordSize)?) != Some(mrid.record.len()) {
+        return Err(CoreSemanticError::InvalidRecordSize);
+    }
     match scope_mode {
         1 => {
             if selection_count!=0 || selection_entry_size!=0 || selection_offset!=0 || b.len()!=88 {
@@ -132,7 +138,7 @@ pub fn validate_bcr_bpir(
     Ok(())
 }
 
-fn find<'a>(records:&'a [Option<RecordView<'a>>],type_id:u32)->Option<RecordView<'a>> {
+fn find<'a>(records:&[Option<RecordView<'a>>],type_id:u32)->Option<RecordView<'a>> {
     records.iter().flatten().find(|record|record.type_id==type_id).copied()
 }
 fn u16le(b:&[u8],o:usize)->u16 { u16::from_le_bytes([b[o],b[o+1]]) }
