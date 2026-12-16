@@ -49,6 +49,26 @@ If a producer cannot meet CHP, it MUST NOT label the handoff as conforming CHP. 
 
 A conforming CHP handoff MUST convey the following information. The logical record names below are descriptive; final record identifiers and wire schemas remain open.
 
+
+### 4.0. Mandatory logical record set and cardinality
+
+The following semantic objects are mandatory in every CHP handoff. These names describe logical objects; they do not assign numeric record identifiers or wire layouts.
+
+| Logical object | Cardinality | Required semantics |
+|---|---:|---|
+| Handoff root | Exactly one | Contract identity/revision, CHP identity/revision, bounded handoff extent, architecture binding, entry profile, and record inventory/framing reference. |
+| Boot context | Exactly one | Execution environment and source/boot context, with explicit unknown or not-applicable states where permitted. |
+| Architecture entry profile descriptor | Exactly one | Identifies the exact architecture profile whose preconditions are satisfied at the CHP consumer entry. |
+| Boot processor identity | Exactly one | Identifies the processor executing the CHP consumer entry in the selected architecture namespace. |
+| Memory/resource inventory descriptor | Exactly one | Declares the scope and completeness of the supplied inventory. |
+| Resource descriptions | One or more as needed | Describes every resource extent required to preserve the kernel image, entry stack, handoff storage, active translation structures, and required artifacts; includes every range offered as generally allocatable. |
+| Kernel artifact descriptor | Exactly one | Identifies the loaded kernel image and correlates its runtime occupied extents with the resource descriptions. |
+| Required artifact descriptors | Zero or more | One for each additional artifact that the producer declares necessary for the selected boot contract or kernel's initial operation. |
+
+A CHP handoff MUST NOT claim that the memory inventory is complete merely because it contains one or more memory ranges. Its inventory descriptor MUST state the declared scope and completeness. A partial inventory is conforming only if every range the producer offers as generally allocatable is fully classified and the consumer treats all unreported ranges as unavailable unless another trusted contract establishes them.
+
+A separate full processor inventory, device inventory, firmware-data inventory, and security-evidence inventory are not mandatory. The boot processor identity is mandatory even when no other processor records are supplied.
+
 ### 4.1. Handoff root and contract identity
 
 The root MUST provide enough information to:
@@ -60,7 +80,7 @@ The root MUST provide enough information to:
 - distinguish mandatory core information from optional extensions;
 - establish the address space and access interpretation used for references to handoff storage.
 
-The root and all mandatory data MUST be readable at entry for the lifetime declared by the producer. The root MUST NOT require pointer chasing through an undocumented or producer-private structure.
+The root and all mandatory data MUST be readable at entry for the lifetime declared by the producer. The producer MUST NOT reuse or overwrite their backing storage while the consumer may still need it. Where ownership is transferred to the kernel, the consumer determines when its own parsing/consumption is complete and may reclaim the storage only under the declared resource contract; no acknowledgement callback to the producer is implied. The root MUST NOT require pointer chasing through an undocumented or producer-private structure.
 
 A consumer MUST validate the root and its declared extent before following any record reference. Root-level framing, byte order, alignment, and pointer encoding are ABI decisions, not defined here.
 
@@ -251,7 +271,7 @@ A consumer MAY reject a handoff that is structurally valid but insufficient for 
 
 Validation MUST proceed in stages. A consumer MUST NOT trust a later-stage pointer or semantic claim before the earlier stage that bounds and authorizes it.
 
-Recommended validation order:
+The consumer MUST perform validation in the following dependency order. An implementation MAY combine stages internally, but it MUST preserve the stated trust boundaries and MUST NOT dereference data before the stage that validates its bounds and address space.
 
 1. **Entry containment:** establish that the root pointer/value itself is received according to the architecture ABI and can be safely accessed.
 2. **Root validation:** verify root identity, supported revision, total extent, alignment, and framing bounds.
@@ -268,6 +288,21 @@ A failure in root framing, unsupported mandatory revision/profile, missing manda
 A failure confined to an optional non-critical record MAY be handled by discarding that record if doing so cannot invalidate a mandatory guarantee or leave a referenced resource ambiguously owned. If safe isolation cannot be established, the consumer MUST reject the handoff.
 
 The consumer SHOULD expose a minimal early diagnostic reason when a safe diagnostic channel exists. Diagnostics MUST NOT be a prerequisite for correct rejection.
+
+
+The required outcome for the principal validation classes is:
+
+| Condition | Required consumer outcome |
+|---|---|
+| Invalid or inaccessible root; unsupported mandatory contract/profile revision | Reject the handoff. |
+| Missing mandatory logical object or mandatory field | Reject the handoff. |
+| Invalid mandatory reference, extent overflow, or address-space mismatch | Reject the handoff. |
+| Contradictory mandatory resource ownership, access, or lifetime | Reject the handoff. |
+| Unsupported critical record or capability | Reject the handoff. |
+| Malformed optional non-critical record that can be safely isolated | Discard that record; continue only if no mandatory invariant depends on it. |
+| Unknown optional record with valid framing | Ignore it. |
+| Partial inventory with explicitly bounded scope and no unclassified range offered as allocatable | Accept the inventory as partial; do not infer facts outside its scope. |
+| Kernel-specific optional capability absent | The producer may still conform to CHP; the kernel may decline to boot if its own requirements are not met. |
 
 ## 10. Parser safety and resource limits
 
