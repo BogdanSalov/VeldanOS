@@ -20,7 +20,7 @@ pub enum ElfError {
     EntryNotExecutable, NoLoadSegments,
 }
 
-#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+#[derive(Clone, Debug, Eq, PartialEq)]
 pub struct LoadSegment {
     pub file_range: Range<usize>,
     pub virtual_address: u64,
