@@ -1,7 +1,7 @@
 # UBS Specification Quality and Feasibility Review
 
 **Status:** Editorial and engineering review; non-normative  
-**Review scope:** UBS overview, semantic models, Core Handoff Profile, architecture bindings, and implementation/compatibility guidance  
+**Review scope:** Historical semantic/engineering review; ABI design draft 0.3 was added after this review snapshot  
 **Repository revision reviewed:** `main` at the review's starting revision  
 **Purpose:** Identify contradictions, implementation blockers, and the boundary between adapter-only integration and source-loader changes.
 
@@ -13,7 +13,7 @@ The preferred integration is a **kernel-linked early entry shim** or a separate 
 
 An upstream loader change is required only when no later stage can obtain a mandatory fact, preserve a required resource, or establish the required entry state. A shim cannot reconstruct information that was never exposed or regain authority that the source environment has already withdrawn.
 
-The documents now define a normative semantic CHP baseline and mandatory logical object schemas. They are not yet a binary interoperability standard: independent implementations still need the binary ABI, exact architecture entry ABI supplements, numeric identifiers, finite limits, canonical errors, and conformance vectors.
+At the time of this review, the documents defined a normative semantic CHP baseline but not a binary interoperability standard. ABI design draft 0.3 has since added candidate wire layouts for all seven core records, parser limits, cross-record rules, and architecture entry-state blocks. Those candidate layouts still require registry freeze, architecture-manual review, canonical errors, golden fixtures, and independent implementation testing.
 
 ## 2. Findings and dispositions
 
@@ -165,18 +165,18 @@ A semantic model may be normative before the binary ABI exists, but it must not 
 
 ## 7. Required next engineering stages
 
-The cross-document semantic closure pass is complete and recorded in [CHP Semantic Closure Review](semantic-closure-review.md). The remaining engineering stages are:
+The cross-document semantic closure pass is complete and recorded in [CHP Semantic Closure Review](semantic-closure-review.md). Since this review snapshot, ABI design draft 0.3 has proposed the common root and record framing, all seven CHP core wire layouts, finite parser limits, cross-record invariants, and the initial architecture entry-state blocks. The remaining engineering stages are:
 
-1. Define the common binary root/record framing, primitive types, byte order, alignment, canonical serialization, and reference representation.
-2. Define exact mandatory field layouts, numeric identifiers, finite parser limits, version compatibility, and canonical errors.
-3. Publish architecture ABI supplements with exact entry registers, stack rules, machine-state encodings, and root-passing conventions for x86_64, AArch64, and RISC-V64.
-4. Define platform adapter profiles for UEFI, Multiboot2, Limine, U-Boot, coreboot, PVH, kexec, and embedded boot.
-5. Implement a reference Rust no_std parser/validator and producer builder.
+1. Complete mechanical and semantic cross-review of ABI draft 0.3; fix all offset, size, registry, and cross-reference inconsistencies.
+2. Freeze common and extension registries, schema revisions, profile IDs, and architecture entry-profile contracts.
+3. Complete architecture-manual review of register, translation, cache/coherency, exception-vector, and stack requirements.
+4. Define canonical parser errors and publish golden valid/invalid binary fixtures.
+5. Implement a reference Rust no_std parser/validator and producer builder with compile-time layout assertions.
 6. Build source-protocol fixtures and positive/negative conformance tests, including malformed and adversarial inputs.
-7. Verify at least one complete producer-to-consumer path under emulation before claiming implementation readiness.
+7. Verify independent producer/consumer interoperability under emulation and on hardware before claiming implementation readiness.
 
 ## 8. Conclusion
 
 The design is feasible without requiring upstream changes to UEFI firmware, GRUB, Limine, or U-Boot in every case. The default integration strategy should be an adapter at the earliest point controlled by the OS project: preferably a kernel-linked entry shim or a second-stage loader. Upstream changes are conditional, not universal.
 
-The UBS corpus now has a closed normative semantic CHP baseline, recorded in the [CHP Semantic Closure Review](semantic-closure-review.md). It is not yet a binary interoperability standard. The next quality gate is exact binary field definitions, architecture entry ABI supplements, finite limits, and independent interoperability tests. The repository still contains no compiled UBS producer/consumer path, so practical compatibility remains unverified.
+The UBS corpus has a closed normative semantic CHP baseline and a detailed but unfrozen candidate binary ABI. The next quality gate is mechanical/semantic ABI review, registry and architecture-profile freeze, canonical fixtures, and independent interoperability tests. The repository still contains no compiled UBS producer/consumer path, so practical compatibility remains unverified.
