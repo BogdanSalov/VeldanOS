@@ -16,6 +16,18 @@ The firmware entry point locates and reads `\\EFI\\VeldanOS\\AUREN.ELF` from the
 
 The entry point now attempts physical placement: it requests each PT_LOAD page range at its linked physical address using UEFI AllocatePages, copies file bytes, and zero-fills the remainder. If placement succeeds it still returns EFI_UNSUPPORTED, and the temporary allocations are freed on return. This is deliberate until page-table mappings, CHP handoff construction, ExitBootServices, and the final x86_64 transition are complete. The loader must not report success until all of those steps are complete.
 
+## Build and test image
+
+The repository-level automation is described in [Build and run](../../docs/development/build-and-run.md). In short:
+
+```sh
+make build
+AUREN_ELF=path/to/AUREN.ELF make image
+make run
+```
+
+Cargo's incremental compilation is used automatically. The image target requires an actual linked Auren ELF; the current kernel crate is still a library scaffold and cannot yet provide it.
+
 ## Implementation sequence
 
 1. Complete independent review and conformance evidence for the versioned x86_64 entry ABI supplement.
@@ -28,13 +40,3 @@ The entry point now attempts physical placement: it requests each PT_LOAD page r
 8. Obtain the final UEFI memory map and call ExitBootServices.
 9. Establish exact x86_64 entry state and transfer control to Auren.
 10. Add QEMU/OVMF integration and malformed-input tests.
-
-## Build
-
-Install the x86_64-unknown-uefi Rust target, then run:
-
-```sh
-cargo build -p veldan-uefi-x86_64 --target x86_64-unknown-uefi
-```
-
-The generated EFI application is BOOTX64.EFI under the target build directory. This milestone is not yet a bootable VeldanOS image.
