@@ -442,10 +442,19 @@ pub fn validate_resource_set(
             let target_index = target_index.ok_or(RdrError::InvalidRelationships)?;
             let kind = g16(rel, 8);
             if kind == 3 {
-                let reverse = resources[target_index].relationships
+                let source = &resources[i];
+                let target_resource = &resources[target_index];
+                let reverse = target_resource.relationships
                     .chunks_exact(RDR_RELATIONSHIP_SIZE)
-                    .any(|entry| g16(entry, 8) == 3 && g64(entry, 0) == resources[i].resource_id);
-                if !reverse || !alias_compatible(&resources[i], &resources[target_index]) {
+                    .any(|entry| g16(entry, 8) == 3 && g64(entry, 0) == source.resource_id);
+                let address_alias_is_proven = source.locator_kind != 1
+                    || target_resource.locator_kind != 1
+                    || source.address_space_id == target_resource.address_space_id
+                        && source.unit_id == target_resource.unit_id
+                        && source.locator_base == target_resource.locator_base
+                        && source.locator_length == target_resource.locator_length;
+                if !reverse || !address_alias_is_proven
+                    || !alias_compatible(source, target_resource) {
                     return Err(RdrError::InvalidRelationships);
                 }
             }
@@ -807,5 +816,14 @@ mod tests{
   let resources=[a,b];assert_eq!(validate_resource_set(&resources,&mut[0;2],&mut[0;2],&mut[0;2]),Ok(()));
   b.access_flags^=1;let resources=[a,b];
   assert_eq!(validate_resource_set(&resources,&mut[0;2],&mut[0;2],&mut[0;2]),Err(RdrError::InvalidRelationships));
+ }
+ #[test]fn rejects_alias_without_same_address_range_or_platform_contract(){
+  let mut ar=[0u8;24];ar[..8].copy_from_slice(&0x200u64.to_le_bytes());ar[8..10].copy_from_slice(&3u16.to_le_bytes());
+  let mut br=[0u8;24];br[..8].copy_from_slice(&0x100u64.to_le_bytes());br[8..10].copy_from_slice(&3u16.to_le_bytes());
+  let mut a=sample();a.relationships=&ar;
+  let mut b=sample();b.resource_id=0x200;b.locator_base+=0x1000;b.relationships=&br;
+  let resources=[a,b];assert_eq!(validate_resource_set(&resources,&mut[0;2],&mut[0;2],&mut[0;2]),Err(RdrError::InvalidRelationships));
+  b.locator_base=a.locator_base;b.address_space_id=2;
+  let resources=[a,b];assert_eq!(validate_resource_set(&resources,&mut[0;2],&mut[0;2],&mut[0;2]),Err(RdrError::InvalidRelationships));
  }
 }
