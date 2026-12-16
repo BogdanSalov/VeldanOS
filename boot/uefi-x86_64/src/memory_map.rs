@@ -151,6 +151,19 @@ impl MemoryMapSnapshot {
         self.regions.get(index).copied().flatten()
     }
 
+    /// Finds the single firmware descriptor containing an address.
+    ///
+    /// This is used to identify the currently active UEFI stack's backing
+    /// descriptor. It intentionally returns the descriptor extent rather than
+    /// guessing a smaller stack bound that firmware does not expose.
+    pub fn region_containing(&self, address: u64) -> Option<MemoryRegion> {
+        self.regions[..self.count].iter().flatten().copied().find(|region| {
+            region.physical_end().is_some_and(|end| {
+                address >= region.physical_start && address < end
+            })
+        })
+    }
+
     /// Returns true only for ranges wholly covered by a single conventional
     /// descriptor. This is not a reservation check; callers must subtract
     /// every loader-owned resource before allocating from the range.
@@ -196,6 +209,18 @@ mod tests {
         let mut regions = [None; MAX_MEMORY_REGIONS];
         regions[0] = Some(region);
         MemoryMapSnapshot { regions, count: 1, descriptor_size: 40, descriptor_version: 1 }
+    }
+
+    #[test]
+    fn finds_descriptor_containing_address_without_guessing_stack_bounds() {
+        let map = snapshot_with(MemoryRegion {
+            physical_start: 0x10_0000,
+            length: 0x20_000,
+            kind: MemoryRegionKind::BootServicesData,
+        });
+        assert_eq!(map.region_containing(0x10_0000), map.region(0));
+        assert_eq!(map.region_containing(0x11_ffff), map.region(0));
+        assert_eq!(map.region_containing(0x12_0000), None);
     }
 
     #[test]
