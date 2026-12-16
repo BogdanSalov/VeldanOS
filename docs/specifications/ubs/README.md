@@ -12,6 +12,8 @@ This directory contains the design documents that elaborate the [Unified Boot Sp
 - [Security and Trust Model](security-and-trust-model.md) — trust domains, producer authority, artifact verification, Secure Boot and Measured Boot semantics, handoff integrity, policy outcomes, and platform security evidence.
 - [Artifacts and Boot Modules Model](artifacts-and-boot-modules-model.md) — artifact identity and roles, payload representations, kernel images, modules, initial filesystems, configuration, dependencies, integrity, ownership, lifetime, and compatibility.
 
+- [Implementation and Compatibility Review](implementation-and-compatibility-review.md) — feasibility assessment, compatibility paths for existing boot protocols, minimal conformance structure, implementation roadmap, and unresolved ABI blockers.
+
 ## Design status
 
 These documents are design proposals until explicitly promoted to a normative specification. They do not define a frozen binary ABI unless stated otherwise.
