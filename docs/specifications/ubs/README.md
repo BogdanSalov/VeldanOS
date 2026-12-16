@@ -17,7 +17,7 @@ This directory contains the normative semantic documents, ABI design work, and e
 
 ## ABI design
 
-- [UBS Binary ABI Design](abi-design.md) — candidate common wire format, root/CHP revision identity, record framing, parser limits, all seven CHP core-record wire schemas (BCR, EPD, BPIR, MRID, RDR, KAD, RAD), resource ownership transitions, and x86_64/AArch64/RISC-V64 entry-state layouts. Design draft 0.2; not a frozen ABI.
+- [UBS Binary ABI Design](abi-design.md) — candidate common wire format, root/CHP revision identity, record framing, parser limits, all seven CHP core-record wire schemas (BCR, EPD, BPIR, MRID, RDR, KAD, RAD), resource ownership transitions, and x86_64/AArch64/RISC-V64 entry-state layouts. Design draft 0.3; not a frozen ABI.
 
 ## Reviews
 
@@ -28,4 +28,4 @@ This directory contains the normative semantic documents, ABI design work, and e
 
 The Core Handoff Profile and CHP Mandatory Semantic Schema define the normative semantic baseline for CHP. The completed [CHP Semantic Closure Review](semantic-closure-review.md) records the final cross-document reconciliation and readiness decision. The referenced model documents define normative requirements for the concepts they govern, including optional data when present.
 
-The binary ABI is being designed separately. ABI design draft 0.2 contains candidate field-level layouts for all seven CHP core records, including architecture-specific entry-state blocks and root/CHP revision identity. It does not freeze the wire contract. Numeric registries, architecture profile details, transition semantics, parser limits, and exact register/state conventions remain subject to review and independent interoperability testing.
+The binary ABI is being designed separately. ABI design draft 0.3 contains candidate field-level layouts for all seven CHP core records, including architecture-specific entry-state blocks, early exception-vector requirements, resource ownership transitions, and root/CHP revision identity. It does not freeze the wire contract. Registry allocation, architecture-manual review, conformance fixtures, implementation, and independent interoperability testing remain outstanding.
