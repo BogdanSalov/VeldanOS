@@ -200,8 +200,8 @@ mod tests {
         let mut plan = TransitionMappingPlan::new();
         plan.add_identity(0x20_0000, 0x20_0000, PagePermissions::READ_EXECUTE,
             MappingKind::KernelText).unwrap();
-        // PML4 + one PDPT + one PD + two PTs.
-        assert_eq!(plan.required_table_pages_upper_bound(), Ok(5));
+        // PML4 + one PDPT + one PD + one PT.
+        assert_eq!(plan.required_table_pages_upper_bound(), Ok(4));
     }
 
     #[test]
