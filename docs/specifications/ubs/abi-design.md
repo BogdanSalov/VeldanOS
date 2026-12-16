@@ -375,7 +375,7 @@ The identifiers in ISA_PROFILE_ID are UBS registry values. They are not the prof
 
 #### 7.2.4.2. Guest address-space interpretation
 
-For x86_64 GUEST, the EPD PHYSICAL_ADDRESS_BITS and GUEST_PHYSICAL_ADDRESS_BITS semantics are as defined above: the guest-visible width is supplied by the hypervisor/virtual CPU contract, and all guest-visible physical extents are GUEST_PHYSICAL. The producer MUST NOT export host physical addresses, host CR3, host encryption metadata, or host page-table resources. For AArch64 EL1 GUEST, GUEST_PHYSICAL_ADDRESS_BITS is the IPA width selected by the hypervisor's stage-2 regime. Stage-2 tables and controls remain private to the hypervisor. For all guest profiles, the guest kernel sees only its own guest-physical address space; it MUST NOT assume that a guest-physical address equals a host-physical address.
+For x86_64 GUEST, EPD PHYSICAL_ADDRESS_BITS is the guest-physical address width supplied by the hypervisor/virtual CPU contract, and all guest-visible physical extents are GUEST_PHYSICAL. The producer MUST NOT export host physical addresses, host CR3, host encryption metadata, or host page-table resources. For AArch64 EL1 GUEST, GUEST_PHYSICAL_ADDRESS_BITS is the IPA width selected by the hypervisor's stage-2 regime. Stage-2 tables and controls remain private to the hypervisor. For all guest profiles, the guest kernel sees only its own guest-physical address space; it MUST NOT assume that a guest-physical address equals a host-physical address.
 
 #### 7.2.5. Initial entry-profile registry
 
