@@ -44,42 +44,15 @@ need() {
   }
 }
 
-require_target_core() {
-  local target="$1"
-  local libdir
-  libdir="$(rustc --print target-libdir --target "$target" 2>/dev/null || true)"
-  if [[ -z "$libdir" || ! -d "$libdir" ]] || ! compgen -G "$libdir/libcore-*.rlib" >/dev/null; then
-    echo "Missing Rust core library for target: $target" >&2
-    echo "The active rustc does not have this target's Rust standard-library component." >&2
-    if command -v dnf >/dev/null 2>&1; then
-      case "$target" in
-        x86_64-unknown-uefi)
-          echo "On Fedora, install it with:" >&2
-          echo "  sudo dnf install rust-std-static-x86_64-unknown-uefi" >&2
-          ;;
-        x86_64-unknown-none)
-          echo "On Fedora, install it with:" >&2
-          echo "  sudo dnf install rust-std-static-x86_64-unknown-none" >&2
-          ;;
-      esac
-      echo "The Fedora target package must match the installed rustc version." >&2
-    else
-      echo "Install the target's Rust core/standard-library component matching this rustc toolchain." >&2
-    fi
-    echo "No rustup installation is required when using distribution-provided target packages." >&2
-    exit 1
-  fi
-}
-
 build() {
+  need rustup
   need rustc
   need cargo
   mkdir -p "$BUILD_DIR/uefi" "$BUILD_DIR/kernel"
 
   echo "Using Rust compiler: $(rustc --version)"
   echo "Using Cargo: $(cargo --version)"
-  require_target_core "$UEFI_TARGET"
-  require_target_core "$KERNEL_TARGET"
+  rustup target add "$UEFI_TARGET" "$KERNEL_TARGET"
 
   # Cargo fingerprints dependencies and source files; unchanged crates are
   # reused automatically. Use --release for optimized artifacts.
