@@ -4,5 +4,6 @@
 //! Wire-format encoding remains separate while the UBS ABI is a design draft.
 
 pub mod elf;
+pub mod elf_loader;
 pub mod kernel_file;
 pub mod ubs;
