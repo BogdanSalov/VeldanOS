@@ -1,7 +1,7 @@
 # UBS Specification Quality and Feasibility Review
 
 **Status:** Editorial and engineering review; non-normative  
-**Review scope:** Historical semantic/engineering review; ABI design draft 0.3 was added after this review snapshot  
+**Review scope:** Historical semantic/engineering review; ABI design draft 0.4 was added after this review snapshot  
 **Repository revision reviewed:** `main` at the review's starting revision  
 **Purpose:** Identify contradictions, implementation blockers, and the boundary between adapter-only integration and source-loader changes.
 
@@ -13,7 +13,7 @@ The preferred integration is a **kernel-linked early entry shim** or a separate 
 
 An upstream loader change is required only when no later stage can obtain a mandatory fact, preserve a required resource, or establish the required entry state. A shim cannot reconstruct information that was never exposed or regain authority that the source environment has already withdrawn.
 
-At the time of this review, the documents defined a normative semantic CHP baseline but not a binary interoperability standard. ABI design draft 0.3 has since added candidate wire layouts for all seven core records, parser limits, cross-record rules, and architecture entry-state blocks. Those candidate layouts still require registry freeze, architecture-manual review, canonical errors, golden fixtures, and independent implementation testing.
+At the time of this review, the documents defined a normative semantic CHP baseline but not a binary interoperability standard. ABI design draft 0.4 has since added candidate wire layouts for all seven core records, parser limits, cross-record rules, and architecture entry-state blocks. Those candidate layouts still require registry freeze, architecture-manual review, canonical errors, golden fixtures, and independent implementation testing.
 
 ## 2. Findings and dispositions
 
@@ -165,9 +165,9 @@ A semantic model may be normative before the binary ABI exists, but it must not 
 
 ## 7. Required next engineering stages
 
-The cross-document semantic closure pass is complete and recorded in [CHP Semantic Closure Review](semantic-closure-review.md). Since this review snapshot, ABI design draft 0.3 has proposed the common root and record framing, all seven CHP core wire layouts, finite parser limits, cross-record invariants, and the initial architecture entry-state blocks. The remaining engineering stages are:
+The cross-document semantic closure pass is complete and recorded in [CHP Semantic Closure Review](semantic-closure-review.md). Since this review snapshot, ABI design draft 0.4 has proposed the common root and record framing, all seven CHP core wire layouts, finite parser limits, cross-record invariants, and the initial architecture entry-state blocks. The remaining engineering stages are:
 
-1. Complete mechanical and semantic cross-review of ABI draft 0.3; fix all offset, size, registry, and cross-reference inconsistencies.
+1. Complete mechanical and semantic cross-review of ABI draft 0.4; fix all offset, size, registry, and cross-reference inconsistencies.
 2. Freeze common and extension registries, schema revisions, profile IDs, and architecture entry-profile contracts.
 3. Complete architecture-manual review of register, translation, cache/coherency, exception-vector, and stack requirements.
 4. Define canonical parser errors and publish golden valid/invalid binary fixtures.
