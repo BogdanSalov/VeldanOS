@@ -374,7 +374,6 @@ impl TransitionMemoryPlan {
             physical_start,
             length,
             kind,
-            attributes: 0,
         });
         self.count += 1;
         Ok(())
