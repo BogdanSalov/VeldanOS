@@ -17,7 +17,7 @@ This directory contains the normative semantic documents, ABI design work, and e
 
 ## ABI design
 
-- [UBS Binary ABI Design](abi-design.md) — initial proposal for the common wire format, root and record framing, references, parser limits, core record taxonomy, architecture entry-register convention, and the candidate field-level Resource Description Record (RDR), Memory/Resource Inventory Descriptor (MRID), Kernel Artifact Descriptor (KAD), and Required Artifact Descriptor (RAD) schemas. This is a design draft, not a frozen ABI. Field-level wire schemas for Boot Context, Entry Profile Descriptor, and Boot Processor Identity are still outstanding; the ABI document records this closure gap explicitly.
+- [UBS Binary ABI Design](abi-design.md) — candidate common wire format, root/CHP revision identity, record framing, parser limits, all seven CHP core-record wire schemas (BCR, EPD, BPIR, MRID, RDR, KAD, RAD), resource ownership transitions, and x86_64/AArch64/RISC-V64 entry-state layouts. Design draft 0.2; not a frozen ABI.
 
 ## Reviews
 
@@ -28,4 +28,4 @@ This directory contains the normative semantic documents, ABI design work, and e
 
 The Core Handoff Profile and CHP Mandatory Semantic Schema define the normative semantic baseline for CHP. The completed [CHP Semantic Closure Review](semantic-closure-review.md) records the final cross-document reconciliation and readiness decision. The referenced model documents define normative requirements for the concepts they govern, including optional data when present.
 
-The binary ABI is being designed separately. The current ABI design draft proposes framing, encoding rules, and initial field-level core-record schemas for RDR, MRID, KAD, and RAD, but does not freeze the wire contract. Numeric identifiers, payload layouts, parser limits, and exact architecture register/state conventions remain subject to review and independent interoperability testing.
+The binary ABI is being designed separately. ABI design draft 0.2 contains candidate field-level layouts for all seven CHP core records, including architecture-specific entry-state blocks and root/CHP revision identity. It does not freeze the wire contract. Numeric registries, architecture profile details, transition semantics, parser limits, and exact register/state conventions remain subject to review and independent interoperability testing.
