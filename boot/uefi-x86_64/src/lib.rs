@@ -6,6 +6,7 @@
 pub mod elf;
 pub mod elf_loader;
 pub mod descriptor_tables;
+pub mod exception_handlers;
 pub mod kernel_file;
 pub mod memory_map;
 pub mod paging;
