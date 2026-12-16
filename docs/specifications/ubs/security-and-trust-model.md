@@ -394,7 +394,7 @@ This document is a design proposal within the UBS specification set. It defines 
 
 ## 23. Normative security and trust requirements
 
-Security evidence is optional in baseline CHP. When supplied or required by a selected security profile:
+The CHP baseline's mandatory artifact and trust-evidence boundaries are defined in [CHP Mandatory Semantic Schema](chp-mandatory-semantic-schema.md). Security evidence is optional in baseline CHP. When supplied or required by a selected security profile:
 
 - **UBS-SEC-001:** Assertion, integrity, authentication, verification, measurement, attestation, and trust decision MUST be distinct claims.
 - **UBS-SEC-002:** A claim MUST identify subject, issuer/authority, scope, result, and provenance as required by its type; an unqualified “secure” boolean is insufficient.
