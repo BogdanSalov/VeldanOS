@@ -926,8 +926,8 @@ Candidate common relationship_kind values (extension_registry_id = 0):
 |---:|---|---|
 | 0 | INVALID | MUST be rejected |
 | 1 | REQUIRES | Target must be present and usable for this artifact to be usable |
-| 2 | LOADS_BEFORE | Target must be consumed/initialized before this artifact |
-| 3 | LOADS_AFTER | Target must be consumed/initialized after this artifact |
+| 2 | LOADS_BEFORE | This artifact must be consumed/initialized before the target |
+| 3 | LOADS_AFTER | This artifact must be consumed/initialized after the target |
 | 4 | SUPERSEDES | This artifact replaces the target under an explicit compatibility rule |
 | 5 | PROVIDES | This artifact provides a named capability/content role defined by its format or profile |
 | 6 | CONFLICTS_WITH | The two artifacts must not be consumed together |
@@ -936,7 +936,7 @@ Candidate common relationship_kind values (extension_registry_id = 0):
 | 9-0x7FFF | Reserved | MUST be rejected |
 | 0x8000-0xFFFF | Extension | Requires a non-zero registered extension namespace |
 
-dependency_count MUST NOT exceed 4,096. Every target_artifact_id MUST resolve to exactly one KAD or RAD artifact. Self-reference is invalid except where a future relationship definition explicitly permits it. Duplicate identical relationship entries are invalid. A REQUIRED artifact's REQUIRES target MUST be present, available, and usable; otherwise the required artifact contract fails. A dependency on an OPTIONAL artifact does not promote it implicitly: the producer MUST mark the target REQUIRED when the selected contract requires it. Conflicts among required artifacts invalidate the handoff. Cycles in ordering relationships are invalid. The consumer MUST NOT infer dependency or initialization order from record order.
+dependency_count MUST NOT exceed 4,096. Every target_artifact_id MUST resolve to exactly one KAD or RAD artifact. Self-reference is invalid except where a future relationship definition explicitly permits it. Duplicate identical relationship entries are invalid. A REQUIRED artifact's REQUIRES target MUST be present, available, and usable; otherwise the required artifact contract fails. A dependency on an OPTIONAL artifact does not promote it implicitly: the producer MUST mark the target REQUIRED when the selected contract requires it. CONFLICTS_WITH is symmetric in effect: one declaration is sufficient to establish the conflict, and the consumer MUST treat the pair as mutually incompatible. Conflicts among required artifacts invalidate the handoff. Cycles in ordering relationships are invalid. The consumer MUST NOT infer dependency or initialization order from record order.
 
 For common relationships, extension_registry_id MUST be zero. For an extension relationship, it MUST identify a registered namespace that defines the relationship's direction, cardinality, cycle behavior, and failure semantics. Unknown extension relationships on a critical RAD MUST be rejected; they may be ignored on a non-critical RAD only if doing so cannot affect any required artifact contract.
 
