@@ -62,14 +62,14 @@ Offsets are from the first byte of the root.
 
 | Offset | Size | Field | Definition |
 |---:|---:|---|---|
-| 0 | 8 | magic | Eight bytes: UBS, NUL, CR, LF, 0x1A, LF |
+| 0 | 8 | magic | Bytes: 55 42 53 00 0D 0A 1A 0A (hexadecimal) |
 | 8 | 2 | abi_major | Common ABI major version |
 | 10 | 2 | abi_minor | Common ABI minor version |
 | 12 | 2 | header_size | 64 for ABI 1.0 |
 | 14 | 2 | root_flags | Zero for ABI 1.0 |
 | 16 | 8 | total_size | Total metadata extent, including root and records |
 | 24 | 8 | records_offset | Root-relative offset of first record |
-| 32 | 8 | records_size | Extent of complete record stream, including padding |
+| 32 | 8 | records_size | Extent from first record byte through the final record byte; includes inter-record padding but excludes trailing padding |
 | 40 | 4 | record_count | Exact number of records |
 | 44 | 4 | profile_id | Selected conformance profile identifier |
 | 48 | 2 | profile_major | Selected profile major revision |
@@ -106,7 +106,7 @@ A consumer MUST reject an unsupported major version. Minor compatibility MUST be
 
 The record begins on an 8-byte boundary. record_size MUST be at least 24. The next record begins at align_up(record_start + record_size, 8). The addition and alignment MUST be checked and remain within the record stream. Padding MUST be zero.
 
-The stream MUST contain exactly record_count records and consume exactly records_size bytes after final-record padding is accounted for. A consumer MUST reject count/extent disagreement, truncated headers, invalid sizes, duplicate instance IDs, invalid alignment, or non-zero reserved fields.
+The stream MUST contain exactly record_count records. For every non-final record, the next start is its checked 8-byte-aligned end; the final record's unpadded end MUST equal records_offset + records_size. There is no trailing padding after the final record. A consumer MUST reject count/extent disagreement, truncated headers, invalid sizes, duplicate instance IDs, invalid alignment, or non-zero reserved fields.
 
 ### 5.2. Record flags
 
@@ -147,7 +147,7 @@ A record reference is a u32 instance ID. Its schema defines the permitted target
 
 ### 6.2. Root-relative data references
 
-Variable-length metadata stored inside the root is referenced using offset:u64 and length:u64. The schema defines zero-length validity and alignment. The consumer MUST validate the complete range against total_size before reading. No root-relative reference may overlap the root header or another record unless its containing schema explicitly defines an in-record offset.
+Variable-length metadata stored inside a record is referenced using offset:u64 and length:u64, with the offset measured from the beginning of that containing record. The schema defines zero-length validity and alignment. The consumer MUST validate the complete range against record_size and MUST ensure that the referenced bytes lie within that record's payload, not its header. This prevents one record from reaching into another record or the root. External payloads use typed address-space/extent fields, not offsets into the metadata blob.
 
 ### 6.3. Strings
 
