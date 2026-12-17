@@ -2,6 +2,16 @@
 #![no_std]
 
 use uefi::{prelude::*, Status};
+// Keep the panic implementation in the UEFI executable rather than the
+// reusable library dependency. This lets the library's host unit-test harness
+// link std without a duplicate panic_impl lang item.
+#[panic_handler]
+fn panic(_info: &core::panic::PanicInfo<'_>) -> ! {
+    loop {
+        unsafe { core::arch::asm!("cli; hlt", options(nomem, nostack)); }
+    }
+}
+
 use veldan_uefi_x86_64::{
     elf::ElfImage,
     elf_loader::ElfLoadPlan,
