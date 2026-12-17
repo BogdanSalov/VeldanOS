@@ -373,6 +373,15 @@ mod tests{
   assert_eq!(&out[140..144],&[2,0,8,0]);assert_eq!(&out[144..152],&288u64.to_le_bytes());
   assert_eq!(&out[152..156],&[1,0,128,0]);assert_eq!(&out[288..304],&[0x00,2,0,0,0,0,0,0,1,2,0,0,0,0,0,0]);
  }
+ #[test]fn accepts_five_level_guest_profile_state(){
+  let ids=[0x200u64];let mut arch=valid_arch();
+  let cr4=(1u64<<5)|(1<<6)|(1<<12);
+  arch[16..24].copy_from_slice(&cr4.to_le_bytes());
+  arch[74..76].copy_from_slice(&2u16.to_le_bytes());arch[77]=57;
+  let mut e=valid_descriptor(&ids,&arch);e.entry_profile_id=0x0001_0002;
+  e.translation_regime_id=2;e.address_width_bits=57;
+  assert_eq!(e.encode(&mut[0u8;320]),Ok(296));
+ }
  #[test]fn rejects_unsorted_or_missing_root_resource(){
   let ids=[0x201,0x200];assert_eq!(sample(&ids).encode(&mut[0;320]),Err(EpdError::InvalidTranslation));
   let ids=[0x201];assert_eq!(sample(&ids).encode(&mut[0;320]),Err(EpdError::InvalidTranslation));
