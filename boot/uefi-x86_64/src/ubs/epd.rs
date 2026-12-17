@@ -328,28 +328,35 @@ pub fn validate_record_resources(
  }
  if r16(b,24)==1{
   let arch=&b[160..288];
-  for (base,length) in [
-   (r64(arch,40),u64::from(r16(arch,56))+1),
-   (r64(arch,48),u64::from(r16(arch,58))+1),
-  ]{
-   let end=base.checked_add(length).ok_or(EpdError::InvalidArchitectureBlock)?;
-   let mut covering=0usize;
+  let gdt_base=r64(arch,40);let gdt_length=u64::from(r16(arch,56))+1;
+  let idt_base=r64(arch,48);let idt_length=u64::from(r16(arch,58))+1;
+  if gdt_length<32||gdt_length%8!=0||idt_length<512||idt_length%16!=0{
+   return Err(EpdError::InvalidArchitectureBlock);
+  }
+  let find_table=|base:u64,length:u64|{
+   let end=base.checked_add(length)?;
+   let mut found=None;
    for resource in resources.iter().filter(|r|r.resource_kind==1&&r.locator_kind==1
     &&r.address_space_id==3){
-    let resource_end=resource.locator_base.checked_add(resource.locator_length)
-     .ok_or(EpdError::InvalidArchitectureBlock)?;
+    let resource_end=resource.locator_base.checked_add(resource.locator_length)?;
     if resource.locator_base<=base&&resource_end>=end{
-     covering+=1;
-     if !resource.critical||resource.access_flags&1==0
-      ||resource.ownership_state!=2||resource.sharing_policy!=0
-      ||!matches!(resource.lifetime_class,1|2)||resource.release_event!=0
-      ||resource.owner_kind!=5||resource.owner_id!=0||resource.resource_flags&1==0{
-      return Err(EpdError::InvalidArchitectureBlock);
-     }
+     if found.is_some(){return None;}
+     found=Some(resource);
     }
    }
-   if covering!=1{return Err(EpdError::InvalidArchitectureBlock);}
+   found
+  };
+  let gdt=find_table(gdt_base,gdt_length).ok_or(EpdError::InvalidArchitectureBlock)?;
+  let idt=find_table(idt_base,idt_length).ok_or(EpdError::InvalidArchitectureBlock)?;
+  for table in [gdt,idt]{
+   if !table.critical||table.access_flags&0x09!=0x09
+    ||table.ownership_state!=2||table.sharing_policy!=0
+    ||!matches!(table.lifetime_class,1|2)||table.release_event!=0
+    ||table.owner_kind!=5||table.owner_id!=0||table.resource_flags&1==0{
+    return Err(EpdError::InvalidArchitectureBlock);
+   }
   }
+  validate_x86_descriptor_resource_graph(gdt,idt,resources,r64(b,112))?;
  }
  let stack=find(r64(b,112)).ok_or(EpdError::InvalidAddress)?;
  let stack_end=r64(b,96).checked_add(r64(b,104)).ok_or(EpdError::InvalidStack)?;
@@ -411,6 +418,69 @@ pub fn validate_record_resources(
    |(if flags&super::kad::KAD_SEGMENT_WRITABLE!=0{2}else{0})
    |(if flags&super::kad::KAD_SEGMENT_EXECUTABLE!=0{4}else{0});
   if resource.access_flags&required!=required{return Err(EpdError::InvalidAddress);}
+ }
+ Ok(())
+}
+
+fn validate_x86_descriptor_resource_graph(
+ gdt:&super::rdr::ResourceDescription<'_>,
+ idt:&super::rdr::ResourceDescription<'_>,
+ resources:&[super::rdr::ResourceDescription<'_>],
+ entry_stack_id:u64,
+)->Result<(),EpdError>{
+ use super::rdr::{RDR_RELATIONSHIP_SIZE};
+ let related=|resource:&super::rdr::ResourceDescription<'_>,kind:u16|{
+  resource.relationships.chunks_exact(RDR_RELATIONSHIP_SIZE)
+   .filter(|edge|r16(edge,8)==kind).map(|edge|r64(edge,0)).collect::<alloc::vec::Vec<u64>>()
+ };
+ let resolve=|id:u64|resources.iter().find(|r|r.resource_id==id);
+ let tss_ids=related(gdt,4);
+ if tss_ids.len()!=1{return Err(EpdError::InvalidArchitectureBlock);}
+ let tss=resolve(tss_ids[0]).ok_or(EpdError::InvalidArchitectureBlock)?;
+ let tss_end=tss.locator_base.checked_add(tss.locator_length).ok_or(EpdError::InvalidArchitectureBlock)?;
+ if !tss.critical||tss.resource_kind!=1||tss.locator_kind!=1||tss.address_space_id!=3
+  ||tss.unit_id!=1||tss.locator_length!=104||tss.locator_base&15!=0||tss_end<=tss.locator_base
+  ||tss.access_flags&0x09!=0x09||tss.access_flags&0x32!=0
+  ||tss.ownership_state!=2||tss.sharing_policy!=0||!matches!(tss.lifetime_class,1|2)
+  ||tss.release_event!=0||tss.owner_kind!=5||tss.owner_id!=0||tss.resource_flags&1==0{
+  return Err(EpdError::InvalidArchitectureBlock);
+ }
+ let tss_dependencies=related(tss,4);
+ if tss_dependencies.len()!=5||tss_dependencies.iter().filter(|id|**id==entry_stack_id).count()!=1{
+  return Err(EpdError::InvalidArchitectureBlock);
+ }
+ let mut ist_ranges=[(0u64,0u64);4];let mut ist_count=0usize;
+ for id in tss_dependencies.into_iter().filter(|id|*id!=entry_stack_id){
+  let stack=resolve(id).ok_or(EpdError::InvalidArchitectureBlock)?;
+  let end=stack.locator_base.checked_add(stack.locator_length).ok_or(EpdError::InvalidArchitectureBlock)?;
+  if !stack.critical||stack.resource_kind!=1||stack.locator_kind!=1||stack.address_space_id!=3
+   ||stack.unit_id!=1||stack.locator_length<4096||stack.locator_base&15!=0||end<=stack.locator_base
+   ||stack.access_flags&0x0b!=0x0b||stack.access_flags&0x30!=0
+   ||stack.ownership_state!=2||stack.sharing_policy!=0||!matches!(stack.lifetime_class,1|2)
+   ||stack.release_event!=0||stack.owner_kind!=5||stack.owner_id!=0||stack.resource_flags&1==0{
+   return Err(EpdError::InvalidArchitectureBlock);
+  }
+  ist_ranges[ist_count]=(stack.locator_base,end);ist_count+=1;
+ }
+ if ist_count!=4{return Err(EpdError::InvalidArchitectureBlock);}
+ for i in 0..4{
+  for j in i+1..4{
+   if ist_ranges[i].0<ist_ranges[j].1&&ist_ranges[j].0<ist_ranges[i].1{
+    return Err(EpdError::InvalidArchitectureBlock);
+   }
+  }
+ }
+ let handlers=related(idt,4);
+ if handlers.is_empty(){return Err(EpdError::InvalidArchitectureBlock);}
+ for id in handlers{
+  let handler=resolve(id).ok_or(EpdError::InvalidArchitectureBlock)?;
+  if !handler.critical||handler.resource_kind!=1||handler.locator_kind!=1
+   ||handler.address_space_id!=3||handler.access_flags&0x0d!=0x0d
+   ||handler.ownership_state!=2||handler.sharing_policy!=0
+   ||!matches!(handler.lifetime_class,1|2)||handler.release_event!=0
+   ||handler.owner_kind!=5||handler.owner_id!=0||handler.resource_flags&1==0{
+   return Err(EpdError::InvalidArchitectureBlock);
+  }
  }
  Ok(())
 }
