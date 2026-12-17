@@ -648,14 +648,14 @@ mod tests{
    tss_relationships[slot*24..(slot+1)*24].copy_from_slice(item);
   }
   let gdt_resource=super::super::rdr::ResourceDescription{
-   relationships:&gdt_edge,..make_resource(0x301,3,0xffff_8000_0000_1000,32,0x09)
+   relationships:&gdt_edge,granularity:1,..make_resource(0x301,3,0xffff_8000_0000_1000,32,0x09)
   };
   let idt_resource=super::super::rdr::ResourceDescription{
-   relationships:&idt_edge,..make_resource(0x302,3,0xffff_8000_0000_2000,512,0x09)
+   relationships:&idt_edge,granularity:1,..make_resource(0x302,3,0xffff_8000_0000_2000,512,0x09)
   };
   let tss_resource=super::super::rdr::ResourceDescription{
    resource_id:0x303,instance_id:0x303,locator_base:0xffff_8000_0000_4000,
-   locator_length:104,alignment:16,relationships:&tss_relationships,access_flags:0x09,
+   locator_length:104,alignment:16,granularity:1,relationships:&tss_relationships,access_flags:0x09,
    ..make_resource(0x303,3,0xffff_8000_0000_4000,104,0x09)
   };
   let ist_resources=[
