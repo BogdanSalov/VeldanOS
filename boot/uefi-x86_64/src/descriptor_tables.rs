@@ -17,6 +17,34 @@ impl StackRange {
 }
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub struct DescriptorTableExtents {
+    pub gdt_base: u64,
+    pub gdt_length: u64,
+    pub tss_base: u64,
+    pub tss_length: u64,
+    pub idt_base: u64,
+    pub idt_length: u64,
+}
+
+impl DescriptorTableExtents {
+    /// Derives exact, non-overlapping wire-table extents from the allocation
+    /// base and the compiler-checked C layout of EarlyDescriptorTables.
+    pub fn for_allocation(base: u64) -> Option<Self> {
+        let gdt_offset = core::mem::offset_of!(EarlyDescriptorTables, gdt) as u64;
+        let tss_offset = core::mem::offset_of!(EarlyDescriptorTables, tss) as u64;
+        let idt_offset = core::mem::offset_of!(EarlyDescriptorTables, idt) as u64;
+        Some(Self {
+            gdt_base: base.checked_add(gdt_offset)?,
+            gdt_length: GDT_SIZE as u64,
+            tss_base: base.checked_add(tss_offset)?,
+            tss_length: TSS_SIZE as u64,
+            idt_base: base.checked_add(idt_offset)?,
+            idt_length: IDT_SIZE as u64,
+        })
+    }
+}
+
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub enum DescriptorError {
     NonCanonicalAddress, AddressOverflow, MisalignedAddress,
     InvalidStackSize, StackTopMisaligned, OverlappingStacks,
@@ -211,6 +239,17 @@ mod tests {
         handlers[0] = 0x0001_8000_0000_0000;
         assert_eq!(EarlyDescriptorTables::build(0x25_0000, entry, ist, handlers), Err(DescriptorError::InvalidHandlerAddress));
     }
+    #[test]
+    fn reports_exact_non_overlapping_descriptor_extents() {
+        let extents = DescriptorTableExtents::for_allocation(0x1000_0000).unwrap();
+        assert_eq!(extents.gdt_base, 0x1000_0000);
+        assert_eq!(extents.gdt_length, 32);
+        assert_eq!(extents.tss_base, 0x1000_0020);
+        assert_eq!(extents.tss_length, 104);
+        assert_eq!(extents.idt_base, 0x1000_0090);
+        assert_eq!(extents.idt_length, 512);
+    }
+
     #[test]
     fn descriptor_table_regions_meet_architectural_alignment() {
         let idt_offset = core::mem::offset_of!(EarlyDescriptorTables, idt);
