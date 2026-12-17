@@ -206,7 +206,7 @@ pub fn validate_chp_handoff_full<'a>(
         get16(handoff,68),get16(handoff,70),
     ).map_err(RootValidateError::Epd)?;
     super::epd::validate_record_resources(
-        epd,kad,&resources[..resource_count],
+        epd,kad,&resources[..resource_count],handoff.as_ptr() as u64,get64(handoff,16),
     ).map_err(RootValidateError::Epd)?;
     Ok(count)
 }
