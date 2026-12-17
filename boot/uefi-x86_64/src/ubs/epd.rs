@@ -297,6 +297,39 @@ mod tests{
   let ids=[0x201,0x200];assert_eq!(sample(&ids).encode(&mut[0;320]),Err(EpdError::InvalidTranslation));
   let ids=[0x201];assert_eq!(sample(&ids).encode(&mut[0;320]),Err(EpdError::InvalidTranslation));
  }
+ fn valid_arch()->[u8;128]{
+  let mut a=[0u8;128];
+  let cr0=(1u64<<0)|(1<<1)|(1<<4)|(1<<5)|(1<<16)|(1<<31);
+  let cr4=(1u64<<5)|(1<<6);
+  let efer=(1u64<<8)|(1<<10)|(1<<11);
+  a[0..8].copy_from_slice(&cr0.to_le_bytes());a[8..16].copy_from_slice(&0x1000u64.to_le_bytes());
+  a[16..24].copy_from_slice(&cr4.to_le_bytes());a[24..32].copy_from_slice(&efer.to_le_bytes());
+  a[32..40].copy_from_slice(&2u64.to_le_bytes());
+  a[40..48].copy_from_slice(&0xffff_8000_0000_1000u64.to_le_bytes());
+  a[48..56].copy_from_slice(&0xffff_8000_0000_2000u64.to_le_bytes());
+  a[56..58].copy_from_slice(&31u16.to_le_bytes());a[58..60].copy_from_slice(&511u16.to_le_bytes());
+  for (o,v) in [(60,8u16),(62,0),(64,0),(66,0),(68,0),(70,0),(72,16),(74,1),
+   (78,2),(80,1),(82,1),(84,1),(86,2),(88,1)]{a[o..o+2].copy_from_slice(&v.to_le_bytes());}
+  a[76]=48;a[77]=48;a
+ }
+ fn valid_descriptor<'a>(ids:&'a[u64],arch:&'a[u8;128])->EntryProfileDescriptor<'a>{
+  let mut e=sample(ids);e.architecture_state=arch;e
+ }
+ #[test]fn validates_epd_and_kad_entry_correlation(){
+  let ids=[0x200u64];let arch=valid_arch();let e=valid_descriptor(&ids,&arch);
+  let mut epd=[0u8;320];let n=e.encode(&mut epd).unwrap();
+  let epd_view=super::super::record::RecordView{type_id:2,schema_major:1,schema_minor:0,
+   flags:1,instance_id:22,record:&epd[..n]};
+  let mut kad=[0u8;112];kad[44..46].copy_from_slice(&1u16.to_le_bytes());
+  kad[54..56].copy_from_slice(&3u16.to_le_bytes());
+  kad[72..80].copy_from_slice(&e.entry_address.to_le_bytes());
+  let kad_view=super::super::record::RecordView{type_id:6,schema_major:1,schema_minor:0,
+   flags:1,instance_id:23,record:&kad};
+  assert_eq!(validate_record_against_kad(epd_view,kad_view,1,1,0x0001_0001,1,0),Ok(()));
+  kad[72..80].copy_from_slice(&0xdead_beefu64.to_le_bytes());
+  let kad_view=super::super::record::RecordView{record:&kad,..kad_view};
+  assert_eq!(validate_record_against_kad(epd_view,kad_view,1,1,0x0001_0001,1,0),Err(EpdError::InvalidIdentity));
+ }
  #[test]fn rejects_stack_overflow_and_unaligned_pointer(){
   let ids=[0x200];let mut e=sample(&ids);e.stack_base=u64::MAX-0xfff;e.stack_length=0x2000;
   assert_eq!(e.encode(&mut[0;320]),Err(EpdError::InvalidStack));
