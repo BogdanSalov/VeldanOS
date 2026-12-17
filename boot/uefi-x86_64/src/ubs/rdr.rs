@@ -752,9 +752,9 @@ mod tests{
   attr[8..10].copy_from_slice(&5u16.to_le_bytes());
   let mut x=sample();x.attributes=&attr;
   assert_eq!(validate_x86_memory_cache_policy(&x),Ok(()));
-  x.attributes=&[];
+  drop(x);
   attr[2..4].copy_from_slice(&0u16.to_le_bytes());
-  x.attributes=&attr;
+  let mut x=sample();x.attributes=&attr;
   assert_eq!(validate_x86_memory_cache_policy(&x),Err(RdrError::InvalidAttributes));
   x.attributes=&[];assert_eq!(validate_x86_memory_cache_policy(&x),Err(RdrError::InvalidAttributes));
  }
@@ -787,15 +787,16 @@ mod tests{
   let mut attr=[0u8;16];attr[..2].copy_from_slice(&14u16.to_le_bytes());
   let mut x=sample();x.attributes=&attr;
   assert_eq!(x.encode(&mut[0;256]),Err(RdrError::InvalidAttributes));
-  x.attributes=&[];
+  drop(x);
   attr[..2].copy_from_slice(&0x8000u16.to_le_bytes());
-  attr[2..4].copy_from_slice(&1u16.to_le_bytes());x.attributes=&attr;
+  attr[2..4].copy_from_slice(&1u16.to_le_bytes());
+  let mut x=sample();x.attributes=&attr;
   assert_eq!(x.encode(&mut[0;256]),Err(RdrError::InvalidAttributes));
  }
  #[test]fn validates_relationships(){let mut rel=[0u8;24];rel[..8].copy_from_slice(&0x200u64.to_le_bytes());
   rel[8..10].copy_from_slice(&1u16.to_le_bytes());let mut x=sample();x.relationships=&rel;
-  let mut b=[0u8;256];assert_eq!(x.encode(&mut b).unwrap(),160);x.relationships=&[];rel[16]=1;
-  x.relationships=&rel;assert_eq!(x.encode(&mut b),Err(RdrError::InvalidRelationships));}
+  let mut b=[0u8;256];assert_eq!(x.encode(&mut b).unwrap(),160);drop(x);rel[16]=1;
+  let mut x=sample();x.relationships=&rel;assert_eq!(x.encode(&mut b),Err(RdrError::InvalidRelationships));}
  #[test]fn validates_artifact_release_targets_are_sorted_and_nonzero(){
   let mut attr=[0u8;32];
   for (i,id) in [7u64,9].iter().enumerate(){
@@ -806,8 +807,9 @@ mod tests{
   }
   let mut x=sample();x.lifetime_class=4;x.release_event=2;x.attributes=&attr;
   assert!(x.encode(&mut[0;256]).is_ok());
-  x.attributes=&[];
+  drop(x);
   attr[24..32].copy_from_slice(&7u64.to_le_bytes());
+  let mut x=sample();x.lifetime_class=4;x.release_event=2;x.attributes=&attr;
   assert_eq!(x.encode(&mut[0;256]),Err(RdrError::InvalidAttributes));
   attr[24..32].copy_from_slice(&0u64.to_le_bytes());
   assert_eq!(x.encode(&mut[0;256]),Err(RdrError::InvalidAttributes));
@@ -820,8 +822,9 @@ mod tests{
   attr[16..24].copy_from_slice(&3u64.to_le_bytes());
   let mut x=sample();x.lifetime_class=5;x.release_event=3;x.attributes=&attr;
   assert!(x.encode(&mut[0;256]).is_ok());
-  x.attributes=&[];
+  drop(x);
   attr[14..16].copy_from_slice(&1u16.to_le_bytes());
+  let mut x=sample();x.lifetime_class=5;x.release_event=3;x.attributes=&attr;
   assert_eq!(x.encode(&mut[0;256]),Err(RdrError::InvalidAttributes));
  }
  #[test]fn explicit_external_release_requires_one_authority_relationship(){
@@ -842,7 +845,9 @@ mod tests{
   attr[32..40].copy_from_slice(&1u64.to_le_bytes()); // authority id
   let mut x=sample();x.attributes=&attr;
   assert!(x.encode(&mut[0;256]).is_ok());
+  drop(x);
   attr[30..32].copy_from_slice(&1u16.to_le_bytes());
+  let mut x=sample();x.attributes=&attr;
   assert_eq!(x.encode(&mut[0;256]),Err(RdrError::InvalidAttributes));
  }
 
@@ -853,8 +858,9 @@ mod tests{
   let mut b=sample();b.resource_id=0x200;
   let resources=[a,b];let mut states=[0u8;2];let mut nodes=[0usize;2];let mut edges=[0usize;2];
   assert_eq!(validate_resource_set(&resources,&mut states,&mut nodes,&mut edges),Ok(()));
-  a.relationships=&[];
+  drop(a);
   a_rel[..8].copy_from_slice(&0x300u64.to_le_bytes());
+  let mut a=sample();a.relationships=&a_rel;
   a.relationships=&a_rel;
   let resources=[a,b];
   assert_eq!(validate_resource_set(&resources,&mut states,&mut nodes,&mut edges),Err(RdrError::InvalidRelationships));
@@ -902,7 +908,9 @@ mod tests{
   let mut a=sample();a.relationships=&rel;
   let mut b=sample();b.resource_id=0x200;b.locator_base=0x20_1000;b.locator_length=0x1000;
   let resources=[a,b];assert_eq!(validate_resource_set(&resources,&mut[0;2],&mut[0;2],&mut[0;2]),Ok(()));
-  rel[8..10].copy_from_slice(&2u16.to_le_bytes());a.relationships=&rel;
+  drop(a);
+  rel[8..10].copy_from_slice(&2u16.to_le_bytes());
+  let mut a=sample();a.relationships=&rel;
   let resources=[a,b];assert_eq!(validate_resource_set(&resources,&mut[0;2],&mut[0;2],&mut[0;2]),Err(RdrError::InvalidRelationships));
  }
  #[test]fn requires_symmetric_compatible_alias_for_equal_ranges(){
