@@ -233,23 +233,21 @@ pub fn read_mtrr_snapshot() -> Option<MtrrSnapshot> {
     let enabled = state == 2;
     let default_memory_type = (default_type & 0xff) as u8;
     let fixed_ranges_enabled = enabled && default_type & (1 << 10) != 0;
-    if default_type & (1 << 10) != 0 && !capabilities.fixed_supported {
+    if enabled && fixed_ranges_enabled && !capabilities.fixed_supported {
         return None;
     }
 
+    let physical_bits = physical_address_bits()?;
     let mut snapshot = MtrrSnapshot {
         capabilities,
         enabled,
         default_memory_type,
-        physical_address_bits: 0,
+        physical_address_bits: physical_bits,
         fixed_ranges_enabled,
         variable_ranges: [None; MAX_VARIABLE_MTRRS],
         fixed_types: [0; 88],
     };
     if !enabled { return Some(snapshot); }
-
-    let physical_bits = physical_address_bits()?;
-    snapshot.physical_address_bits = physical_bits;
     let mut index = 0usize;
     while index < capabilities.variable_count as usize {
         let base = read_msr(0x200 + (index as u32 * 2));
@@ -303,8 +301,7 @@ pub const fn combine_overlapping_mtrr_types(left: u8, right: u8) -> Option<u8> {
 /// below 1 MiB when enabled; otherwise variable overlaps are combined using
 /// the defined UC and WB+WT rules, with the default type for unmatched bytes.
 pub fn resolve_mtrr_memory_type(snapshot: &MtrrSnapshot, address: u64) -> Option<u8> {
-    if !snapshot.enabled
-        || snapshot.physical_address_bits < 32
+    if snapshot.physical_address_bits < 32
         || snapshot.physical_address_bits > 52
         || snapshot.capabilities.variable_count as usize > MAX_VARIABLE_MTRRS
         || snapshot.fixed_ranges_enabled && !snapshot.capabilities.fixed_supported
@@ -312,6 +309,8 @@ pub fn resolve_mtrr_memory_type(snapshot: &MtrrSnapshot, address: u64) -> Option
     {
         return None;
     }
+    // Intel defines all physical accesses as UC when MTRRs are disabled.
+    if !snapshot.enabled { return Some(0); }
 
     if snapshot.fixed_ranges_enabled && address < 0x10_0000 {
         let slot = if address < 0x8_0000 {
@@ -1101,6 +1100,14 @@ mod mtrr_resolution_tests {
         s.fixed_ranges_enabled = true;
         s.fixed_types[0] = 1;
         assert_eq!(resolve_mtrr_memory_type(&s, 0x1000), Some(1));
+    }
+
+    #[test]
+    fn disabled_mtrrs_resolve_to_uncacheable_memory() {
+        let mut s = snapshot();
+        s.enabled = false;
+        assert_eq!(resolve_mtrr_memory_type(&s, 0x1000), Some(0));
+        assert_eq!(resolve_effective_memory_type(&s, 0x1000, 0x0007_0406_0007_0406, 0), Some(0));
     }
 
     #[test]
