@@ -85,6 +85,58 @@ fn read_msr(index: u32) -> u64 {
     ((high as u64) << 32) | low as u64
 }
 
+/// Bounded subset of IA32_MTRRCAP supported by this loader.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub struct MtrrCapabilities {
+    pub variable_count: u8,
+    pub fixed_supported: bool,
+    pub write_combining_supported: bool,
+    pub smrr_supported: bool,
+}
+
+/// Decodes IA32_MTRRCAP and rejects reserved bits or variable counts above
+/// the loader's fixed, allocation-free snapshot capacity.
+pub const MAX_VARIABLE_MTRRS: usize = 32;
+
+pub const fn decode_mtrr_capabilities(value: u64) -> Option<MtrrCapabilities> {
+    const ALLOWED: u64 = 0xff | (1 << 8) | (1 << 10) | (1 << 11);
+    let count = (value & 0xff) as u8;
+    if value & !ALLOWED != 0 || count == 0 || count as usize > MAX_VARIABLE_MTRRS {
+        return None;
+    }
+    Some(MtrrCapabilities {
+        variable_count: count,
+        fixed_supported: value & (1 << 8) != 0,
+        write_combining_supported: value & (1 << 10) != 0,
+        smrr_supported: value & (1 << 11) != 0,
+    })
+}
+
+/// Decodes the eleven architectural fixed-range MTRR MSRs into their 88
+/// consecutive 4 KiB subrange types (0x00000..0x100000). The caller supplies
+/// registers in architectural order: 0x250, 0x258, 0x259, 0x268..0x26f.
+pub fn decode_fixed_mtrrs(
+    registers: [u64; 11],
+    write_combining_supported: bool,
+    output: &mut [u8; 88],
+) -> bool {
+    let mut register_index = 0;
+    while register_index < registers.len() {
+        let value = registers[register_index];
+        let mut byte_index = 0;
+        while byte_index < 8 {
+            let memory_type = ((value >> (byte_index * 8)) & 0xff) as u8;
+            let valid = matches!(memory_type, 0 | 1 | 4 | 5 | 6)
+                && (memory_type != 1 || write_combining_supported);
+            if !valid { return false; }
+            output[register_index * 8 + byte_index] = memory_type;
+            byte_index += 1;
+        }
+        register_index += 1;
+    }
+    true
+}
+
 /// One validated variable MTRR interval. The end is exclusive.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub struct VariableMtrrRange {
@@ -501,6 +553,34 @@ mod mtrr_state_tests {
         assert_eq!(mtrr_state_from_default_type((1 << 11) | 6), Some(2));
         assert_eq!(mtrr_state_from_default_type(2), None);
         assert_eq!(mtrr_state_from_default_type((1 << 12) | 6), None);
+    }
+}
+
+#[cfg(test)]
+mod mtrr_capability_tests {
+    use super::*;
+
+    #[test]
+    fn decodes_capabilities_and_rejects_unsupported_capacity() {
+        assert_eq!(decode_mtrr_capabilities(8 | (1 << 8) | (1 << 10)),
+            Some(MtrrCapabilities {
+                variable_count: 8,
+                fixed_supported: true,
+                write_combining_supported: true,
+                smrr_supported: false,
+            }));
+        assert_eq!(decode_mtrr_capabilities(33), None);
+        assert_eq!(decode_mtrr_capabilities(8 | (1 << 9)), None);
+        assert_eq!(decode_mtrr_capabilities(0), None);
+    }
+
+    #[test]
+    fn decodes_fixed_range_type_bytes() {
+        let registers = [0x0605_0401_0006_0000; 11];
+        let mut output = [0xff; 88];
+        assert!(decode_fixed_mtrrs(registers, true, &mut output));
+        assert_eq!(&output[..8], &[0, 0, 6, 0, 1, 4, 5, 6]);
+        assert!(!decode_fixed_mtrrs(registers, false, &mut output));
     }
 }
 
