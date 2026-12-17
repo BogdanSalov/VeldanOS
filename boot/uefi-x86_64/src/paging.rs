@@ -303,8 +303,11 @@ pub const fn combine_overlapping_mtrr_types(left: u8, right: u8) -> Option<u8> {
 /// below 1 MiB when enabled; otherwise variable overlaps are combined using
 /// the defined UC and WB+WT rules, with the default type for unmatched bytes.
 pub fn resolve_mtrr_memory_type(snapshot: &MtrrSnapshot, address: u64) -> Option<u8> {
-    if !snapshot.enabled || snapshot.physical_address_bits < 32
+    if !snapshot.enabled
+        || snapshot.physical_address_bits < 32
         || snapshot.physical_address_bits > 52
+        || snapshot.capabilities.variable_count as usize > MAX_VARIABLE_MTRRS
+        || snapshot.fixed_ranges_enabled && !snapshot.capabilities.fixed_supported
         || address >= (1u64 << snapshot.physical_address_bits)
     {
         return None;
