@@ -180,20 +180,21 @@ pub fn validate_record(
  let source_count=g16(b,96) as usize;let source_size=g16(b,98) as usize;
  let source_offset=usize::try_from(g64(b,104)).map_err(|_|KadError::SizeOverflow)?;
  if segment_count==0||segment_count>KAD_MAX_SEGMENTS||segment_size!=KAD_SEGMENT_SIZE
-  ||segment_offset!=KAD_FIXED_RECORD_SIZE||entry_index>=segment_count
+  ||segment_offset<KAD_FIXED_RECORD_SIZE||segment_offset%8!=0||entry_index>=segment_count
   ||logical_size==0||loaded_size==0||entry==0{
   return Err(KadError::InvalidSegment);
  }
  let segment_bytes=segment_count.checked_mul(KAD_SEGMENT_SIZE).ok_or(KadError::SizeOverflow)?;
  let segment_end=segment_offset.checked_add(segment_bytes).ok_or(KadError::SizeOverflow)?;
- if segment_end>b.len(){return Err(KadError::InvalidSegment);}
+ if segment_end>b.len()||b[KAD_FIXED_RECORD_SIZE..segment_offset].iter().any(|v|*v!=0){
+  return Err(KadError::InvalidSegment);
+ }
  let source_bytes=source_count.checked_mul(8).ok_or(KadError::SizeOverflow)?;
  if source_count>KAD_MAX_SOURCE_COPIES||source_count>u16::MAX as usize
-  ||(source_count==0&&(source_size!=0||source_offset!=0))
-  ||(source_count!=0&&(source_size!=8||source_offset!=segment_end))
-  ||source_offset.checked_add(source_bytes).filter(|end|*end==b.len()).is_none()
-   &&source_count!=0
-  ||source_count==0&&segment_end!=b.len(){
+  ||(source_count==0&&(source_size!=0||source_offset!=0||segment_end!=b.len()))
+  ||(source_count!=0&&(source_size!=8||source_offset<segment_end||source_offset%8!=0
+    ||source_offset.checked_add(source_bytes).filter(|end|*end==b.len()).is_none()
+    ||b[segment_end..source_offset].iter().any(|v|*v!=0))){
   return Err(KadError::InvalidSourceCopies);
  }
  let mut logical_end=0u64;let mut previous_logical_end=0u64;let mut loaded_sum=0u64;
