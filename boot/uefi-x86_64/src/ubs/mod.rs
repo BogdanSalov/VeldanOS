@@ -1,6 +1,8 @@
 //! UBS wire-format definitions used by the x86_64 UEFI producer.
 
 pub mod record;
+pub mod bcr;
+pub mod bpir;
 pub mod rdr;
 pub mod mrid;
 pub mod root;
