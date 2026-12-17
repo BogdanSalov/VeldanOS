@@ -1,0 +1,197 @@
+//! UBS 1.0 Kernel Artifact Descriptor (KAD) encoder.
+use super::record::{RecordHeader, RECORD_FLAG_CRITICAL, RECORD_HEADER_SIZE};
+
+pub const KAD_TYPE_ID:u32=6;
+pub const KAD_FIXED_PAYLOAD_SIZE:usize=88;
+pub const KAD_FIXED_RECORD_SIZE:usize=RECORD_HEADER_SIZE+KAD_FIXED_PAYLOAD_SIZE;
+pub const KAD_SEGMENT_SIZE:usize=56;
+pub const KAD_MAX_SEGMENTS:usize=4096;
+pub const KAD_MAX_SOURCE_COPIES:usize=4096;
+pub const KAD_SEGMENT_ZERO_FILL_TAIL:u16=1<<0;
+pub const KAD_SEGMENT_EXECUTABLE:u16=1<<1;
+pub const KAD_SEGMENT_WRITABLE:u16=1<<2;
+pub const KAD_SEGMENT_READABLE:u16=1<<3;
+
+#[derive(Clone,Copy,Debug,Eq,PartialEq)]
+pub enum KadError{
+ InvalidIdentity,InvalidFormat,InvalidArchitecture,InvalidRepresentation,
+ InvalidIntegrity,InvalidSegment,InvalidEntry,InvalidSourceCopies,
+ SizeOverflow,BufferTooSmall,
+}
+
+#[derive(Clone,Copy,Debug)]
+pub struct KernelSegment{
+ pub logical_offset:u64,pub content_length:u64,pub memory_length:u64,
+ pub runtime_base:u64,pub resource_id:u64,pub resource_offset:u64,
+ pub runtime_address_space_id:u16,pub flags:u16,
+}
+
+#[derive(Clone,Copy,Debug)]
+pub struct KernelArtifact<'a>{
+ pub instance_id:u32,pub artifact_id:u64,
+ pub format_registry_id:u32,pub format_id:u32,pub format_version:u32,
+ pub architecture_id:u16,pub representation_kind:u16,pub integrity_status:u16,
+ pub entry_address_space_id:u16,pub logical_size:u64,pub loaded_size:u64,
+ pub entry_address:u64,pub entry_segment_index:u32,
+ pub segments:&'a [KernelSegment],
+ /// Strictly ascending, non-zero RDR resource IDs.
+ pub source_copies:&'a [u64],
+}
+
+impl KernelArtifact<'_>{
+ /// Emits a critical KAD with packed, canonical segment/source-copy arrays.
+ /// Cross-record RDR existence and authority checks are performed by the CHP gate.
+ pub fn encode(&self,out:&mut[u8])->Result<usize,KadError>{
+  validate(self)?;
+  let segment_bytes=self.segments.len().checked_mul(KAD_SEGMENT_SIZE).ok_or(KadError::SizeOverflow)?;
+  let segments_offset=KAD_FIXED_RECORD_SIZE;
+  let segments_end=segments_offset.checked_add(segment_bytes).ok_or(KadError::SizeOverflow)?;
+  let source_bytes=self.source_copies.len().checked_mul(8).ok_or(KadError::SizeOverflow)?;
+  let source_offset=if source_bytes==0{0}else{segments_end};
+  let size=segments_end.checked_add(source_bytes).ok_or(KadError::SizeOverflow)?;
+  if size>u32::MAX as usize||out.len()<size{return Err(KadError::BufferTooSmall);}
+  out[..size].fill(0);
+  let header=RecordHeader{
+   type_id:KAD_TYPE_ID,schema_major:1,schema_minor:0,flags:RECORD_FLAG_CRITICAL,
+   record_size:size as u32,instance_id:self.instance_id,
+  }.encode().map_err(|_|KadError::InvalidIdentity)?;
+  out[..RECORD_HEADER_SIZE].copy_from_slice(&header);
+  put64(out,24,self.artifact_id);put32(out,32,self.format_registry_id);
+  put32(out,36,self.format_id);put32(out,40,self.format_version);
+  put16(out,44,self.architecture_id);put16(out,46,self.representation_kind);
+  put16(out,52,self.integrity_status);put16(out,54,self.entry_address_space_id);
+  put64(out,56,self.logical_size);put64(out,64,self.loaded_size);
+  put64(out,72,self.entry_address);put32(out,80,self.entry_segment_index);
+  put16(out,84,KAD_SEGMENT_SIZE as u16);put16(out,86,self.segments.len() as u16);
+  put64(out,88,segments_offset as u64);
+  put16(out,96,self.source_copies.len() as u16);
+  put16(out,98,if self.source_copies.is_empty(){0}else{8});
+  put64(out,104,source_offset as u64);
+  for (index,segment) in self.segments.iter().copied().enumerate(){
+   let o=segments_offset+index*KAD_SEGMENT_SIZE;
+   put64(out,o,segment.logical_offset);put64(out,o+8,segment.content_length);
+   put64(out,o+16,segment.memory_length);put64(out,o+24,segment.runtime_base);
+   put64(out,o+32,segment.resource_id);put64(out,o+40,segment.resource_offset);
+   put16(out,o+48,segment.runtime_address_space_id);put16(out,o+50,segment.flags);
+  }
+  for (index,id) in self.source_copies.iter().copied().enumerate(){
+   put64(out,source_offset+index*8,id);
+  }
+  Ok(size)
+ }
+}
+
+fn validate(k:&KernelArtifact<'_>)->Result<(),KadError>{
+ if k.instance_id==0||k.artifact_id==0{return Err(KadError::InvalidIdentity);}
+ if !(1..=3).contains(&k.architecture_id){return Err(KadError::InvalidArchitecture);}
+ if k.format_registry_id==0 {
+  if k.format_id!=0||k.format_version!=0{return Err(KadError::InvalidFormat);}
+ }else if k.format_id==0||k.format_version==0{return Err(KadError::InvalidFormat);}
+ if !matches!(k.integrity_status,0..=2){return Err(KadError::InvalidIntegrity);}
+ if !matches!(k.entry_address_space_id,1..=3){return Err(KadError::InvalidEntry);}
+ if k.segments.is_empty()||k.segments.len()>KAD_MAX_SEGMENTS
+  ||k.segments.len()>u16::MAX as usize{return Err(KadError::InvalidSegment);}
+ match k.representation_kind{
+  1 if k.segments.len()!=1=>return Err(KadError::InvalidRepresentation),
+  2 if k.segments.len()<2=>return Err(KadError::InvalidRepresentation),
+  1|2=>{},
+  _=>return Err(KadError::InvalidRepresentation),
+ }
+ let mut loaded_sum=0u64;
+ let mut logical_end=0u64;
+ let mut previous_logical_end=0u64;
+ let mut entry_matches=0usize;
+ for (index,s) in k.segments.iter().copied().enumerate(){
+  if s.memory_length==0||s.content_length>s.memory_length||s.resource_id==0
+   ||s.flags&!0x0f!=0||!(1..=3).contains(&s.runtime_address_space_id)
+   ||s.runtime_base.checked_add(s.memory_length).is_none()
+   ||s.resource_offset.checked_add(s.memory_length).is_none(){
+   return Err(KadError::InvalidSegment);
+  }
+  let logical_end_i=s.logical_offset.checked_add(s.memory_length).ok_or(KadError::SizeOverflow)?;
+  if index!=0&&s.logical_offset<previous_logical_end{return Err(KadError::InvalidSegment);}
+  previous_logical_end=logical_end_i;
+  logical_end=logical_end.max(logical_end_i);
+  loaded_sum=loaded_sum.checked_add(s.memory_length).ok_or(KadError::SizeOverflow)?;
+  let zero_tail=s.content_length<s.memory_length;
+  if zero_tail!=(s.flags&KAD_SEGMENT_ZERO_FILL_TAIL!=0)
+   ||s.content_length==0&&!zero_tail{return Err(KadError::InvalidSegment);}
+  if s.runtime_address_space_id==k.entry_address_space_id
+   && k.entry_address>=s.runtime_base
+   && k.entry_address<s.runtime_base.checked_add(s.content_length).ok_or(KadError::SizeOverflow)?{
+   entry_matches+=1;
+   if s.flags&KAD_SEGMENT_EXECUTABLE==0||k.entry_segment_index as usize!=index{
+    return Err(KadError::InvalidEntry);
+   }
+  }
+  for prior in &k.segments[..index]{
+   if prior.runtime_address_space_id==s.runtime_address_space_id{
+    let prior_end=prior.runtime_base.checked_add(prior.memory_length).ok_or(KadError::SizeOverflow)?;
+    let this_end=s.runtime_base.checked_add(s.memory_length).ok_or(KadError::SizeOverflow)?;
+    if s.runtime_base<prior_end&&prior.runtime_base<this_end{return Err(KadError::InvalidSegment);}
+   }
+  }
+ }
+ if loaded_sum!=k.loaded_size||logical_end>k.logical_size||k.logical_size==0||k.loaded_size==0
+  ||entry_matches!=1||k.entry_segment_index as usize>=k.segments.len(){
+  return Err(KadError::InvalidEntry);
+ }
+ if k.representation_kind==1{
+  let s=k.segments[0];
+  if s.logical_offset!=0||s.memory_length!=k.loaded_size||k.entry_segment_index!=0{
+   return Err(KadError::InvalidRepresentation);
+  }
+ }
+ if k.source_copies.len()>KAD_MAX_SOURCE_COPIES||k.source_copies.len()>u16::MAX as usize{
+  return Err(KadError::InvalidSourceCopies);
+ }
+ let mut previous=0u64;
+ for id in k.source_copies.iter().copied(){
+  if id==0||id<=previous{return Err(KadError::InvalidSourceCopies);}
+  previous=id;
+ }
+ Ok(())
+}
+
+fn put16(b:&mut[u8],o:usize,v:u16){b[o..o+2].copy_from_slice(&v.to_le_bytes());}
+fn put32(b:&mut[u8],o:usize,v:u32){b[o..o+4].copy_from_slice(&v.to_le_bytes());}
+fn put64(b:&mut[u8],o:usize,v:u64){b[o..o+8].copy_from_slice(&v.to_le_bytes());}
+
+#[cfg(test)]
+mod tests{
+ use super::*;
+ const EXEC:u16=KAD_SEGMENT_EXECUTABLE|KAD_SEGMENT_READABLE;
+ fn one()->KernelSegment{KernelSegment{logical_offset:0,content_length:0x1800,memory_length:0x2000,
+  runtime_base:0xffff_8000_0020_0000,resource_id:0x100,resource_offset:0,
+  runtime_address_space_id:3,flags:EXEC|KAD_SEGMENT_ZERO_FILL_TAIL}}
+ fn sample<'a>(segments:&'a[KernelSegment])->KernelArtifact<'a>{KernelArtifact{
+  instance_id:16,artifact_id:7,format_registry_id:1,format_id:1,format_version:1,
+  architecture_id:1,representation_kind:1,integrity_status:0,entry_address_space_id:3,
+  logical_size:0x2000,loaded_size:0x2000,entry_address:0xffff_8000_0020_0100,
+  entry_segment_index:0,segments,source_copies:&[]}}
+ #[test]fn emits_exact_contiguous_kad(){
+  let segment=one();let mut out=[0u8;256];let n=sample(&[segment]).encode(&mut out).unwrap();
+  assert_eq!(n,168);assert_eq!(&out[..4],&6u32.to_le_bytes());
+  assert_eq!(&out[84..88],&[56,0,1,0]);assert_eq!(&out[112..120],&[0;8]);
+  assert_eq!(&out[144..152],&[3,0,0x0b,0,0,0,0,0]);
+ }
+ #[test]fn emits_sorted_source_copy_ids(){
+  let segment=one();let mut k=sample(&[segment]);k.source_copies=&[4,9];
+  let mut out=[0u8;256];assert_eq!(k.encode(&mut out),Ok(184));
+  assert_eq!(&out[96..100],&[2,0,8,0]);assert_eq!(&out[104..112],&168u64.to_le_bytes());
+  assert_eq!(&out[168..184],&[4,0,0,0,0,0,0,0,9,0,0,0,0,0,0,0]);
+ }
+ #[test]fn rejects_bad_segment_and_entry_contracts(){
+  let mut segment=one();segment.resource_id=0;
+  assert_eq!(sample(&[segment]).encode(&mut[0;256]),Err(KadError::InvalidSegment));
+  let mut segment=one();segment.flags&=!KAD_SEGMENT_EXECUTABLE;
+  assert_eq!(sample(&[segment]).encode(&mut[0;256]),Err(KadError::InvalidEntry));
+ }
+ #[test]fn rejects_duplicate_source_copies_and_overlap(){
+  let segment=one();let mut k=sample(&[segment]);k.source_copies=&[4,4];
+  assert_eq!(k.encode(&mut[0;256]),Err(KadError::InvalidSourceCopies));
+  let mut a=one();let mut b=one();b.logical_offset=0x2000;b.runtime_base+=0x1000;
+  let mut k=sample(&[a,b]);k.representation_kind=2;k.logical_size=0x4000;k.loaded_size=0x4000;
+  assert_eq!(k.encode(&mut[0;512]),Err(KadError::InvalidSegment));
+ }
+}
