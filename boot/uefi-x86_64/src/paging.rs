@@ -353,8 +353,8 @@ pub fn validated_mtrr_state() -> Option<u16> {
 
 /// Returns the x86 MTRR state used by the UBS architecture metadata:
 /// 1 = supported but disabled, 2 = enabled, 3 = not exposed by the CPU.
-/// This is only a state observation; it does not calculate per-range effective
-/// memory types and therefore cannot be used to synthesize RDR CACHE_POLICY.
+/// The range resolver is available separately; PAT/MTRR combination and
+/// platform cache-policy derivation are still required for RDR CACHE_POLICY.
 pub fn mtrr_state() -> Option<u16> {
     validated_mtrr_state()
 }
