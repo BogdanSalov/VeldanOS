@@ -733,7 +733,7 @@ mod tests{
   assert_eq!(x.encode(&mut[0;256]),Err(RdrError::InvalidLocator));
   let mut x=sample();x.owner_kind=1;assert_eq!(x.encode(&mut[0;256]),Err(RdrError::InvalidOwnership));}
  #[test]fn enforces_resource_flag_and_access_contracts(){
-  let mut x=sample();x.resource_flags|=1<<3;
+  let mut x=sample();x.access_flags&=!(1<<3);x.resource_flags|=1<<3;
   assert_eq!(x.encode(&mut[0;256]),Err(RdrError::InvalidAccess));
   let mut x=sample();x.resource_flags|=1<<5;
   assert_eq!(x.encode(&mut[0;256]),Err(RdrError::InvalidAccess));
@@ -768,6 +768,7 @@ mod tests{
   assert_eq!(validate_coverage(&x,&[bounded]),Err(RdrError::InvalidLocator));
   x.locator_length=0x800;
   assert_eq!(validate_coverage(&x,&[bounded]),Ok(()));
+  x.locator_base=0x20_0800;
   let adjacent=super::super::mrid::CoverageEntry{scope_base:0x20_0800,
    scope_length:0x1000,..bounded};
   assert_eq!(validate_coverage(&x,&[bounded,adjacent]),Err(RdrError::InvalidLocator));
@@ -857,7 +858,7 @@ mod tests{
   let mut a_rel=[0u8;24];a_rel[..8].copy_from_slice(&0x200u64.to_le_bytes());
   a_rel[8..10].copy_from_slice(&4u16.to_le_bytes());
   let mut a=sample();a.relationships=&a_rel;
-  let mut b=sample();b.resource_id=0x200;
+  let mut b=sample();b.resource_id=0x200;b.locator_base=0x30_0000;
   let resources=[a,b];let mut states=[0u8;2];let mut nodes=[0usize;2];let mut edges=[0usize;2];
   assert_eq!(validate_resource_set(&resources,&mut states,&mut nodes,&mut edges),Ok(()));
   drop(a);
