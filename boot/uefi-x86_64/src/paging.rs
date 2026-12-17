@@ -85,6 +85,48 @@ fn read_msr(index: u32) -> u64 {
     ((high as u64) << 32) | low as u64
 }
 
+/// One validated variable MTRR interval. The end is exclusive.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub struct VariableMtrrRange {
+    pub base: u64,
+    pub length: u64,
+    pub memory_type: u8,
+}
+
+/// Decodes one IA32_MTRR_PHYSBASEn / IA32_MTRR_PHYSMASKn pair.
+/// Reserved bits, unsupported memory types, non-contiguous masks, and
+/// misaligned ranges fail closed. This pure decoder performs no MSR access.
+pub const fn decode_variable_mtrr(
+    base_msr: u64,
+    mask_msr: u64,
+    physical_bits: u8,
+    write_combining_supported: bool,
+) -> Option<VariableMtrrRange> {
+    if physical_bits < 32 || physical_bits > 52 { return None; }
+    let physical_limit = 1u64 << physical_bits;
+    let address_mask = (physical_limit - 1) & !0xfff;
+    let allowed_base = address_mask | 0xff;
+    let allowed_mask = address_mask | (1 << 11);
+    if base_msr & !allowed_base != 0 || mask_msr & !allowed_mask != 0 {
+        return None;
+    }
+    let memory_type = (base_msr & 0xff) as u8;
+    let valid_type = matches!(memory_type, 0 | 1 | 4 | 5 | 6)
+        && (memory_type != 1 || write_combining_supported);
+    if !valid_type || mask_msr & (1 << 11) == 0 { return None; }
+
+    let mask_address = mask_msr & address_mask;
+    let length = ((!mask_address) & address_mask).checked_add(PAGE_SIZE)?;
+    if !length.is_power_of_two() || length < PAGE_SIZE { return None; }
+    if mask_address != (address_mask & !(length - 1)) { return None; }
+
+    let base = base_msr & address_mask;
+    if base & (length - 1) != 0 { return None; }
+    let end = base.checked_add(length)?;
+    if end > physical_limit { return None; }
+    Some(VariableMtrrRange { base, length, memory_type })
+}
+
 /// Returns the x86 MTRR state used by the UBS architecture metadata:
 /// 1 = supported but disabled, 2 = enabled, 3 = not exposed by the CPU.
 /// This is only a state observation; it does not calculate per-range effective
@@ -459,6 +501,39 @@ mod mtrr_state_tests {
         assert_eq!(mtrr_state_from_default_type((1 << 11) | 6), Some(2));
         assert_eq!(mtrr_state_from_default_type(2), None);
         assert_eq!(mtrr_state_from_default_type((1 << 12) | 6), None);
+    }
+}
+
+#[cfg(test)]
+mod variable_mtrr_tests {
+    use super::*;
+
+    const VALID_MASK_16_MIB: u64 = 0x0000_000f_ff00_0800;
+
+    #[test]
+    fn decodes_aligned_variable_ranges() {
+        assert_eq!(
+            decode_variable_mtrr(0x0200_0006, VALID_MASK_16_MIB, 36, false),
+            Some(VariableMtrrRange { base: 0x0200_0000, length: 0x0100_0000, memory_type: 6 })
+        );
+    }
+
+    #[test]
+    fn rejects_invalid_variable_mtrr_pairs() {
+        assert_eq!(decode_variable_mtrr(0x0200_0006, 0x0000_0000_ff00_0000, 36, false), None);
+        assert_eq!(decode_variable_mtrr(0x0210_0006, VALID_MASK_16_MIB, 36, false), None);
+        assert_eq!(decode_variable_mtrr(0x0200_0002, VALID_MASK_16_MIB, 36, false), None);
+        assert_eq!(decode_variable_mtrr(0x0200_0001, VALID_MASK_16_MIB, 36, false), None);
+        assert_eq!(decode_variable_mtrr(0x0200_0001, VALID_MASK_16_MIB, 36, true)
+            .map(|range| range.memory_type), Some(1));
+        assert_eq!(decode_variable_mtrr(0x0200_0006, VALID_MASK_16_MIB | (1 << 52), 36, false), None);
+        assert_eq!(decode_variable_mtrr(0x0200_0006, VALID_MASK_16_MIB, 53, false), None);
+    }
+
+    #[test]
+    fn rejects_non_contiguous_masks_and_missing_valid_bit() {
+        assert_eq!(decode_variable_mtrr(0x0200_0006, 0x0000_000f_ef00_0800, 36, false), None);
+        assert_eq!(decode_variable_mtrr(0x0200_0006, 0x0000_000f_ff00_0000, 36, false), None);
     }
 }
 
