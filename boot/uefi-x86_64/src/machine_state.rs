@@ -154,8 +154,8 @@ mod tests {
     #[test]
     fn decoded_helpers_use_architectural_bits() {
         let state = MachineStateSnapshot {
-            cr0: (1 << 31) | (1 << 16), cr2: 0, cr3: 0,
-            cr4: 1 << 12, efer: (1 << 8) | (1 << 10) | (1 << 11), rflags: 2,
+            cr0: (1 << 31) | (1 << 16) | (1 << 5) | (1 << 4) | (1 << 2) | (1 << 1), cr2: 0, cr3: 0,
+            cr4: (1 << 12) | (1 << 6) | (1 << 5), efer: (1 << 8) | (1 << 10) | (1 << 11), rflags: 2,
             gdtr: DescriptorTableRegister { limit: 0, base: 0 },
             idtr: DescriptorTableRegister { limit: 0, base: 0 },
             cs: 8, ss: 0, ds: 0, es: 0, fs: 0, gs: 0, tr: 16, ldtr: 0,
