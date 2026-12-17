@@ -335,16 +335,22 @@ pub fn validate_record_resources(
   }
   let find_table=|base:u64,length:u64|{
    let end=base.checked_add(length)?;
-   let mut found=None;
+   let mut found=None;let mut tied=false;
    for resource in resources.iter().filter(|r|r.resource_kind==1&&r.locator_kind==1
     &&r.address_space_id==3){
     let resource_end=resource.locator_base.checked_add(resource.locator_length)?;
     if resource.locator_base<=base&&resource_end>=end{
-     if found.is_some(){return None;}
-     found=Some(resource);
+     match found{
+      None=>found=Some(resource),
+      Some(previous) if resource.locator_length<previous.locator_length=>{
+       found=Some(resource);tied=false;
+      },
+      Some(previous) if resource.locator_length==previous.locator_length=>tied=true,
+      _=>{},
+     }
     }
    }
-   found
+   if tied{None}else{found}
   };
   let gdt=find_table(gdt_base,gdt_length).ok_or(EpdError::InvalidArchitectureBlock)?;
   let idt=find_table(idt_base,idt_length).ok_or(EpdError::InvalidArchitectureBlock)?;
