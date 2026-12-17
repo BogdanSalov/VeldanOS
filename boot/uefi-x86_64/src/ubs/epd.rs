@@ -435,7 +435,7 @@ fn validate_x86_descriptor_resource_graph(
  };
  let relationship_target=|resource:&super::rdr::ResourceDescription<'_>,kind:u16|{
   resource.relationships.chunks_exact(RDR_RELATIONSHIP_SIZE)
-   .find(|edge|r16(edge,8)==kind).map(|edge|r64(edge,0))
+   .find(|edge|r16(edge,8)==kind).filter(|edge|r16(edge,10)&1!=0).map(|edge|r64(edge,0))
  };
  let resolve=|id:u64|resources.iter().find(|r|r.resource_id==id);
  if relationship_count(gdt,4)!=1{return Err(EpdError::InvalidArchitectureBlock);}
@@ -452,6 +452,7 @@ fn validate_x86_descriptor_resource_graph(
  if relationship_count(tss,4)!=5{return Err(EpdError::InvalidArchitectureBlock);}
  let mut ist_ranges=[(0u64,0u64);4];let mut ist_count=0usize;let mut entry_stack_found=false;
  for edge in tss.relationships.chunks_exact(RDR_RELATIONSHIP_SIZE).filter(|edge|r16(edge,8)==4){
+  if r16(edge,10)&1==0{return Err(EpdError::InvalidArchitectureBlock);}
   let id=r64(edge,0);
   if id==entry_stack_id{
    if entry_stack_found{return Err(EpdError::InvalidArchitectureBlock);}
@@ -479,6 +480,7 @@ fn validate_x86_descriptor_resource_graph(
  }
  if relationship_count(idt,4)==0{return Err(EpdError::InvalidArchitectureBlock);}
  for edge in idt.relationships.chunks_exact(RDR_RELATIONSHIP_SIZE).filter(|edge|r16(edge,8)==4){
+  if r16(edge,10)&1==0{return Err(EpdError::InvalidArchitectureBlock);}
   let handler=resolve(r64(edge,0)).ok_or(EpdError::InvalidArchitectureBlock)?;
   if !handler.critical||handler.resource_kind!=1||handler.locator_kind!=1
    ||handler.address_space_id!=3||handler.access_flags&0x0d!=0x0d
