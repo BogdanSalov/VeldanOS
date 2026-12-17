@@ -394,7 +394,7 @@ mod tests{
   arch[16..24].copy_from_slice(&cr4.to_le_bytes());
   arch[74..76].copy_from_slice(&2u16.to_le_bytes());arch[77]=57;
   let mut e=valid_descriptor(&ids,&arch);e.entry_profile_id=0x0001_0002;
-  e.translation_regime_id=2;e.address_width_bits=57;
+  e.translation_regime_id=2;e.translation_root_address_space_id=2;e.address_width_bits=57;
   let mut epd=[0u8;320];let epd_len=e.encode(&mut epd).unwrap();
   assert_eq!(epd_len,296);
   let segment=super::super::kad::KernelSegment{
