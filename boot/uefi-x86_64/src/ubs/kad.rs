@@ -292,8 +292,9 @@ mod tests{
    schema_minor:0,flags:RECORD_FLAG_CRITICAL,instance_id:16,record:&bytes[..size]};
   assert_eq!(validate_record(view,1),Ok(()));
   bytes[48]=1;
-  let view=super::super::record::RecordView{record:&bytes[..size],..view};
-  assert_eq!(validate_record(view,1),Err(KadError::InvalidFormat));
+  let bad_view=super::super::record::RecordView{type_id:KAD_TYPE_ID,schema_major:1,
+   schema_minor:0,flags:RECORD_FLAG_CRITICAL,instance_id:16,record:&bytes[..size]};
+  assert_eq!(validate_record(bad_view,1),Err(KadError::InvalidFormat));
  }
  #[test]fn rejects_malformed_segment_extent_and_source_list(){
   let segment=one();let segments=[segment];let copies=[4u64];let mut artifact=sample(&segments);
