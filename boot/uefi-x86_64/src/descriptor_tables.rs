@@ -29,10 +29,14 @@ pub struct AlignedTss(pub [u8; TSS_SIZE]);
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 #[repr(C, align(16))]
+pub struct AlignedIdt(pub [[u8; IDT_ENTRY_SIZE]; IDT_ENTRY_COUNT]);
+
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+#[repr(C, align(16))]
 pub struct EarlyDescriptorTables {
     pub gdt: [u64; 4],
     pub tss: AlignedTss,
-    pub idt: [[u8; IDT_ENTRY_SIZE]; IDT_ENTRY_COUNT],
+    pub idt: AlignedIdt,
 }
 
 impl EarlyDescriptorTables {
@@ -64,7 +68,7 @@ impl EarlyDescriptorTables {
 
         let mut result = Self {
             gdt: [0; 4], tss: AlignedTss([0; TSS_SIZE]),
-            idt: [[0; IDT_ENTRY_SIZE]; IDT_ENTRY_COUNT],
+            idt: AlignedIdt([[0; IDT_ENTRY_SIZE]; IDT_ENTRY_COUNT]),
         };
         result.gdt[1] = KERNEL_CODE_DESCRIPTOR;
         result.gdt[2] = encode_tss_low(tss_address);
@@ -78,7 +82,7 @@ impl EarlyDescriptorTables {
 
         for (vector, handler) in handlers.into_iter().enumerate() {
             let ist = match vector { 8 => 1, 2 => 2, 18 => 3, 14 => 4, _ => 0 };
-            result.idt[vector] = encode_gate(handler, ist);
+            result.idt.0[vector] = encode_gate(handler, ist);
         }
         Ok(result)
     }
@@ -191,10 +195,10 @@ mod tests {
         let (entry, ist) = fixtures();
         let t = EarlyDescriptorTables::build(0x25_0000, entry, ist, [0xFFFF_8000_0010_0000; 32]).unwrap();
         for v in 0..32 {
-            assert_eq!(t.idt[v][2..4], 8u16.to_le_bytes());
-            assert_eq!(t.idt[v][5], 0x8E);
-            assert_eq!(&t.idt[v][12..16], &[0; 4]);
-            assert_eq!(t.idt[v][4], match v { 8 => 1, 2 => 2, 18 => 3, 14 => 4, _ => 0 });
+            assert_eq!(t.idt.0[v][2..4], 8u16.to_le_bytes());
+            assert_eq!(t.idt.0[v][5], 0x8E);
+            assert_eq!(&t.idt.0[v][12..16], &[0; 4]);
+            assert_eq!(t.idt.0[v][4], match v { 8 => 1, 2 => 2, 18 => 3, 14 => 4, _ => 0 });
         }
     }
     #[test]
@@ -207,6 +211,16 @@ mod tests {
         handlers[0] = 0x0001_8000_0000_0000;
         assert_eq!(EarlyDescriptorTables::build(0x25_0000, entry, ist, handlers), Err(DescriptorError::InvalidHandlerAddress));
     }
+    #[test]
+    fn descriptor_table_regions_meet_architectural_alignment() {
+        let idt_offset = core::mem::offset_of!(EarlyDescriptorTables, idt);
+        let tss_offset = core::mem::offset_of!(EarlyDescriptorTables, tss);
+        assert_eq!(tss_offset % 16, 0);
+        assert_eq!(idt_offset % 16, 0);
+        assert!(idt_offset + IDT_SIZE <= 4096);
+        assert_eq!(core::mem::size_of::<EarlyDescriptorTables>() % 16, 0);
+    }
+
     #[test]
     fn validates_every_descriptor_byte_and_busy_state() {
         let (entry, ist) = fixtures();
