@@ -139,7 +139,7 @@ pub fn encode_x86_cache_policy_attribute(
     out: &mut [u8],
 ) -> Result<usize, RdrError> {
     if out.len() < 16 { return Err(RdrError::BufferTooSmall); }
-    let policy = match effective_memory_type {
+    let policy: u16 = match effective_memory_type {
         0 => 1, // UC
         1 => 2, // WC
         4 => 3, // WT
