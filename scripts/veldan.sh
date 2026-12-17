@@ -66,8 +66,16 @@ build() {
   cargo build --locked --release --target "$UEFI_TARGET" -p veldan-uefi-x86_64 "${loader_features[@]}"
   install -m 0644 "target/$UEFI_TARGET/release/BOOTX64.efi" "$EFI_ARTIFACT"
 
-  cargo build --locked --release --target "$KERNEL_TARGET" -p auren --bin auren
+  local -a kernel_features=()
+  if [[ -n "${VELDAN_SYSTEM:-}" ]]; then
+    make -s -C myos -j8 build/runtime.o apps
+    kernel_features=(--features "$VELDAN_SYSTEM")
+  fi
+  cargo build --locked --release --target "$KERNEL_TARGET" -p auren --bin auren "${kernel_features[@]}"
   install -m 0644 "target/$KERNEL_TARGET/release/auren" "$KERNEL_ARTIFACT"
+  if [[ -n "${VELDAN_SYSTEM:-}" ]]; then
+    python3 scripts/kernel-symbols.py "$KERNEL_ARTIFACT"
+  fi
   echo "UEFI loader: $EFI_ARTIFACT"
   echo "Auren kernel: $KERNEL_ARTIFACT"
 }
@@ -122,6 +130,16 @@ make_image() {
   mcopy -i "$DISK_IMAGE@@1048576" "$EFI_ARTIFACT" ::/EFI/BOOT/BOOTX64.EFI
   mcopy -i "$DISK_IMAGE@@1048576" "$elf" ::/EFI/VeldanOS/AUREN.ELF
 
+  if [[ -n "${VELDAN_SYSTEM:-}" ]]; then
+    mcopy -s -i "$DISK_IMAGE@@1048576" myos/build/bin ::/apps
+    mcopy -s -i "$DISK_IMAGE@@1048576" myos/config myos/assets ::/
+    echo "Hello from MyOS disk" | mcopy -i "$DISK_IMAGE@@1048576" - ::/hello.txt
+    mmd -i "$DISK_IMAGE@@1048576" ::/Documents
+    echo "Welcome to VeldanOS" | mcopy -i "$DISK_IMAGE@@1048576" - "::/Documents/Read me first.txt"
+    if [[ -d myos/build/system ]]; then
+      mcopy -s -i "$DISK_IMAGE@@1048576" myos/build/system ::/
+    fi
+  fi
   echo "Created UEFI/GPT/FAT32 image: $DISK_IMAGE"
   echo "ESP contents:"
   echo "  /EFI/BOOT/BOOTX64.EFI"
@@ -168,18 +186,22 @@ run_qemu() {
   mkdir -p "$BUILD_DIR"
   cp "${firmware[1]}" "$vars_copy"
 
+  local -a devices=(-device virtio-blk-pci,drive=veldandisk -net none)
+  if [[ -n "${VELDAN_SYSTEM:-}" ]]; then
+    devices=(-device ide-hd,drive=veldandisk,bus=ide.0 -nic user,model=e1000)
+  fi
   exec "${QEMU:-qemu-system-x86_64}" "${display[@]}" "${monitor[@]}" \
     -machine q35,accel="${QEMU_ACCEL:-tcg}" \
     -cpu qemu64 \
+    -smp "${QEMU_CPUS:-1}" \
     -vga "${QEMU_VIDEO:-std}" \
     -m 512M \
     -drive if=pflash,format=raw,readonly=on,file="${firmware[0]}" \
     -drive if=pflash,format=raw,file="$vars_copy" \
     -drive if=none,id=veldandisk,format=raw,file="$DISK_IMAGE" \
-    -device virtio-blk-pci,drive=veldandisk \
+    "${devices[@]}" \
     -serial stdio \
     -monitor none \
-    -net none \
     -no-reboot
 }
 

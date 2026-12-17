@@ -17,6 +17,7 @@ pub struct InitialValidationScratch<'a> {
     states: [u8; MAX_RECORDS],
     nodes: [usize; MAX_RECORDS],
     edges: [usize; MAX_RECORDS],
+    resource_count: usize,
 }
 
 #[derive(Debug)]
@@ -83,6 +84,7 @@ impl<'a> InitialValidationScratch<'a> {
             addr_of_mut!((*storage).states).write_bytes(0, 1);
             addr_of_mut!((*storage).nodes).write_bytes(0, 1);
             addr_of_mut!((*storage).edges).write_bytes(0, 1);
+            addr_of_mut!((*storage).resource_count).write(0);
         }
     }
 
@@ -96,13 +98,20 @@ impl<'a> InitialValidationScratch<'a> {
             .find(|view| view.type_id == super::platform::FRAMEBUFFER_TYPE)?;
         let framebuffer = super::platform::Framebuffer::decode(*view).ok()?;
         let resource = self
-            .resources
+            .resources()
             .iter()
             .find(|resource| resource.resource_id == framebuffer.resource)?;
         Some((framebuffer, *resource))
     }
 
+    /// Resources are exposed only after successful complete validation.
+    pub fn resources(&self) -> &[ResourceDescription<'a>] {
+        &self.resources[..self.resource_count]
+    }
+
     pub fn validate(&mut self, handoff: &'a [u8]) -> Result<&'a [u8], InitialValidationError> {
+        self.resource_count = 0;
+        self.views.fill(None);
         if handoff.len() > MAX_HANDOFF_BYTES {
             return Err(InitialValidationError::Size);
         }
@@ -133,6 +142,76 @@ impl<'a> InitialValidationScratch<'a> {
         }
         validate_artifact_release_sets(&self.resources[..resource_count], &[])
             .map_err(|error| InitialValidationError::Chp(RootValidateError::Rdr(error)))?;
-        epd.ok_or(InitialValidationError::UnsupportedArtifact)
+        let epd = epd.ok_or(InitialValidationError::UnsupportedArtifact)?;
+        self.resource_count = resource_count;
+        Ok(epd)
+    }
+}
+
+/// Veldan optional inline ACPI 2.0 RSDP snapshot, schema 1.0.
+pub const RSDP_TYPE: u32 = 0x8000_5641;
+
+pub fn checked_rsdp(bytes: &[u8]) -> Option<[u8; 36]> {
+    let r: [u8; 36] = bytes.try_into().ok()?;
+    let valid = |s: &[u8]| s.iter().copied().fold(0u8, u8::wrapping_add) == 0;
+    (&r[..8] == b"RSD PTR "
+        && r[15] >= 2
+        && r[20..24] == 36u32.to_le_bytes()
+        && valid(&r[..20])
+        && valid(&r))
+    .then_some(r)
+}
+
+impl InitialValidationScratch<'_> {
+    pub fn rsdp(&self) -> Option<[u8; 36]> {
+        if self.resource_count == 0 {
+            return None;
+        }
+        let mut records = self
+            .views
+            .iter()
+            .flatten()
+            .filter(|v| v.type_id == RSDP_TYPE);
+        let v = records.next()?;
+        if records.next().is_some() || (v.schema_major, v.schema_minor) != (1, 0) {
+            return None;
+        }
+        checked_rsdp(v.payload())
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::checked_rsdp;
+
+    fn snapshot(signature: &[u8; 8], revision: u8, length: u32) -> [u8; 36] {
+        let mut bytes = [0u8; 36];
+        bytes[..8].copy_from_slice(signature);
+        bytes[15] = revision;
+        bytes[20..24].copy_from_slice(&length.to_le_bytes());
+        let checksum = |s: &[u8]| s.iter().copied().fold(0u8, u8::wrapping_sub);
+        bytes[8] = checksum(&bytes[..20]);
+        bytes[32] = checksum(&bytes);
+        bytes
+    }
+
+    #[test]
+    fn rsdp_requires_exact_acpi_snapshot() {
+        let good = snapshot(b"RSD PTR ", 2, 36);
+        assert_eq!(checked_rsdp(&good), Some(good));
+        assert_eq!(checked_rsdp(&good[..35]), None);
+        assert_eq!(checked_rsdp(&snapshot(b"RSD PTR!", 2, 36)), None);
+        assert_eq!(checked_rsdp(&snapshot(b"RSD PTR ", 1, 36)), None);
+        assert_eq!(checked_rsdp(&snapshot(b"RSD PTR ", 2, 37)), None);
+    }
+
+    #[test]
+    fn rsdp_checks_both_checksums_independently() {
+        let mut bytes = snapshot(b"RSD PTR ", 2, 36);
+        bytes[24] = 1;
+        assert_eq!(checked_rsdp(&bytes), None);
+        // Restore the total checksum while breaking the legacy checksum.
+        bytes[9] = 255;
+        assert_eq!(checked_rsdp(&bytes), None);
     }
 }

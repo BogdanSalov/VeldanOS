@@ -40,4 +40,9 @@ with open(image_path, "rb") as image:
         offset = (y * width + x) * 3
         if pixels[offset:offset + 3] != b"\xff\xff\x00":
             raise SystemExit(f"Unexpected pixel at {x},{y}: {pixels[offset:offset + 3].hex()}")
-print("QEMU display contains the kernel framebuffer rectangle")
+    if height >= 88 and width >= 8:
+        for x, y, expected in ((0, 81, b"\x00\x00\x00"), (2, 81, b"\xff\xff\xff")):
+            offset = (y * width + x) * 3
+            if pixels[offset:offset + 3] != expected:
+                raise SystemExit(f"Unexpected console pixel at {x},{y}: {pixels[offset:offset + 3].hex()}")
+print("QEMU display contains the kernel framebuffer rectangle and console")

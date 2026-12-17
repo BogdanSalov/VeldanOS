@@ -15,3 +15,10 @@ bench = false
 
 [target.'cfg(target_os = "none")'.dependencies]
 veldan-uefi-x86_64 = { path = "../../boot/uefi-x86_64" }
+
+[features]
+system = []
+autotest = ["system"]
+guitest = ["system"]
+desktop = ["system"]
+single = ["system"]

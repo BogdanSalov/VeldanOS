@@ -8,6 +8,7 @@ Veldan OS is an open-source operating system project focused on building a compl
 
 - `boot/ubs` — Unified Boot Specification and boot handoff interfaces.
 - `kernel/auren` — Auren, the Veldan OS kernel.
+- `myos` — Integrated x86_64 C and assembly runtime, services, drivers and applications.
 - `drivers` — Hardware drivers and device support.
 - `services` — User-space system services.
 - `fabric` — System discovery, naming, communication, and coordination.
@@ -18,7 +19,14 @@ Veldan OS is an open-source operating system project focused on building a compl
 
 ## Development
 
-The project is primarily written in Rust. Low-level architecture-specific code may also use assembly where required.
+The UEFI loader and Auren entry are written in Rust. The [integrated system](docs/development/myos-integration.md) links the MyOS runtime into Auren and includes a shell and graphical desktop.
+
+```sh
+make system
+QEMU_CPUS=4 make run-system
+```
+
+Enter `compositor` in the guest console to open the desktop. Rebuilding with `make system` replaces the disk image.
 
 Build the x86_64 UEFI loader and freestanding Auren kernel:
 

@@ -1,5 +1,7 @@
 # Build, disk image, and QEMU
 
+For a shell, services and desktop, follow the [integrated system guide](myos-integration.md). The commands below cover the minimal boot profile.
+
 ## Requirements
 
 - Rust toolchain pinned in `rust-toolchain.toml` and managed by rustup
@@ -64,7 +66,7 @@ make smoke
 
 This builds the two artifacts with the QEMU framebuffer binding, boots a temporary GPT image with QEMU/OVMF, and requires `AUREN: UBS accepted` and `AUREN: framebuffer drawn` on COM1. It also captures the QEMU display via QMP and verifies the yellow rectangle drawn by Auren. The test checks a machine without a graphics device and rejects a kernel with an invalid ELF signature.
 
-The tested configuration is QEMU Q35 with TCG, the `qemu64` CPU model, 512 MiB RAM, OVMF, four-level paging, and a fixed-address ELF64 image. The loader constructs UBS before and after `ExitBootServices`, activates its own tables, and jumps to the kernel. The memory inventory conservatively offers conventional RAM and retains boot allocations. Boot modules, relocations, firmware runtime services, and a kernel memory allocator are outside this initial path. Hardware conformance and independent UBS interoperability require additional validation.
+The tested configuration is QEMU Q35 with TCG, the `qemu64` CPU model, 512 MiB RAM, OVMF, four-level paging, and a fixed-address ELF64 image. The loader constructs UBS before and after `ExitBootServices`, activates its own tables, and jumps to the kernel. The memory inventory conservatively offers conventional RAM and retains boot allocations. Auren initializes an early physical frame allocator. Boot modules, relocations and firmware runtime services are outside this initial path. Hardware conformance and independent UBS interoperability require additional validation.
 
 ## UEFI graphics discovery
 

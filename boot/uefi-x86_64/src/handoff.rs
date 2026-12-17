@@ -46,6 +46,7 @@ pub struct Handoff<'a> {
     pub mtrr: &'a MtrrSnapshot,
     pub pat: u64,
     pub apic_id: u32,
+    pub rsdp: Option<[u8; 36]>,
     pub graphics_present: bool,
     pub framebuffer: Option<veldan_uefi_x86_64::graphics_discovery::GraphicsObservation>,
 }
@@ -395,6 +396,28 @@ impl Handoff<'_> {
             }
         }
 
+        if let Some(rsdp) = self.rsdp {
+            records
+                .append(|out| {
+                    use veldan_uefi_x86_64::ubs::{initial::RSDP_TYPE, record::RecordHeader};
+                    let record = out.get_mut(..60)?;
+                    record[..24].copy_from_slice(
+                        &RecordHeader {
+                            type_id: RSDP_TYPE,
+                            schema_major: 1,
+                            schema_minor: 0,
+                            flags: 0,
+                            record_size: 60,
+                            instance_id: 31,
+                        }
+                        .encode()
+                        .ok()?,
+                    );
+                    record[24..].copy_from_slice(&rsdp);
+                    Some(60)
+                })
+                .ok_or(&b"ACPI RSDP"[..])?;
+        }
         self.kernel_records(&mut records).ok_or(&b"KAD"[..])?;
         let inventory = MemoryInventory::build(map, reservations).map_err(|_| &b"inventory"[..])?;
         let start = records.end.next_multiple_of(8);

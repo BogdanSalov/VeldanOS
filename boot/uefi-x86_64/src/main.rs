@@ -45,6 +45,17 @@ fn main() -> Status {
 }
 
 fn prepare() -> Status {
+    let rsdp = uefi::system::with_config_table(|tables| {
+        let table = tables
+            .iter()
+            .find(|t| t.guid == uefi::table::cfg::ACPI2_GUID)?;
+        if table.address.is_null() {
+            return None;
+        }
+        // UEFI ACPI 2.0 configuration table points to a firmware-owned RSDP.
+        let bytes = unsafe { core::slice::from_raw_parts(table.address.cast::<u8>(), 36) };
+        veldan_uefi_x86_64::ubs::initial::checked_rsdp(bytes)
+    });
     let graphics = veldan_uefi_x86_64::graphics_discovery::observe();
     let kernel = match load_kernel(KERNEL_PATH) {
         Ok(kernel) => kernel,
@@ -613,6 +624,7 @@ fn prepare() -> Status {
         mtrr: &mtrr,
         pat: state.pat,
         apic_id,
+        rsdp,
         graphics_present: graphics.is_some(),
         framebuffer,
     };
