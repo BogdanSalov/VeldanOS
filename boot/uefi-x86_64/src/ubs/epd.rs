@@ -173,7 +173,8 @@ fn put64(b:&mut[u8],o:usize,v:u64){b[o..o+8].copy_from_slice(&v.to_le_bytes());}
 #[cfg(test)]
 mod tests{
  use super::*;
- const fn arch()->[u8;128]{let mut a=[0u8;128];a[0]=1;a[74]=1;a}\n const ARCH:[u8;128]=arch();
+ const fn arch()->[u8;128]{let mut a=[0u8;128];a[0]=1;a[74]=1;a}
+ const ARCH:[u8;128]=arch();
  fn sample<'a>(ids:&'a[u64])->EntryProfileDescriptor<'a>{EntryProfileDescriptor{
   instance_id:22,architecture_id:1,architecture_binding_revision:1,
   entry_profile_id:0x0001_0001,entry_profile_major:1,entry_profile_minor:0,
