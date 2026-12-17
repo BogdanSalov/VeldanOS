@@ -298,7 +298,7 @@ pub fn validate_record_resources(
  if !stack.critical||stack.resource_kind!=1||stack.locator_kind!=1
   ||stack.address_space_id!=r16(b,84)
   ||stack.locator_base>r64(b,96)||resource_end<stack_end
-  ||stack.access_flags&0x03!=0x03
+  ||stack.access_flags&0x0b!=0x0b
   ||stack.ownership_state!=2||stack.sharing_policy!=0
   ||!matches!(stack.lifetime_class,1|2)||stack.release_event!=0
   ||stack.owner_kind!=5||stack.owner_id!=0
@@ -346,9 +346,10 @@ pub fn validate_record_resources(
    return Err(EpdError::InvalidAddress);
   }
   let flags=r16(k,o+50);
-  let required=(if flags&super::kad::KAD_SEGMENT_READABLE!=0{1}else{0})
+  let required=8
+   |(if flags&super::kad::KAD_SEGMENT_READABLE!=0{1}else{0})
    |(if flags&super::kad::KAD_SEGMENT_WRITABLE!=0{2}else{0})
-   |(if flags&super::kad::KAD_SEGMENT_EXECUTABLE!=0{8}else{0});
+   |(if flags&super::kad::KAD_SEGMENT_EXECUTABLE!=0{4}else{0});
   if resource.access_flags&required!=required{return Err(EpdError::InvalidAddress);}
  }
  Ok(())
