@@ -101,7 +101,7 @@ pub const MAX_VARIABLE_MTRRS: usize = 32;
 pub const fn decode_mtrr_capabilities(value: u64) -> Option<MtrrCapabilities> {
     const ALLOWED: u64 = 0xff | (1 << 8) | (1 << 10) | (1 << 11);
     let count = (value & 0xff) as u8;
-    if value & !ALLOWED != 0 || count == 0 || count as usize > MAX_VARIABLE_MTRRS {
+    if value & !ALLOWED != 0 || count as usize > MAX_VARIABLE_MTRRS {
         return None;
     }
     Some(MtrrCapabilities {
@@ -112,8 +112,24 @@ pub const fn decode_mtrr_capabilities(value: u64) -> Option<MtrrCapabilities> {
     })
 }
 
+/// Returns the physical interval represented by one decoded fixed-MTRR
+/// type byte (0..88), using the architectural 64 KiB / 16 KiB / 4 KiB groups.
+pub const fn fixed_mtrr_slot_range(index: usize) -> Option<(u64, u64)> {
+    if index < 8 {
+        Some(((index as u64) * 0x1_0000, 0x1_0000))
+    } else if index < 16 {
+        Some((0x8_0000 + ((index as u64 - 8) * 0x4000), 0x4000))
+    } else if index < 24 {
+        Some((0xa_0000 + ((index as u64 - 16) * 0x4000), 0x4000))
+    } else if index < 88 {
+        Some((0xc_0000 + ((index as u64 - 24) * 0x1000), 0x1000))
+    } else {
+        None
+    }
+}
+
 /// Decodes the eleven architectural fixed-range MTRR MSRs into their 88
-/// consecutive 4 KiB subrange types (0x00000..0x100000). The caller supplies
+/// type bytes in MSR byte order. Slot-to-range sizes depend on the register group. The caller supplies
 /// registers in architectural order: 0x250, 0x258, 0x259, 0x268..0x26f.
 pub fn decode_fixed_mtrrs(
     registers: [u64; 11],
@@ -581,7 +597,17 @@ mod mtrr_capability_tests {
             }));
         assert_eq!(decode_mtrr_capabilities(33), None);
         assert_eq!(decode_mtrr_capabilities(8 | (1 << 9)), None);
-        assert_eq!(decode_mtrr_capabilities(0), None);
+        assert_eq!(decode_mtrr_capabilities(0).map(|caps| caps.variable_count), Some(0));
+    }
+
+    #[test]
+    fn fixed_range_slots_use_architectural_group_sizes() {
+        assert_eq!(fixed_mtrr_slot_range(0), Some((0x00000, 0x10000)));
+        assert_eq!(fixed_mtrr_slot_range(8), Some((0x80000, 0x4000)));
+        assert_eq!(fixed_mtrr_slot_range(16), Some((0xa0000, 0x4000)));
+        assert_eq!(fixed_mtrr_slot_range(24), Some((0xc0000, 0x1000)));
+        assert_eq!(fixed_mtrr_slot_range(87), Some((0xff000, 0x1000)));
+        assert_eq!(fixed_mtrr_slot_range(88), None);
     }
 
     #[test]
