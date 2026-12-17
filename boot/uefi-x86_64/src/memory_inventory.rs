@@ -74,6 +74,8 @@ pub struct MemoryInventoryEntry {
     pub allocator_candidate: bool,
     /// This exact fragment is covered by a live transition reservation.
     pub reserved_by_loader: bool,
+    /// Exact reservation-ledger category; `None` means firmware inventory only.
+    pub reservation_kind: Option<crate::memory_map::ReservationKind>,
 }
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
@@ -144,30 +146,30 @@ impl MemoryInventory {
                 // Find the lowest reservation start at or after cursor that
                 // intersects this descriptor. Ledger order is intentionally
                 // irrelevant.
-                let mut next: Option<(u64, u64)> = None;
+                let mut next: Option<(u64, u64, crate::memory_map::ReservationKind)> = None;
                 for reservation_index in 0..reservations.len() {
                     let r = reservations.reservation(reservation_index)
                         .ok_or(MemoryInventoryError::InvalidReservation)?;
                     let r_end = r.physical_start.checked_add(r.length)
                         .ok_or(MemoryInventoryError::AddressOverflow)?;
                     if r.physical_start >= cursor && r.physical_start < region_end
-                        && next.map_or(true, |(start, _)| r.physical_start < start)
+                        && next.map_or(true, |(start, _, _)| r.physical_start < start)
                     {
-                        next = Some((r.physical_start, r_end));
+                        next = Some((r.physical_start, r_end, r.kind));
                     }
                 }
 
-                let Some((reserved_start, reserved_end)) = next else {
+                let Some((reserved_start, reserved_end, reservation_kind)) = next else {
                     if cursor < region_end {
-                        inventory.push_fragment(original, cursor, region_end, false)?;
+                        inventory.push_fragment(original, cursor, region_end, None)?;
                     }
                     break;
                 };
 
                 if reserved_start > cursor {
-                    inventory.push_fragment(original, cursor, reserved_start, false)?;
+                    inventory.push_fragment(original, cursor, reserved_start, None)?;
                 }
-                inventory.push_fragment(original, reserved_start, reserved_end, true)?;
+                inventory.push_fragment(original, reserved_start, reserved_end, Some(reservation_kind))?;
                 cursor = reserved_end;
             }
         }
@@ -180,7 +182,7 @@ impl MemoryInventory {
         original: MemoryRegion,
         start: u64,
         end: u64,
-        reserved: bool,
+        reservation_kind: Option<crate::memory_map::ReservationKind>,
     ) -> Result<(), MemoryInventoryError> {
         if start >= end || self.count == MAX_MEMORY_INVENTORY_ENTRIES {
             return Err(MemoryInventoryError::CapacityExceeded);
@@ -191,6 +193,7 @@ impl MemoryInventory {
             kind: original.kind,
             attributes: original.attributes,
         };
+        let reserved = reservation_kind.is_some();
         let classification = if reserved {
             CLASS_BOOT_ALLOCATION
         } else {
@@ -202,6 +205,7 @@ impl MemoryInventory {
             classification,
             allocator_candidate,
             reserved_by_loader: reserved,
+            reservation_kind,
         });
         self.count += 1;
         Ok(())
@@ -243,7 +247,7 @@ impl MemoryInventory {
                     return Err(MemoryInventoryError::PartitionMismatch);
                 }
 
-                let mut reservation_matches = 0usize;
+                let mut matched_reservation = None;
                 for index in 0..reservations.len() {
                     let reservation = reservations.reservation(index)
                         .ok_or(MemoryInventoryError::InvalidReservation)?;
@@ -253,15 +257,18 @@ impl MemoryInventory {
                     if fragment.physical_start >= reservation.physical_start
                         && fragment_end <= reservation_end
                     {
-                        reservation_matches += 1;
+                        if matched_reservation.is_some() {
+                            return Err(MemoryInventoryError::ReservationMismatch);
+                        }
+                        matched_reservation = Some(reservation.kind);
                     } else if fragment.physical_start < reservation_end
                         && reservation.physical_start < fragment_end
                     {
                         return Err(MemoryInventoryError::ReservationMismatch);
                     }
                 }
-                let reserved = reservation_matches == 1;
-                if reservation_matches > 1 || entry.reserved_by_loader != reserved {
+                let reserved = matched_reservation.is_some();
+                if entry.reserved_by_loader != reserved || entry.reservation_kind != matched_reservation {
                     return Err(MemoryInventoryError::ReservationMismatch);
                 }
                 let expected_class = if reserved {
