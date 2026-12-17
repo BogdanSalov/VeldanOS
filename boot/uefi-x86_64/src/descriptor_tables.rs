@@ -215,6 +215,8 @@ mod tests {
     fn descriptor_table_regions_meet_architectural_alignment() {
         let idt_offset = core::mem::offset_of!(EarlyDescriptorTables, idt);
         let tss_offset = core::mem::offset_of!(EarlyDescriptorTables, tss);
+        assert_eq!(tss_offset, 32);
+        assert_eq!(idt_offset, 144);
         assert_eq!(tss_offset % 16, 0);
         assert_eq!(idt_offset % 16, 0);
         assert!(idt_offset + IDT_SIZE <= 4096);
