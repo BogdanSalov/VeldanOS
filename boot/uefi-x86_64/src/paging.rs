@@ -85,6 +85,36 @@ fn read_msr(index: u32) -> u64 {
     ((high as u64) << 32) | low as u64
 }
 
+/// Reads the active IA32_PAT value without modifying processor state.
+pub fn read_pat_msr() -> u64 {
+    read_msr(0x277)
+}
+
+/// Validates all eight PAT entries against the architectural memory-type
+/// encodings used by the UBS x86_64 profile. Reserved high bits and the
+/// undefined encodings 2 and 3 are rejected.
+pub const fn validate_pat_msr(value: u64) -> bool {
+    let mut index = 0;
+    while index < 8 {
+        let entry = ((value >> (index * 8)) & 0xff) as u8;
+        if entry & 0xf8 != 0 {
+            return false;
+        }
+        let memory_type = entry & 0x07;
+        if !matches!(memory_type, 0 | 1 | 4 | 5 | 6 | 7) {
+            return false;
+        }
+        index += 1;
+    }
+    // The initial profile and page-table builder use PAT index 0 as WB.
+    (value & 0xff) == 6
+}
+
+/// Returns true only when the currently active PAT is valid and PAT[0] is WB.
+pub fn active_pat_is_usable() -> bool {
+    validate_pat_msr(read_pat_msr())
+}
+
 pub fn nx_is_enabled() -> bool {
     // SAFETY: CPUID is available in the x86_64 execution environment.
     let maximum = unsafe { core::arch::x86_64::__cpuid(0x8000_0000) }.eax;
@@ -384,6 +414,25 @@ fn is_canonical_48(address: u64) -> bool {
     let upper = address >> 48;
     let sign = (address >> 47) & 1;
     if sign == 0 { upper == 0 } else { upper == 0xffff }
+}
+
+#[cfg(test)]
+mod pat_tests {
+    use super::*;
+
+    #[test]
+    fn accepts_architecturally_valid_pat_with_wb_entry_zero() {
+        assert!(validate_pat_msr(0x0007_0406_0007_0406));
+        assert!(validate_pat_msr(0x0007_0406_0007_0406 ^ (0x01 << 8)));
+    }
+
+    #[test]
+    fn rejects_invalid_pat_encodings_and_non_wb_entry_zero() {
+        assert!(!validate_pat_msr(0x0007_0406_0007_0402));
+        assert!(!validate_pat_msr(0x0007_0406_0007_0403));
+        assert!(!validate_pat_msr(0x0007_0406_0007_0401));
+        assert!(!validate_pat_msr(0x0007_0406_0007_04f6));
+    }
 }
 
 #[cfg(test)]
