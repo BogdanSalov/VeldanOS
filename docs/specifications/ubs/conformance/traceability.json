@@ -38,10 +38,7 @@
       "statement": "Every mandatory reference resolves to an object of the permitted type and within its declared bounds and address space.",
       "status": "not_assessed",
       "tests": [
-        "UBS-T-ROOT-001",
-        "UBS-T-REC-001",
         "UBS-T-REF-001",
-        "UBS-T-UNKNOWN-001",
         "UBS-T-STATE-001"
       ]
     },
@@ -51,7 +48,9 @@
       "statement": "The kernel artifact's occupied extents and all mandatory artifact payload extents resolve to resource descriptions.",
       "status": "not_assessed",
       "tests": [
-        "UBS-T-CROSS-001"
+        "UBS-T-ART-001",
+        "UBS-T-ART-002",
+        "UBS-T-MEM-001"
       ]
     },
     {
@@ -100,10 +99,7 @@
       "statement": "The root, mandatory records, and mandatory referenced data remain immutable/readable for their declared lifetime.",
       "status": "not_assessed",
       "tests": [
-        "UBS-T-ROOT-001",
-        "UBS-T-REC-001",
         "UBS-T-REF-001",
-        "UBS-T-UNKNOWN-001",
         "UBS-T-STATE-001"
       ]
     },
