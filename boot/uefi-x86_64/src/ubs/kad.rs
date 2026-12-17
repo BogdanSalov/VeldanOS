@@ -153,6 +153,104 @@ fn validate(k:&KernelArtifact<'_>)->Result<(),KadError>{
  Ok(())
 }
 
+/// Validates an untrusted, already-framed KAD record without allocating.
+/// Every variable array must exactly occupy its canonical packed extent.
+pub fn validate_record(
+ view:super::record::RecordView<'_>,
+ expected_architecture:u16,
+)->Result<(),KadError>{
+ let b=view.record;
+ if view.type_id!=KAD_TYPE_ID||view.schema_major!=1||view.schema_minor!=0
+  ||view.flags&RECORD_FLAG_CRITICAL==0||b.len()<KAD_FIXED_RECORD_SIZE
+  ||g64(b,24)==0||g16(b,44)!=expected_architecture||!(1..=3).contains(&expected_architecture){
+  return Err(KadError::InvalidIdentity);
+ }
+ let registry=g32(b,32);let format=g32(b,36);let version=g32(b,40);
+ if (registry==0&&(format!=0||version!=0))||(registry!=0&&(format==0||version==0))
+  ||g16(b,48)!=0||g32(b,100)!=0{
+  return Err(KadError::InvalidFormat);
+ }
+ if !matches!(g16(b,52),0..=2)||!(1..=3).contains(&g16(b,54)){
+  return Err(KadError::InvalidIntegrity);
+ }
+ let logical_size=g64(b,56);let loaded_size=g64(b,64);let entry=g64(b,72);
+ let entry_index=g32(b,80) as usize;let segment_size=g16(b,84) as usize;
+ let segment_count=g16(b,86) as usize;
+ let segment_offset=usize::try_from(g64(b,88)).map_err(|_|KadError::SizeOverflow)?;
+ let source_count=g16(b,96) as usize;let source_size=g16(b,98) as usize;
+ let source_offset=usize::try_from(g64(b,104)).map_err(|_|KadError::SizeOverflow)?;
+ if segment_count==0||segment_count>KAD_MAX_SEGMENTS||segment_size!=KAD_SEGMENT_SIZE
+  ||segment_offset!=KAD_FIXED_RECORD_SIZE||entry_index>=segment_count
+  ||logical_size==0||loaded_size==0||entry==0{
+  return Err(KadError::InvalidSegment);
+ }
+ let segment_bytes=segment_count.checked_mul(KAD_SEGMENT_SIZE).ok_or(KadError::SizeOverflow)?;
+ let segment_end=segment_offset.checked_add(segment_bytes).ok_or(KadError::SizeOverflow)?;
+ if segment_end>b.len(){return Err(KadError::InvalidSegment);}
+ let source_bytes=source_count.checked_mul(8).ok_or(KadError::SizeOverflow)?;
+ if source_count>KAD_MAX_SOURCE_COPIES||source_count>u16::MAX as usize
+  ||(source_count==0&&(source_size!=0||source_offset!=0))
+  ||(source_count!=0&&(source_size!=8||source_offset!=segment_end))
+  ||source_offset.checked_add(source_bytes).filter(|end|*end==b.len()).is_none()
+   &&source_count!=0
+  ||source_count==0&&segment_end!=b.len(){
+  return Err(KadError::InvalidSourceCopies);
+ }
+ let mut logical_end=0u64;let mut previous_logical_end=0u64;let mut loaded_sum=0u64;
+ let mut entry_matches=0usize;
+ for index in 0..segment_count{
+  let o=segment_offset+index*KAD_SEGMENT_SIZE;
+  let logical=g64(b,o);let content=g64(b,o+8);let memory=g64(b,o+16);
+  let runtime=g64(b,o+24);let resource=g64(b,o+32);let resource_offset=g64(b,o+40);
+  let address_space=g16(b,o+48);let flags=g16(b,o+50);
+  if memory==0||content>memory||resource==0||flags&!0x0f!=0
+   ||!(1..=3).contains(&address_space)||g32(b,o+52)!=0
+   ||runtime.checked_add(memory).is_none()
+   ||resource_offset.checked_add(memory).is_none(){
+   return Err(KadError::InvalidSegment);
+  }
+  let logical_end_i=logical.checked_add(memory).ok_or(KadError::SizeOverflow)?;
+  if index!=0&&logical<previous_logical_end{return Err(KadError::InvalidSegment);}
+  previous_logical_end=logical_end_i;logical_end=logical_end.max(logical_end_i);
+  loaded_sum=loaded_sum.checked_add(memory).ok_or(KadError::SizeOverflow)?;
+  let zero_tail=content<memory;
+  if zero_tail!=(flags&KAD_SEGMENT_ZERO_FILL_TAIL!=0)||(content==0&&!zero_tail){
+   return Err(KadError::InvalidSegment);
+  }
+  if address_space==g16(b,54)&&entry>=runtime&&entry<runtime.checked_add(content).ok_or(KadError::SizeOverflow)?{
+   entry_matches+=1;
+   if flags&KAD_SEGMENT_EXECUTABLE==0||entry_index!=index{return Err(KadError::InvalidEntry);}
+  }
+  for prior in 0..index{
+   let p=segment_offset+prior*KAD_SEGMENT_SIZE;
+   if g16(b,p+48)==address_space{
+    let pbase=g64(b,p+24);let pend=pbase.checked_add(g64(b,p+16)).ok_or(KadError::SizeOverflow)?;
+    let end=runtime.checked_add(memory).ok_or(KadError::SizeOverflow)?;
+    if runtime<pend&&pbase<end{return Err(KadError::InvalidSegment);}
+   }
+  }
+ }
+ if loaded_sum!=loaded_size||logical_end>logical_size||entry_matches!=1{
+  return Err(KadError::InvalidEntry);
+ }
+ match g16(b,46){
+  1 if segment_count==1&&g64(b,segment_offset)==0
+    &&g64(b,segment_offset+16)==loaded_size&&entry_index==0=>{},
+  2 if segment_count>=2=>{},
+  _=>return Err(KadError::InvalidRepresentation),
+ }
+ let mut previous=0u64;
+ for i in 0..source_count{
+  let id=g64(b,source_offset+i*8);
+  if id==0||id<=previous{return Err(KadError::InvalidSourceCopies);}
+  previous=id;
+ }
+ Ok(())
+}
+fn g16(b:&[u8],o:usize)->u16{u16::from_le_bytes([b[o],b[o+1]])}
+fn g32(b:&[u8],o:usize)->u32{u32::from_le_bytes(b[o..o+4].try_into().unwrap())}
+fn g64(b:&[u8],o:usize)->u64{u64::from_le_bytes(b[o..o+8].try_into().unwrap())}
+
 fn put16(b:&mut[u8],o:usize,v:u16){b[o..o+2].copy_from_slice(&v.to_le_bytes());}
 fn put32(b:&mut[u8],o:usize,v:u32){b[o..o+4].copy_from_slice(&v.to_le_bytes());}
 fn put64(b:&mut[u8],o:usize,v:u64){b[o..o+8].copy_from_slice(&v.to_le_bytes());}
