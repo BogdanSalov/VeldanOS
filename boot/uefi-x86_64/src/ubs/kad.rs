@@ -188,10 +188,10 @@ mod tests{
   assert_eq!(sample(&[segment]).encode(&mut[0;256]),Err(KadError::InvalidEntry));
  }
  #[test]fn rejects_duplicate_source_copies_and_overlap(){
-  let segment=one();let mut k=sample(&[segment]);k.source_copies=&[4,4];
+  let segment=one();let segments=[segment];let duplicate_copies=[4,4];let mut k=sample(&segments);k.source_copies=&duplicate_copies;
   assert_eq!(k.encode(&mut[0;256]),Err(KadError::InvalidSourceCopies));
   let mut a=one();let mut b=one();b.logical_offset=0x2000;b.runtime_base+=0x1000;
-  let mut k=sample(&[a,b]);k.representation_kind=2;k.logical_size=0x4000;k.loaded_size=0x4000;
+  let segments=[a,b];let mut k=sample(&segments);k.representation_kind=2;k.logical_size=0x4000;k.loaded_size=0x4000;
   assert_eq!(k.encode(&mut[0;512]),Err(KadError::InvalidSegment));
  }
 }
