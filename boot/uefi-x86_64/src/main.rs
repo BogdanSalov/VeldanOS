@@ -22,7 +22,7 @@ use veldan_uefi_x86_64::{
     descriptor_tables::{DescriptorTableExtents, EarlyDescriptorTables, StackRange},
     exception_handlers,
     transition_resources::PageAllocation,
-    paging::{PagePermissions, PageTableBuilder},
+    paging::{active_pat_is_usable, PagePermissions, PageTableBuilder},
     transition_mapping::{MappingKind, TransitionMappingPlan},
 };
 
@@ -361,6 +361,7 @@ fn main() -> Status {
     // and the final UBS handoff are still being closed.
     if !veldan_uefi_x86_64::paging::four_level_paging_is_active()
         || !veldan_uefi_x86_64::paging::nx_is_enabled()
+        || !active_pat_is_usable()
     {
         return Status::UNSUPPORTED;
     }
