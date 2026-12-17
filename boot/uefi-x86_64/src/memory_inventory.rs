@@ -347,6 +347,19 @@ mod tests {
         assert_eq!((coverage[0].scope_base, coverage[0].scope_length), (0x100000, 2 * PAGE_SIZE));
         assert_eq!((coverage[1].scope_base, coverage[1].scope_length), (0x200000, PAGE_SIZE));
         assert_eq!(coverage[1].scope_base, 0x200000);
+
+        // The producer-derived scopes must pass the actual MRID wire encoder,
+        // not merely look plausible as an in-memory array.
+        let mrid = crate::ubs::mrid::MemoryResourceInventory {
+            instance_id: 1,
+            classification_registry_id: 1,
+            classification_registry_version: 1,
+            unreported_range_policy: 1,
+            unreported_policy_contract_id: 0,
+            coverage: &coverage,
+        };
+        let mut wire = [0u8; 64 + 2 * crate::ubs::mrid::MRID_COVERAGE_ENTRY_SIZE];
+        assert_eq!(mrid.encode(&mut wire), Ok(wire.len()));
     }
 
     #[test]
