@@ -285,6 +285,24 @@ mod tests{
   let mut segment=one();segment.flags&=!KAD_SEGMENT_EXECUTABLE;
   assert_eq!(sample(&[segment]).encode(&mut[0;256]),Err(KadError::InvalidEntry));
  }
+ #[test]fn validates_encoded_wire_record_and_rejects_reserved_bytes(){
+  let segment=one();let segments=[segment];let artifact=sample(&segments);
+  let mut bytes=[0u8;256];let size=artifact.encode(&mut bytes).unwrap();
+  let view=super::super::record::RecordView{type_id:KAD_TYPE_ID,schema_major:1,
+   schema_minor:0,flags:RECORD_FLAG_CRITICAL,instance_id:16,record:&bytes[..size]};
+  assert_eq!(validate_record(view,1),Ok(()));
+  bytes[48]=1;
+  let view=super::super::record::RecordView{record:&bytes[..size],..view};
+  assert_eq!(validate_record(view,1),Err(KadError::InvalidFormat));
+ }
+ #[test]fn rejects_malformed_segment_extent_and_source_list(){
+  let segment=one();let segments=[segment];let copies=[4u64];let mut artifact=sample(&segments);
+  artifact.source_copies=&copies;let mut bytes=[0u8;256];let size=artifact.encode(&mut bytes).unwrap();
+  bytes[104..112].copy_from_slice(&u64::MAX.to_le_bytes());
+  let view=super::super::record::RecordView{type_id:KAD_TYPE_ID,schema_major:1,
+   schema_minor:0,flags:RECORD_FLAG_CRITICAL,instance_id:16,record:&bytes[..size]};
+  assert_eq!(validate_record(view,1),Err(KadError::InvalidSourceCopies));
+ }
  #[test]fn rejects_duplicate_source_copies_and_overlap(){
   let segment=one();let segments=[segment];let duplicate_copies=[4,4];let mut k=sample(&segments);k.source_copies=&duplicate_copies;
   assert_eq!(k.encode(&mut[0;256]),Err(KadError::InvalidSourceCopies));
