@@ -33,14 +33,24 @@ impl DescriptorTableExtents {
         let gdt_offset = core::mem::offset_of!(EarlyDescriptorTables, gdt) as u64;
         let tss_offset = core::mem::offset_of!(EarlyDescriptorTables, tss) as u64;
         let idt_offset = core::mem::offset_of!(EarlyDescriptorTables, idt) as u64;
-        Some(Self {
+        let extents = Self {
             gdt_base: base.checked_add(gdt_offset)?,
             gdt_length: GDT_SIZE as u64,
             tss_base: base.checked_add(tss_offset)?,
             tss_length: TSS_SIZE as u64,
             idt_base: base.checked_add(idt_offset)?,
             idt_length: IDT_SIZE as u64,
-        })
+        };
+        let gdt_end = extents.gdt_base.checked_add(extents.gdt_length)?;
+        let tss_end = extents.tss_base.checked_add(extents.tss_length)?;
+        let idt_end = extents.idt_base.checked_add(extents.idt_length)?;
+        let allocation_end = base.checked_add(core::mem::size_of::<EarlyDescriptorTables>() as u64)?;
+        if base & 15 != 0 || extents.gdt_base & 7 != 0 || extents.tss_base & 15 != 0
+            || extents.idt_base & 15 != 0 || gdt_end > extents.tss_base
+            || tss_end > extents.idt_base || idt_end > allocation_end {
+            return None;
+        }
+        Some(extents)
     }
 }
 
@@ -248,6 +258,11 @@ mod tests {
         assert_eq!(extents.tss_length, 104);
         assert_eq!(extents.idt_base, 0x1000_0090);
         assert_eq!(extents.idt_length, 512);
+    }
+
+    #[test]
+    fn descriptor_extent_arithmetic_rejects_wrapping_allocation() {
+        assert_eq!(DescriptorTableExtents::for_allocation(u64::MAX - 0x100), None);
     }
 
     #[test]
