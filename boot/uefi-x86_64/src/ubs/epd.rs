@@ -600,6 +600,10 @@ mod tests{
    flags:1,instance_id:23,record:&kad[..kad_len]};
   assert_eq!(validate_record_against_kad(epd_view,kad_view,1,1,0x0001_0001,1,0),Err(EpdError::InvalidIdentity));
  }
+ fn edge(target:u64,kind:u16)->[u8;24]{
+  let mut e=[0u8;24];e[..8].copy_from_slice(&target.to_le_bytes());
+  e[8..10].copy_from_slice(&kind.to_le_bytes());e[10..12].copy_from_slice(&1u16.to_le_bytes());e
+ }
  #[test]fn resolves_stack_page_tables_and_kernel_segments_through_rdr(){
   let ids=[0x200u64];let arch=valid_arch();let e=valid_descriptor(&ids,&arch);
   let mut epd=[0u8;320];let epd_len=e.encode(&mut epd).unwrap();
@@ -634,23 +638,48 @@ mod tests{
    lifetime_class:3,release_event:1,owner_kind:5,owner_id:0,consumer_scope_id:0,
    resource_flags:1,alignment:4096,granularity:4096,attributes:&[],relationships:&[],
   };
+  let gdt_edge=edge(0x303,4);let idt_edge=edge(0x500,4);
+  let mut tss_edges=[[0u8;24];5];
+  for (slot,id) in [0x101u64,0x401,0x402,0x403,0x404].into_iter().enumerate(){
+   tss_edges[slot]=edge(id,4);
+  }
+  let mut tss_relationships=[0u8;120];
+  for (slot,item) in tss_edges.iter().enumerate(){
+   tss_relationships[slot*24..(slot+1)*24].copy_from_slice(item);
+  }
+  let gdt_resource=super::super::rdr::ResourceDescription{
+   relationships:&gdt_edge,..make_resource(0x301,3,0xffff_8000_0000_1000,32,0x09)
+  };
+  let idt_resource=super::super::rdr::ResourceDescription{
+   relationships:&idt_edge,..make_resource(0x302,3,0xffff_8000_0000_2000,512,0x09)
+  };
+  let tss_resource=super::super::rdr::ResourceDescription{
+   resource_id:0x303,instance_id:0x303,locator_base:0xffff_8000_0000_4000,
+   locator_length:104,alignment:16,relationships:&tss_relationships,access_flags:0x09,
+   ..make_resource(0x303,3,0xffff_8000_0000_4000,104,0x09)
+  };
+  let ist_resources=[
+   make_resource(0x401,3,0xffff_8000_0000_5000,4096,0x0b),
+   make_resource(0x402,3,0xffff_8000_0000_6000,4096,0x0b),
+   make_resource(0x403,3,0xffff_8000_0000_7000,4096,0x0b),
+   make_resource(0x404,3,0xffff_8000_0000_8000,4096,0x0b),
+  ];
+  let handler=make_resource(0x500,3,0xffff_8000_0000_9000,4096,0x0d);
   let resources=[
    make_resource(0x101,3,e.stack_base,e.stack_length,0x0b),
    make_resource(0x200,1,0x1000,0x1000,0x0b),
    make_resource(0x100,1,0x20_0000,0x2000,0x0d),
-   make_resource(0x301,3,0xffff_8000_0000_1000,0x2000,0x09),
-   root_resource,
+   gdt_resource,idt_resource,root_resource,tss_resource,
+   ist_resources[0],ist_resources[1],ist_resources[2],ist_resources[3],handler,
   ];
   assert_eq!(validate_record_resources(epd_view,kad_view,&resources,e.root_pointer,0x800),Ok(()));
-  let bad=[resources[0],resources[1],make_resource(0x100,1,0x20_0000,0x2000,0x09),resources[3],resources[4]];
+  let mut bad=resources;bad[2]=make_resource(0x100,1,0x20_0000,0x2000,0x09);
   assert_eq!(validate_record_resources(epd_view,kad_view,&bad,e.root_pointer,0x800),Err(EpdError::InvalidAddress));
-  let missing_descriptor=[resources[0],resources[1],resources[2],resources[4]];
+  let mut missing_descriptor=resources;missing_descriptor[4]=make_resource(0x302,3,0xffff_8000_0000_2000,512,0x09);
   assert_eq!(validate_record_resources(epd_view,kad_view,&missing_descriptor,e.root_pointer,0x800),
    Err(EpdError::InvalidArchitectureBlock));
-  let writable_root=[
-   resources[0],resources[1],resources[2],resources[3],
-   make_resource(0x300,3,e.root_pointer,0x1000,0x0b),
-  ];
+  let mut writable_root=resources;
+  writable_root[5]=make_resource(0x300,3,e.root_pointer,0x1000,0x0b);
   assert_eq!(validate_record_resources(epd_view,kad_view,&writable_root,e.root_pointer,0x800),
    Err(EpdError::InvalidAddress));
  }
