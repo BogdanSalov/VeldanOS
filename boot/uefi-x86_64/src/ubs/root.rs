@@ -309,7 +309,8 @@ mod tests {
         let mut stack_edges=[0usize;1];
         assert_eq!(validate_chp_handoff_full(&handoff[..72+stream.len()],&mut views,&mut coverage,
             &mut resources,&mut states,&mut stack_nodes,&mut stack_edges),Ok(6));
-        views.fill(None);
+        drop(views);
+        let mut bad_handoff=[0u8;1096];
 
         epd[4..8].copy_from_slice(&0x1234u32.to_le_bytes());
         let mut bad=RecordStream::<1024>::new();
@@ -320,8 +321,9 @@ mod tests {
         bad.push(RecordHeader{type_id:6,schema_major:1,schema_minor:0,flags:1,record_size:24,instance_id:16},&[]).unwrap();
         bad.push(RecordHeader{type_id:2,schema_major:1,schema_minor:0,flags:1,record_size:288,instance_id:12},&epd).unwrap();
         let header=root().encode(bad.len(),bad.record_count()).unwrap();
-        handoff[..72].copy_from_slice(&header);
-        handoff[72..72+bad.len()].copy_from_slice(bad.as_bytes());
-        assert_eq!(validate_chp_handoff(&handoff[..72+bad.len()],&mut views,&mut coverage),Err(RootValidateError::EntryProfileMismatch));
+        bad_handoff[..72].copy_from_slice(&header);
+        bad_handoff[72..72+bad.len()].copy_from_slice(bad.as_bytes());
+        let mut bad_views=[None;8];
+        assert_eq!(validate_chp_handoff(&bad_handoff[..72+bad.len()],&mut bad_views,&mut coverage),Err(RootValidateError::EntryProfileMismatch));
     }
 }
