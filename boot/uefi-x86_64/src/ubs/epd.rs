@@ -285,6 +285,8 @@ pub fn validate_record_resources(
  epd:super::record::RecordView<'_>,
  kad:super::record::RecordView<'_>,
  resources:&[super::rdr::ResourceDescription<'_>],
+ handoff_base:u64,
+ handoff_length:u64,
 )->Result<(),EpdError>{
  let b=epd.record;let k=kad.record;
  if epd.type_id!=EPD_TYPE_ID||kad.type_id!=super::kad::KAD_TYPE_ID
@@ -292,6 +294,30 @@ pub fn validate_record_resources(
   return Err(EpdError::InvalidIdentity);
  }
  let find=|id:u64|resources.iter().find(|r|r.resource_id==id);
+ let root_pointer=r64(b,64);
+ let root_end=root_pointer.checked_add(handoff_length).ok_or(EpdError::InvalidAddress)?;
+ if root_pointer!=handoff_base||handoff_length==0{return Err(EpdError::InvalidAddress);}
+ let mut root_storage=None;
+ for resource in resources.iter().filter(|r|r.resource_kind==1&&r.locator_kind==1
+  &&r.address_space_id==r16(b,62)){
+  let end=resource.locator_base.checked_add(resource.locator_length).ok_or(EpdError::InvalidAddress)?;
+  if resource.locator_base<=root_pointer&&end>=root_end{
+   if root_storage.is_some(){return Err(EpdError::InvalidAddress);}
+   root_storage=Some(resource);
+  }
+ }
+ let root_storage=root_storage.ok_or(EpdError::InvalidAddress)?;
+ if !root_storage.critical||root_storage.access_flags&1==0
+  ||root_storage.access_flags&((1<<1)|(1<<4))!=0
+  ||root_storage.ownership_state!=2||root_storage.sharing_policy!=0
+  ||root_storage.owner_kind!=5||root_storage.owner_id!=0
+  ||root_storage.resource_flags&1==0
+  ||!matches!(root_storage.lifetime_class,1|2|3)
+  ||(root_storage.lifetime_class==1&&root_storage.release_event!=0)
+  ||(root_storage.lifetime_class==2&&!matches!(root_storage.release_event,0|4))
+  ||(root_storage.lifetime_class==3&&root_storage.release_event!=1){
+  return Err(EpdError::InvalidAddress);
+ }
  let stack=find(r64(b,112)).ok_or(EpdError::InvalidAddress)?;
  let stack_end=r64(b,96).checked_add(r64(b,104)).ok_or(EpdError::InvalidStack)?;
  let resource_end=stack.locator_base.checked_add(stack.locator_length).ok_or(EpdError::InvalidAddress)?;
