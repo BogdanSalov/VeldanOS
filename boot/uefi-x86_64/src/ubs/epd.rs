@@ -422,12 +422,23 @@ mod tests{
   let mut epd=[0u8;320];let n=e.encode(&mut epd).unwrap();
   let epd_view=super::super::record::RecordView{type_id:2,schema_major:1,schema_minor:0,
    flags:1,instance_id:22,record:&epd[..n]};
-  let mut kad=[0u8;112];kad[44..46].copy_from_slice(&1u16.to_le_bytes());
-  kad[54..56].copy_from_slice(&3u16.to_le_bytes());
-  kad[72..80].copy_from_slice(&e.entry_address.to_le_bytes());
+  let segment=super::super::kad::KernelSegment{
+   logical_offset:0,content_length:0x1800,memory_length:0x2000,
+   runtime_base:e.entry_address-0x100,resource_id:0x100,resource_offset:0,
+   runtime_address_space_id:3,flags:super::super::kad::KAD_SEGMENT_EXECUTABLE
+    |super::super::kad::KAD_SEGMENT_READABLE|super::super::kad::KAD_SEGMENT_ZERO_FILL_TAIL,
+  };
+  let segments=[segment];
+  let artifact=super::super::kad::KernelArtifact{
+   instance_id:23,artifact_id:7,format_registry_id:1,format_id:1,format_version:1,
+   architecture_id:1,representation_kind:1,integrity_status:0,entry_address_space_id:3,
+   logical_size:0x2000,loaded_size:0x2000,entry_address:e.entry_address,
+   entry_segment_index:0,segments:&segments,source_copies:&[],
+  };
+  let mut kad=[0u8;256];let kad_len=artifact.encode(&mut kad).unwrap();
   assert_eq!(validate_record_against_kad(epd_view,
    super::super::record::RecordView{type_id:6,schema_major:1,schema_minor:0,
-    flags:1,instance_id:23,record:&kad},1,1,0x0001_0001,1,0),Ok(()));
+    flags:1,instance_id:23,record:&kad[..kad_len]},1,1,0x0001_0001,1,0),Ok(()));
   kad[72..80].copy_from_slice(&0xdead_beefu64.to_le_bytes());
   let kad_view=super::super::record::RecordView{type_id:6,schema_major:1,schema_minor:0,
    flags:1,instance_id:23,record:&kad};
