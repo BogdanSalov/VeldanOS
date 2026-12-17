@@ -340,6 +340,60 @@ pub fn resolve_mtrr_memory_type(snapshot: &MtrrSnapshot, address: u64) -> Option
     Some(resolved.unwrap_or(snapshot.default_memory_type))
 }
 
+/// Resolves one uniform effective cache type across a physical extent without
+/// iterating every page. It samples every MTRR and fixed-range boundary inside
+/// the extent; any type transition or undefined combination returns None.
+pub fn resolve_uniform_effective_memory_type(
+    snapshot: &MtrrSnapshot,
+    base: u64,
+    length: u64,
+    pat_msr: u64,
+    pat_index: u8,
+) -> Option<u8> {
+    if length == 0 { return None; }
+    let end = base.checked_add(length)?;
+    let first = resolve_effective_memory_type(snapshot, base, pat_msr, pat_index)?;
+    if resolve_effective_memory_type(snapshot, end - 1, pat_msr, pat_index)? != first {
+        return None;
+    }
+
+    let mut index = 0usize;
+    while index < snapshot.capabilities.variable_count as usize {
+        if let Some(range) = snapshot.variable_ranges[index] {
+            let range_end = range.base.checked_add(range.length)?;
+            for boundary in [range.base, range_end] {
+                if boundary > base && boundary < end {
+                    if resolve_effective_memory_type(snapshot, boundary - 1, pat_msr, pat_index)? != first
+                        || resolve_effective_memory_type(snapshot, boundary, pat_msr, pat_index)? != first
+                    {
+                        return None;
+                    }
+                }
+            }
+        }
+        index += 1;
+    }
+
+    if snapshot.fixed_ranges_enabled {
+        let mut slot = 0usize;
+        while slot < 88 {
+            let (slot_base, slot_length) = fixed_mtrr_slot_range(slot)?;
+            let slot_end = slot_base.checked_add(slot_length)?;
+            for boundary in [slot_base, slot_end] {
+                if boundary > base && boundary < end {
+                    if resolve_effective_memory_type(snapshot, boundary - 1, pat_msr, pat_index)? != first
+                        || resolve_effective_memory_type(snapshot, boundary, pat_msr, pat_index)? != first
+                    {
+                        return None;
+                    }
+                }
+            }
+            slot += 1;
+        }
+    }
+    Some(first)
+}
+
 /// Resolves one Intel-defined MTRR/PAT pair to its effective page memory
 /// type. Inputs and output use architectural x86 type encodings.
 pub const fn combine_pat_mtrr_types(mtrr_type: u8, pat_type: u8) -> Option<u8> {
@@ -760,6 +814,46 @@ mod mtrr_state_tests {
         assert_eq!(mtrr_state_from_default_type((1 << 11) | 6), Some(2));
         assert_eq!(mtrr_state_from_default_type(2), None);
         assert_eq!(mtrr_state_from_default_type((1 << 12) | 6), None);
+    }
+}
+
+#[cfg(test)]
+mod uniform_cache_type_tests {
+    use super::*;
+
+    #[test]
+    fn detects_cache_type_changes_inside_resource_extent() {
+        let mut ranges = [None; MAX_VARIABLE_MTRRS];
+        ranges[0] = Some(VariableMtrrRange { base: 0x1000, length: 0x4000, memory_type: 6 });
+        ranges[1] = Some(VariableMtrrRange { base: 0x2000, length: 0x4000, memory_type: 4 });
+        let snapshot = MtrrSnapshot {
+            capabilities: MtrrCapabilities {
+                variable_count: 2, fixed_supported: false,
+                write_combining_supported: false, smrr_supported: false,
+            },
+            enabled: true, default_memory_type: 6, physical_address_bits: 36,
+            fixed_ranges_enabled: false, variable_ranges: ranges, fixed_types: [0; 88],
+        };
+        let pat = 0x0007_0406_0007_0406;
+        assert_eq!(resolve_uniform_effective_memory_type(&snapshot, 0x1000, 0x1000, pat, 0), Some(6));
+        assert_eq!(resolve_uniform_effective_memory_type(&snapshot, 0x1000, 0x5000, pat, 0), None);
+        assert_eq!(resolve_uniform_effective_memory_type(&snapshot, 0x2000, 0x3000, pat, 0), Some(4));
+        assert_eq!(resolve_uniform_effective_memory_type(&snapshot, 0x1000, 0, pat, 0), None);
+    }
+
+    #[test]
+    fn detects_fixed_range_boundaries_without_page_iteration() {
+        let snapshot = MtrrSnapshot {
+            capabilities: MtrrCapabilities {
+                variable_count: 0, fixed_supported: true,
+                write_combining_supported: false, smrr_supported: false,
+            },
+            enabled: true, default_memory_type: 6, physical_address_bits: 36,
+            fixed_ranges_enabled: true, variable_ranges: [None; MAX_VARIABLE_MTRRS],
+            fixed_types: [6; 88],
+        };
+        let pat = 0x0007_0406_0007_0406;
+        assert_eq!(resolve_uniform_effective_memory_type(&snapshot, 0x1000, 0x20000, pat, 0), Some(6));
     }
 }
 
