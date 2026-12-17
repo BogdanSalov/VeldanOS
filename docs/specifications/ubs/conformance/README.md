@@ -4,7 +4,7 @@ This directory contains the machine-readable requirement-to-test index for UBS.
 
 ## Files
 
-- `traceability.json` — 97 stable normative requirements, their source documents, verification mappings, 23 test specifications, and ABI work-item mappings.
+- `traceability.json` — 105 stable normative requirements, their source documents, verification mappings, 23 test specifications, and ABI work-item mappings.
 - `traceability.schema.json` — JSON Schema for the traceability document.
 - [Implementer guide](../implementation-guide.md) — end-to-end producer/consumer implementation process.
 
