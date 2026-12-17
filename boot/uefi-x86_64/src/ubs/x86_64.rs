@@ -94,7 +94,6 @@ assert_wire_offset!(nmi_routing_state_le, 88);
 assert_wire_offset!(pat_msr_le, 90);
 assert_wire_offset!(reserved, 98);
 
-
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub enum WireEncodeError {
     InvalidEntryState,
@@ -131,10 +130,16 @@ pub fn encode_architecture_state(
     if !(32..=52).contains(&metadata.physical_address_bits) {
         return Err(WireEncodeError::InvalidPhysicalAddressWidth);
     }
-    if !matches!(metadata.mtrr_state, STATE_UNSUPPORTED_OR_DISABLED | STATE_ENABLED | MTRR_STATE_NOT_APPLICABLE) {
+    if !matches!(
+        metadata.mtrr_state,
+        STATE_UNSUPPORTED_OR_DISABLED | STATE_ENABLED | MTRR_STATE_NOT_APPLICABLE
+    ) {
         return Err(WireEncodeError::InvalidMtrrState);
     }
-    if !matches!(metadata.nmi_routing_state, NMI_ROUTING_ARCHITECTURAL_LOCAL | NMI_ROUTING_PLATFORM_DEFINED) {
+    if !matches!(
+        metadata.nmi_routing_state,
+        NMI_ROUTING_ARCHITECTURAL_LOCAL | NMI_ROUTING_PLATFORM_DEFINED
+    ) {
         return Err(WireEncodeError::InvalidNmiRoutingState);
     }
     let put16 = |v: u16| v.to_le_bytes();
@@ -159,10 +164,26 @@ pub fn encode_architecture_state(
         paging_mode_le: put16(PAGING_MODE_FOUR_LEVEL),
         physical_address_bits: metadata.physical_address_bits,
         linear_address_bits: 48,
-        nx_state_le: put16(if state.nx_enabled() { STATE_ENABLED } else { STATE_UNSUPPORTED_OR_DISABLED }),
-        smep_state_le: put16(if state.cr4 & (1 << 20) != 0 { STATE_ENABLED } else { STATE_UNSUPPORTED_OR_DISABLED }),
-        smap_state_le: put16(if state.cr4 & (1 << 21) != 0 { STATE_ENABLED } else { STATE_UNSUPPORTED_OR_DISABLED }),
-        pcid_state_le: put16(if state.cr4 & (1 << 17) != 0 { STATE_ENABLED } else { STATE_UNSUPPORTED_OR_DISABLED }),
+        nx_state_le: put16(if state.nx_enabled() {
+            STATE_ENABLED
+        } else {
+            STATE_UNSUPPORTED_OR_DISABLED
+        }),
+        smep_state_le: put16(if state.cr4 & (1 << 20) != 0 {
+            STATE_ENABLED
+        } else {
+            STATE_UNSUPPORTED_OR_DISABLED
+        }),
+        smap_state_le: put16(if state.cr4 & (1 << 21) != 0 {
+            STATE_ENABLED
+        } else {
+            STATE_UNSUPPORTED_OR_DISABLED
+        }),
+        pcid_state_le: put16(if state.cr4 & (1 << 17) != 0 {
+            STATE_ENABLED
+        } else {
+            STATE_UNSUPPORTED_OR_DISABLED
+        }),
         mtrr_state_le: put16(metadata.mtrr_state),
         nmi_routing_state_le: put16(metadata.nmi_routing_state),
         pat_msr_le: put64(state.pat),
@@ -186,19 +207,47 @@ mod tests {
     fn encoder_emits_exact_little_endian_fields_and_zero_reserved_bytes() {
         let state = MachineStateSnapshot {
             cr0: (1 << 0) | (1 << 1) | (1 << 4) | (1 << 5) | (1 << 16) | (1 << 31),
-            cr2: 0, cr3: 0x1234_5000, cr4: (1 << 5) | (1 << 6),
-            efer: (1 << 8) | (1 << 10) | (1 << 11), rflags: 2,
-            gdtr: DescriptorTableRegister { limit: 0x37, base: 0xFFFF_8000_0000_1000 },
-            idtr: DescriptorTableRegister { limit: 0xFFF, base: 0xFFFF_8000_0000_2000 },
-            cs: 8, ss: 16, ds: 0, es: 0, fs: 0, gs: 0, tr: 24, ldtr: 0,
-            pat: 0x0007_0406_0007_0406, fs_base: 0, gs_base: 0, kernel_gs_base: 0,
-            dr0: 0, dr1: 0, dr2: 0, dr3: 0, dr6: 0, dr7: 0,
+            cr2: 0,
+            cr3: 0x1234_5000,
+            cr4: (1 << 5) | (1 << 6),
+            efer: (1 << 8) | (1 << 10) | (1 << 11),
+            rflags: 2,
+            gdtr: DescriptorTableRegister {
+                limit: 0x37,
+                base: 0xFFFF_8000_0000_1000,
+            },
+            idtr: DescriptorTableRegister {
+                limit: 0xFFF,
+                base: 0xFFFF_8000_0000_2000,
+            },
+            cs: 8,
+            ss: 16,
+            ds: 0,
+            es: 0,
+            fs: 0,
+            gs: 0,
+            tr: 24,
+            ldtr: 0,
+            pat: 0x0007_0406_0007_0406,
+            fs_base: 0,
+            gs_base: 0,
+            kernel_gs_base: 0,
+            dr0: 0,
+            dr1: 0,
+            dr2: 0,
+            dr3: 0,
+            dr6: 0,
+            dr7: 0,
         };
-        let wire = encode_architecture_state(&state, ArchitectureStateMetadata {
-            physical_address_bits: 48,
-            mtrr_state: STATE_ENABLED,
-            nmi_routing_state: NMI_ROUTING_ARCHITECTURAL_LOCAL,
-        }).unwrap();
+        let wire = encode_architecture_state(
+            &state,
+            ArchitectureStateMetadata {
+                physical_address_bits: 48,
+                mtrr_state: STATE_ENABLED,
+                nmi_routing_state: NMI_ROUTING_ARCHITECTURAL_LOCAL,
+            },
+        )
+        .unwrap();
         assert_eq!(wire.cr3_le, 0x1234_5000u64.to_le_bytes());
         assert_eq!(wire.paging_mode_le, PAGING_MODE_FOUR_LEVEL.to_le_bytes());
         assert_eq!(wire.linear_address_bits, 48);
@@ -209,18 +258,44 @@ mod tests {
     #[test]
     fn encoder_rejects_unverified_profile_state() {
         let state = MachineStateSnapshot {
-            cr0: 0, cr2: 0, cr3: 0, cr4: 0, efer: 0, rflags: 0,
+            cr0: 0,
+            cr2: 0,
+            cr3: 0,
+            cr4: 0,
+            efer: 0,
+            rflags: 0,
             gdtr: DescriptorTableRegister { limit: 0, base: 0 },
             idtr: DescriptorTableRegister { limit: 0, base: 0 },
-            cs: 0, ss: 0, ds: 0, es: 0, fs: 0, gs: 0, tr: 0, ldtr: 0,
-            pat: 0, fs_base: 0, gs_base: 0, kernel_gs_base: 0,
-            dr0: 0, dr1: 0, dr2: 0, dr3: 0, dr6: 0, dr7: 0,
+            cs: 0,
+            ss: 0,
+            ds: 0,
+            es: 0,
+            fs: 0,
+            gs: 0,
+            tr: 0,
+            ldtr: 0,
+            pat: 0,
+            fs_base: 0,
+            gs_base: 0,
+            kernel_gs_base: 0,
+            dr0: 0,
+            dr1: 0,
+            dr2: 0,
+            dr3: 0,
+            dr6: 0,
+            dr7: 0,
         };
-        assert_eq!(encode_architecture_state(&state, ArchitectureStateMetadata {
-            physical_address_bits: 48,
-            mtrr_state: STATE_ENABLED,
-            nmi_routing_state: NMI_ROUTING_ARCHITECTURAL_LOCAL,
-        }), Err(WireEncodeError::InvalidEntryState));
+        assert_eq!(
+            encode_architecture_state(
+                &state,
+                ArchitectureStateMetadata {
+                    physical_address_bits: 48,
+                    mtrr_state: STATE_ENABLED,
+                    nmi_routing_state: NMI_ROUTING_ARCHITECTURAL_LOCAL,
+                }
+            ),
+            Err(WireEncodeError::InvalidEntryState)
+        );
     }
 
     #[test]

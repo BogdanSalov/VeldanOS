@@ -16,19 +16,22 @@ usage() {
 VeldanOS build helper
 
 Commands:
-  build       Incrementally build the UEFI loader and check the Auren crate.
+  build       Incrementally build the UEFI loader and the Auren kernel.
   image       Create a GPT disk with a FAT32 EFI System Partition and install files.
   run         Launch the disk image in QEMU with OVMF UEFI firmware.
-  all         Run build, then create an image (requires a real AUREN.ELF).
+  smoke       Build and verify that Auren accepts the handoff under QEMU.
+  all         Run build, then create an image.
   clean       Remove generated build output.
 
 Environment:
-  AUREN_ELF   Path to a separately linked Auren kernel ELF (default: build/kernel/AUREN.ELF).
+  AUREN_ELF   Override the linked Auren kernel ELF (default: build/kernel/AUREN.ELF).
   DISK_IMAGE  Output disk image path.
   BUILD_DIR   Build output directory.
   OVMF_CODE   OVMF code firmware image.
   OVMF_VARS   OVMF writable variables template.
   QEMU        QEMU executable (default: qemu-system-x86_64).
+  QEMU_HEADLESS  Set to 1 to disable the graphical display.
+  VELDAN_QEMU_FRAMEBUFFER  Set to 1 only for QEMU Q35/OVMF with standard VGA.
 
 Examples:
   ./scripts/veldan.sh build
@@ -56,22 +59,24 @@ build() {
 
   # Cargo fingerprints dependencies and source files; unchanged crates are
   # reused automatically. Use --release for optimized artifacts.
-  cargo build --release --target "$UEFI_TARGET" -p veldan-uefi-x86_64
+  local -a loader_features=()
+  if [[ "${VELDAN_QEMU_FRAMEBUFFER:-0}" == 1 ]]; then
+    loader_features=(--features qemu-framebuffer)
+  fi
+  cargo build --locked --release --target "$UEFI_TARGET" -p veldan-uefi-x86_64 "${loader_features[@]}"
   install -m 0644 "target/$UEFI_TARGET/release/BOOTX64.efi" "$EFI_ARTIFACT"
 
-  # Auren is currently a no_std library scaffold, not yet a linked kernel
-  # executable. Compile/check it for the intended freestanding target, but do
-  # not rename an rlib into AUREN.ELF or pretend it is bootable.
-  cargo check -p auren --target "$KERNEL_TARGET"
+  cargo build --locked --release --target "$KERNEL_TARGET" -p auren --bin auren
+  install -m 0644 "target/$KERNEL_TARGET/release/auren" "$KERNEL_ARTIFACT"
   echo "UEFI loader: $EFI_ARTIFACT"
-  echo "Auren: crate checked; linked AUREN.ELF is not available yet."
+  echo "Auren kernel: $KERNEL_ARTIFACT"
 }
 
 check_kernel_elf() {
   local elf="$1"
   [[ -f "$elf" ]] || {
     echo "Kernel ELF not found: $elf" >&2
-    echo "Auren currently has no linked x86_64 kernel entry point. The image command requires a real AUREN.ELF; it will not fabricate one." >&2
+    echo "Run make build or set AUREN_ELF to an existing kernel." >&2
     exit 2
   }
   need readelf
@@ -128,12 +133,12 @@ find_ovmf() {
   local vars="${OVMF_VARS:-}"
 
   if [[ -z "$code" ]]; then
-    for candidate in /usr/share/OVMF/OVMF_CODE.fd /usr/share/edk2/x64/OVMF_CODE.4m.fd /usr/share/edk2/ovmf/OVMF_CODE.fd; do
+    for candidate in /usr/share/OVMF/OVMF_CODE_4M.fd /usr/share/OVMF/OVMF_CODE.fd /usr/share/edk2/x64/OVMF_CODE.4m.fd /usr/share/edk2/ovmf/OVMF_CODE.fd; do
       if [[ -f "$candidate" ]]; then code="$candidate"; break; fi
     done
   fi
   if [[ -z "$vars" ]]; then
-    for candidate in /usr/share/OVMF/OVMF_VARS.fd /usr/share/edk2/x64/OVMF_VARS.4m.fd /usr/share/edk2/ovmf/OVMF_VARS.fd; do
+    for candidate in /usr/share/OVMF/OVMF_VARS_4M.fd /usr/share/OVMF/OVMF_VARS.fd /usr/share/edk2/x64/OVMF_VARS.4m.fd /usr/share/edk2/ovmf/OVMF_VARS.fd; do
       if [[ -f "$candidate" ]]; then vars="$candidate"; break; fi
     done
   fi
@@ -152,12 +157,21 @@ run_qemu() {
   firmware_output="$(find_ovmf)"
   mapfile -t firmware <<< "$firmware_output"
   local vars_copy="$BUILD_DIR/OVMF_VARS.run.fd"
+  local -a display=()
+  local -a monitor=()
+  if [[ -n "${QEMU_QMP_SOCKET:-}" ]]; then
+    monitor=(-qmp "unix:$QEMU_QMP_SOCKET,server=on,wait=off")
+  fi
+  if [[ "${QEMU_HEADLESS:-0}" == 1 ]]; then
+    display=(-display none)
+  fi
   mkdir -p "$BUILD_DIR"
   cp "${firmware[1]}" "$vars_copy"
 
-  "${QEMU:-qemu-system-x86_64}" \
+  exec "${QEMU:-qemu-system-x86_64}" "${display[@]}" "${monitor[@]}" \
     -machine q35,accel="${QEMU_ACCEL:-tcg}" \
     -cpu qemu64 \
+    -vga "${QEMU_VIDEO:-std}" \
     -m 512M \
     -drive if=pflash,format=raw,readonly=on,file="${firmware[0]}" \
     -drive if=pflash,format=raw,file="$vars_copy" \
@@ -169,10 +183,91 @@ run_qemu() {
     -no-reboot
 }
 
+smoke() (
+  local_dir=$(mktemp -d)
+  emulator_pid=
+  cleanup_smoke() {
+    if [[ -n "$emulator_pid" ]]; then
+      kill "$emulator_pid" 2>/dev/null || true
+      wait "$emulator_pid" 2>/dev/null || true
+    fi
+    rm -rf -- "$local_dir"
+  }
+  trap cleanup_smoke EXIT
+  export BUILD_DIR="$local_dir/build"
+  export DISK_IMAGE="$local_dir/boot.img"
+  export AUREN_ELF="$BUILD_DIR/kernel/AUREN.ELF"
+  export QEMU_HEADLESS=1
+  export VELDAN_QEMU_FRAMEBUFFER=1
+  export QEMU_QMP_SOCKET="$local_dir/qmp.sock"
+  KERNEL_ARTIFACT="$AUREN_ELF"
+  EFI_ARTIFACT="$BUILD_DIR/uefi/BOOTX64.EFI"
+  build
+  make_image
+  check_boot_marker() {
+    local expected="$1"
+    local rejected="$2"
+    local result=1
+    run_qemu >"$local_dir/serial.log" 2>&1 &
+    emulator_pid=$!
+    for ((attempt = 0; attempt < 300; attempt++)); do
+      if grep -Fq "$rejected" "$local_dir/serial.log"; then
+        break
+      fi
+      if grep -Fq "$expected" "$local_dir/serial.log"; then
+        result=0
+        break
+      fi
+      if ! kill -0 "$emulator_pid" 2>/dev/null; then
+        break
+      fi
+      sleep 0.1
+    done
+    kill "$emulator_pid" 2>/dev/null || true
+    wait "$emulator_pid" 2>/dev/null || true
+    emulator_pid=
+    cat "$local_dir/serial.log"
+    if ((result != 0)); then
+      echo "Expected boot message: $expected" >&2
+    fi
+    return "$result"
+  }
+
+  # Capture the display before terminating QEMU to verify the pixels reached
+  # the emulated display, independently from the serial status message.
+  run_qemu >"$local_dir/serial.log" 2>&1 &
+  emulator_pid=$!
+  for ((attempt = 0; attempt < 300; attempt++)); do
+    if grep -Fq 'AUREN: UBS accepted' "$local_dir/serial.log"; then break; fi
+    if ! kill -0 "$emulator_pid" 2>/dev/null; then break; fi
+    sleep 0.1
+  done
+  if ! grep -Fq 'AUREN: framebuffer drawn' "$local_dir/serial.log" ||
+     ! grep -Fq 'AUREN: UBS accepted' "$local_dir/serial.log"; then
+    cat "$local_dir/serial.log" >&2
+    return 1
+  fi
+  python3 scripts/check-framebuffer.py "$QEMU_QMP_SOCKET" "$local_dir/display.ppm"
+  kill "$emulator_pid" 2>/dev/null || true
+  wait "$emulator_pid" 2>/dev/null || true
+  emulator_pid=
+  cat "$local_dir/serial.log"
+  # The feature also permits a headless machine with no graphics protocol.
+  export QEMU_VIDEO=none
+  check_boot_marker 'AUREN: UBS accepted' 'AUREN: framebuffer drawn' || return 1
+  export QEMU_VIDEO=std
+  # Exercise the actual firmware entry path with a file of the expected
+  # minimum size whose ELF signature is invalid.
+  truncate -s 64 "$local_dir/invalid.elf"
+  mcopy -o -i "$DISK_IMAGE@@1048576" "$local_dir/invalid.elf" ::/EFI/VeldanOS/AUREN.ELF
+  check_boot_marker 'VeldanOS preflight: LOAD_ERROR' 'AUREN: entered'
+)
+
 case "${1:-}" in
   build) build ;;
   image) make_image ;;
   run) run_qemu ;;
+  smoke) smoke ;;
   all) build; make_image ;;
   clean) rm -rf "$BUILD_DIR" ;;
   -h|--help|help|"") usage ;;

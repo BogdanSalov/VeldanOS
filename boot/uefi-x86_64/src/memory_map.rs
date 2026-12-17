@@ -81,7 +81,7 @@ impl MemoryMapSnapshot {
         }
         if meta.desc_size < size_of::<uefi::boot::MemoryDescriptor>()
             || meta.desc_size == 0
-            || meta.map_size % meta.desc_size != 0
+            || !meta.map_size.is_multiple_of(meta.desc_size)
             || meta.map_size / meta.desc_size != map.len()
         {
             return Err(MemoryMapError::InvalidDescriptorSize);
@@ -104,7 +104,8 @@ impl MemoryMapSnapshot {
             if descriptor.phys_start % PAGE_SIZE != 0 {
                 return Err(MemoryMapError::UnalignedRegion);
             }
-            let length = descriptor.page_count
+            let length = descriptor
+                .page_count
                 .checked_mul(PAGE_SIZE)
                 .ok_or(MemoryMapError::AddressOverflow)?;
             let region = MemoryRegion {
@@ -113,16 +114,17 @@ impl MemoryMapSnapshot {
                 kind: classify(descriptor.ty),
                 attributes: descriptor.att.bits(),
             };
-            let end = region.physical_end().ok_or(MemoryMapError::AddressOverflow)?;
+            let end = region
+                .physical_end()
+                .ok_or(MemoryMapError::AddressOverflow)?;
 
             // UEFI maps should describe disjoint physical ranges. Reject
             // malformed overlaps rather than silently merging ownership.
             for prior in snapshot.regions[..snapshot.count].iter().flatten() {
-                let prior_end = prior.physical_end()
+                let prior_end = prior
+                    .physical_end()
                     .ok_or(MemoryMapError::AddressOverflow)?;
-                if region.physical_start < prior_end
-                    && prior.physical_start < end
-                {
+                if region.physical_start < prior_end && prior.physical_start < end {
                     return Err(MemoryMapError::OverlappingDescriptors);
                 }
             }
@@ -148,8 +150,12 @@ impl MemoryMapSnapshot {
         Ok(snapshot)
     }
 
-    pub const fn len(&self) -> usize { self.count }
-    pub const fn is_empty(&self) -> bool { self.count == 0 }
+    pub const fn len(&self) -> usize {
+        self.count
+    }
+    pub const fn is_empty(&self) -> bool {
+        self.count == 0
+    }
 
     pub fn region(&self, index: usize) -> Option<MemoryRegion> {
         self.regions.get(index).copied().flatten()
@@ -161,49 +167,74 @@ impl MemoryMapSnapshot {
     /// descriptor. It intentionally returns the descriptor extent rather than
     /// guessing a smaller stack bound that firmware does not expose.
     pub fn region_containing(&self, address: u64) -> Option<MemoryRegion> {
-        self.regions[..self.count].iter().flatten().copied().find(|region| {
-            region.physical_end().is_some_and(|end| {
-                address >= region.physical_start && address < end
+        self.regions[..self.count]
+            .iter()
+            .flatten()
+            .copied()
+            .find(|region| {
+                region
+                    .physical_end()
+                    .is_some_and(|end| address >= region.physical_start && address < end)
             })
-        })
     }
 
     /// Returns true only for ranges wholly covered by a single conventional
     /// descriptor. This is not a reservation check; callers must subtract
     /// every loader-owned resource before allocating from the range.
     pub fn is_conventional_range(&self, start: u64, length: u64) -> bool {
-        if length == 0 || start % PAGE_SIZE != 0 || length % PAGE_SIZE != 0 {
+        if length == 0 || !start.is_multiple_of(PAGE_SIZE) || !length.is_multiple_of(PAGE_SIZE) {
             return false;
         }
-        let Some(end) = start.checked_add(length) else { return false };
+        let Some(end) = start.checked_add(length) else {
+            return false;
+        };
         self.regions[..self.count].iter().flatten().any(|region| {
             region.kind == MemoryRegionKind::Conventional
                 && start >= region.physical_start
-                && region.physical_end().is_some_and(|region_end| end <= region_end)
+                && region
+                    .physical_end()
+                    .is_some_and(|region_end| end <= region_end)
         })
     }
 }
 
 fn classify(ty: MemoryType) -> MemoryRegionKind {
-    if ty == MemoryType::RESERVED { MemoryRegionKind::Reserved }
-    else if ty == MemoryType::LOADER_CODE { MemoryRegionKind::LoaderCode }
-    else if ty == MemoryType::LOADER_DATA { MemoryRegionKind::LoaderData }
-    else if ty == MemoryType::BOOT_SERVICES_CODE { MemoryRegionKind::BootServicesCode }
-    else if ty == MemoryType::BOOT_SERVICES_DATA { MemoryRegionKind::BootServicesData }
-    else if ty == MemoryType::RUNTIME_SERVICES_CODE { MemoryRegionKind::RuntimeServicesCode }
-    else if ty == MemoryType::RUNTIME_SERVICES_DATA { MemoryRegionKind::RuntimeServicesData }
-    else if ty == MemoryType::CONVENTIONAL { MemoryRegionKind::Conventional }
-    else if ty == MemoryType::UNUSABLE { MemoryRegionKind::Unusable }
-    else if ty == MemoryType::ACPI_RECLAIM { MemoryRegionKind::AcpiReclaim }
-    else if ty == MemoryType::ACPI_NON_VOLATILE { MemoryRegionKind::AcpiNvs }
-    else if ty == MemoryType::MMIO { MemoryRegionKind::Mmio }
-    else if ty == MemoryType::MMIO_PORT_SPACE { MemoryRegionKind::MmioPortSpace }
-    else if ty == MemoryType::PAL_CODE { MemoryRegionKind::PalCode }
-    else if ty == MemoryType::PERSISTENT_MEMORY { MemoryRegionKind::Persistent }
-    else if ty == MemoryType::UNACCEPTED { MemoryRegionKind::Unaccepted }
-    else { MemoryRegionKind::Reserved }
+    if ty == MemoryType::RESERVED {
+        MemoryRegionKind::Reserved
+    } else if ty == MemoryType::LOADER_CODE {
+        MemoryRegionKind::LoaderCode
+    } else if ty == MemoryType::LOADER_DATA {
+        MemoryRegionKind::LoaderData
+    } else if ty == MemoryType::BOOT_SERVICES_CODE {
+        MemoryRegionKind::BootServicesCode
+    } else if ty == MemoryType::BOOT_SERVICES_DATA {
+        MemoryRegionKind::BootServicesData
+    } else if ty == MemoryType::RUNTIME_SERVICES_CODE {
+        MemoryRegionKind::RuntimeServicesCode
+    } else if ty == MemoryType::RUNTIME_SERVICES_DATA {
+        MemoryRegionKind::RuntimeServicesData
+    } else if ty == MemoryType::CONVENTIONAL {
+        MemoryRegionKind::Conventional
+    } else if ty == MemoryType::UNUSABLE {
+        MemoryRegionKind::Unusable
+    } else if ty == MemoryType::ACPI_RECLAIM {
+        MemoryRegionKind::AcpiReclaim
+    } else if ty == MemoryType::ACPI_NON_VOLATILE {
+        MemoryRegionKind::AcpiNvs
+    } else if ty == MemoryType::MMIO {
+        MemoryRegionKind::Mmio
+    } else if ty == MemoryType::MMIO_PORT_SPACE {
+        MemoryRegionKind::MmioPortSpace
+    } else if ty == MemoryType::PAL_CODE {
+        MemoryRegionKind::PalCode
+    } else if ty == MemoryType::PERSISTENT_MEMORY {
+        MemoryRegionKind::Persistent
+    } else if ty == MemoryType::UNACCEPTED {
+        MemoryRegionKind::Unaccepted
+    } else {
+        MemoryRegionKind::Reserved
+    }
 }
-
 
 #[cfg(test)]
 mod tests {
@@ -212,7 +243,12 @@ mod tests {
     fn snapshot_with(region: MemoryRegion) -> MemoryMapSnapshot {
         let mut regions = [None; MAX_MEMORY_REGIONS];
         regions[0] = Some(region);
-        MemoryMapSnapshot { regions, count: 1, descriptor_size: 40, descriptor_version: 1 }
+        MemoryMapSnapshot {
+            regions,
+            count: 1,
+            descriptor_size: 40,
+            descriptor_version: 1,
+        }
     }
 
     #[test]
@@ -230,7 +266,12 @@ mod tests {
 
     #[test]
     fn conventional_range_requires_full_single_descriptor_coverage() {
-        let map = snapshot_with(MemoryRegion { physical_start: 0x10_0000, length: 0x20_000, kind: MemoryRegionKind::Conventional, attributes: 0 });
+        let map = snapshot_with(MemoryRegion {
+            physical_start: 0x10_0000,
+            length: 0x20_000,
+            kind: MemoryRegionKind::Conventional,
+            attributes: 0,
+        });
         assert!(map.is_conventional_range(0x10_1000, 0x2000));
         assert!(!map.is_conventional_range(0x0f_f000, 0x2000));
         assert!(!map.is_conventional_range(0x10_1000, 0));
@@ -239,12 +280,23 @@ mod tests {
 
     #[test]
     fn loader_and_boot_services_memory_are_not_conventional() {
-        for kind in [MemoryRegionKind::LoaderCode, MemoryRegionKind::LoaderData, MemoryRegionKind::BootServicesCode, MemoryRegionKind::BootServicesData, MemoryRegionKind::RuntimeServicesData, MemoryRegionKind::Mmio] {
-            let map = snapshot_with(MemoryRegion { physical_start: 0x20_0000, length: 0x1000, kind, attributes: 0 });
+        for kind in [
+            MemoryRegionKind::LoaderCode,
+            MemoryRegionKind::LoaderData,
+            MemoryRegionKind::BootServicesCode,
+            MemoryRegionKind::BootServicesData,
+            MemoryRegionKind::RuntimeServicesData,
+            MemoryRegionKind::Mmio,
+        ] {
+            let map = snapshot_with(MemoryRegion {
+                physical_start: 0x20_0000,
+                length: 0x1000,
+                kind,
+                attributes: 0,
+            });
             assert!(!map.is_conventional_range(0x20_0000, 0x1000));
         }
     }
-
 
     #[test]
     fn preserves_raw_firmware_memory_attributes() {
@@ -263,11 +315,15 @@ mod tests {
 
     #[test]
     fn range_end_overflow_is_rejected() {
-        let map = snapshot_with(MemoryRegion { physical_start: 0xffff_ffff_ffff_f000, length: 0x2000, kind: MemoryRegionKind::Conventional, attributes: 0 });
+        let map = snapshot_with(MemoryRegion {
+            physical_start: 0xffff_ffff_ffff_f000,
+            length: 0x2000,
+            kind: MemoryRegionKind::Conventional,
+            attributes: 0,
+        });
         assert!(!map.is_conventional_range(0xffff_ffff_ffff_f000, 0x2000));
     }
 }
-
 
 pub const MAX_TRANSITION_RESERVATIONS: usize = 64;
 
@@ -336,21 +392,31 @@ impl TransitionMemoryPlan {
         if length == 0 {
             return Err(TransitionPlanError::ZeroLength);
         }
-        if physical_start % PAGE_SIZE != 0 || length % PAGE_SIZE != 0 {
+        if !physical_start.is_multiple_of(PAGE_SIZE) || !length.is_multiple_of(PAGE_SIZE) {
             return Err(TransitionPlanError::UnalignedRange);
         }
-        let end = physical_start.checked_add(length)
+        let end = physical_start
+            .checked_add(length)
             .ok_or(TransitionPlanError::AddressOverflow)?;
 
         let owned_by_loader = map.regions[..map.count].iter().flatten().any(|region| {
-            matches!(region.kind, MemoryRegionKind::LoaderCode | MemoryRegionKind::LoaderData | MemoryRegionKind::BootServicesCode | MemoryRegionKind::BootServicesData)
-                && physical_start >= region.physical_start
-                && region.physical_end().is_some_and(|region_end| end <= region_end)
+            matches!(
+                region.kind,
+                MemoryRegionKind::LoaderCode
+                    | MemoryRegionKind::LoaderData
+                    | MemoryRegionKind::BootServicesCode
+                    | MemoryRegionKind::BootServicesData
+            ) && physical_start >= region.physical_start
+                && region
+                    .physical_end()
+                    .is_some_and(|region_end| end <= region_end)
         });
         if !owned_by_loader {
             let in_map = map.regions[..map.count].iter().flatten().any(|region| {
                 physical_start >= region.physical_start
-                    && region.physical_end().is_some_and(|region_end| end <= region_end)
+                    && region
+                        .physical_end()
+                        .is_some_and(|region_end| end <= region_end)
             });
             return Err(if in_map {
                 TransitionPlanError::NotLoaderOwned
@@ -363,7 +429,9 @@ impl TransitionMemoryPlan {
             return Err(TransitionPlanError::TooManyReservations);
         }
         for previous in self.reservations[..self.count].iter().flatten() {
-            let previous_end = previous.physical_start.checked_add(previous.length)
+            let previous_end = previous
+                .physical_start
+                .checked_add(previous.length)
                 .ok_or(TransitionPlanError::AddressOverflow)?;
             if physical_start < previous_end && previous.physical_start < end {
                 return Err(TransitionPlanError::OverlappingReservations);
@@ -379,8 +447,12 @@ impl TransitionMemoryPlan {
         Ok(())
     }
 
-    pub const fn len(&self) -> usize { self.count }
-    pub const fn is_empty(&self) -> bool { self.count == 0 }
+    pub const fn len(&self) -> usize {
+        self.count
+    }
+    pub const fn is_empty(&self) -> bool {
+        self.count == 0
+    }
 
     pub fn reservation(&self, index: usize) -> Option<MemoryReservation> {
         self.reservations.get(index).copied().flatten()
@@ -388,7 +460,9 @@ impl TransitionMemoryPlan {
 }
 
 impl Default for TransitionMemoryPlan {
-    fn default() -> Self { Self::new() }
+    fn default() -> Self {
+        Self::new()
+    }
 }
 
 #[cfg(test)]
@@ -415,8 +489,14 @@ mod transition_plan_tests {
     fn accepts_non_overlapping_loader_owned_reservations() {
         let map = map(MemoryRegionKind::LoaderData);
         let mut plan = TransitionMemoryPlan::new();
-        assert_eq!(plan.reserve(&map, ReservationKind::KernelImage, 0x10_0000, 0x2000), Ok(()));
-        assert_eq!(plan.reserve(&map, ReservationKind::PageTables, 0x10_2000, 0x1000), Ok(()));
+        assert_eq!(
+            plan.reserve(&map, ReservationKind::KernelImage, 0x10_0000, 0x2000),
+            Ok(())
+        );
+        assert_eq!(
+            plan.reserve(&map, ReservationKind::PageTables, 0x10_2000, 0x1000),
+            Ok(())
+        );
         assert_eq!(plan.len(), 2);
     }
 
@@ -424,7 +504,8 @@ mod transition_plan_tests {
     fn rejects_overlapping_reservations() {
         let map = map(MemoryRegionKind::LoaderData);
         let mut plan = TransitionMemoryPlan::new();
-        plan.reserve(&map, ReservationKind::KernelImage, 0x10_0000, 0x3000).unwrap();
+        plan.reserve(&map, ReservationKind::KernelImage, 0x10_0000, 0x3000)
+            .unwrap();
         assert_eq!(
             plan.reserve(&map, ReservationKind::PageTables, 0x10_2000, 0x1000),
             Err(TransitionPlanError::OverlappingReservations),

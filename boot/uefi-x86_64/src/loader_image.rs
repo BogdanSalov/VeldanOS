@@ -5,7 +5,7 @@
 //! ranges. It deliberately rejects non-page-aligned sections and W^X sections:
 //! the transition mapper must never guess permissions for shared pages.
 
-use crate::paging::{PagePermissions, PAGE_SIZE};
+use crate::paging::{PAGE_SIZE, PagePermissions};
 use crate::transition_mapping::{MappingKind, TransitionMappingPlan};
 
 pub const MAX_PE_SECTIONS: usize = 96;
@@ -16,10 +16,20 @@ const IMAGE_SCN_MEM_WRITE: u32 = 0x8000_0000;
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub enum LoaderImageError {
-    NullBase, InvalidImageExtent, InvalidDosHeader, InvalidPeSignature,
-    InvalidOptionalHeader, UnsupportedPeFormat, InvalidSectionCount,
-    InvalidSectionTable, InvalidSectionExtent, UnalignedSection,
-    WritableExecutableSection, TooManyMappings, AddressOverflow, MappingConflict,
+    NullBase,
+    InvalidImageExtent,
+    InvalidDosHeader,
+    InvalidPeSignature,
+    InvalidOptionalHeader,
+    UnsupportedPeFormat,
+    InvalidSectionCount,
+    InvalidSectionTable,
+    InvalidSectionExtent,
+    UnalignedSection,
+    WritableExecutableSection,
+    TooManyMappings,
+    AddressOverflow,
+    MappingConflict,
 }
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
@@ -44,48 +54,64 @@ impl LoaderImageLayout {
     /// # Safety
     /// The supplied image extent must be readable and owned by the executing
     /// UEFI image for the duration of this call.
-    pub unsafe fn parse(image_base: *const u8, image_size: u64)
-        -> Result<Self, LoaderImageError>
-    {
-        if image_base.is_null() { return Err(LoaderImageError::NullBase); }
+    pub unsafe fn parse(image_base: *const u8, image_size: u64) -> Result<Self, LoaderImageError> {
+        if image_base.is_null() {
+            return Err(LoaderImageError::NullBase);
+        }
         if image_size == 0 || image_size > MAX_IMAGE_SIZE || image_size > usize::MAX as u64 {
             return Err(LoaderImageError::InvalidImageExtent);
         }
         let base = image_base as u64;
-        if base % PAGE_SIZE != 0 || base.checked_add(image_size).is_none() {
+        if !base.is_multiple_of(PAGE_SIZE) || base.checked_add(image_size).is_none() {
             return Err(LoaderImageError::InvalidImageExtent);
         }
         // SAFETY: guaranteed by the caller; all reads are bounds-checked.
         let bytes = unsafe { core::slice::from_raw_parts(image_base, image_size as usize) };
-        if read_u16(bytes, 0)? != 0x5a4d { return Err(LoaderImageError::InvalidDosHeader); }
+        if read_u16(bytes, 0)? != 0x5a4d {
+            return Err(LoaderImageError::InvalidDosHeader);
+        }
         let pe_offset = read_u32(bytes, 0x3c)? as usize;
         if read_u32(bytes, pe_offset)? != 0x0000_4550 {
             return Err(LoaderImageError::InvalidPeSignature);
         }
 
-        let coff = pe_offset.checked_add(4).ok_or(LoaderImageError::AddressOverflow)?;
+        let coff = pe_offset
+            .checked_add(4)
+            .ok_or(LoaderImageError::AddressOverflow)?;
         let section_count = read_u16(bytes, coff + 2)? as usize;
         let optional_size = read_u16(bytes, coff + 16)? as usize;
         if section_count == 0 || section_count > MAX_PE_SECTIONS {
             return Err(LoaderImageError::InvalidSectionCount);
         }
-        let optional = coff.checked_add(20).ok_or(LoaderImageError::AddressOverflow)?;
-        let optional_end = optional.checked_add(optional_size)
+        let optional = coff
+            .checked_add(20)
             .ok_or(LoaderImageError::AddressOverflow)?;
-        if optional_end > bytes.len() { return Err(LoaderImageError::InvalidOptionalHeader); }
+        let optional_end = optional
+            .checked_add(optional_size)
+            .ok_or(LoaderImageError::AddressOverflow)?;
+        if optional_end > bytes.len() {
+            return Err(LoaderImageError::InvalidOptionalHeader);
+        }
         if read_u16(bytes, optional)? != 0x20b {
             return Err(LoaderImageError::UnsupportedPeFormat);
         }
         let size_of_image = read_u32(bytes, optional + 56)? as u64;
         let size_of_headers = read_u32(bytes, optional + 60)? as u64;
-        if size_of_image == 0 || size_of_image > image_size
-            || size_of_headers == 0 || size_of_headers > size_of_image {
+        if size_of_image == 0
+            || size_of_image > image_size
+            || size_of_headers == 0
+            || size_of_headers > size_of_image
+        {
             return Err(LoaderImageError::InvalidImageExtent);
         }
 
         let section_table = optional_end;
-        let table_bytes = section_count.checked_mul(40).ok_or(LoaderImageError::AddressOverflow)?;
-        let table_end = section_table.checked_add(table_bytes).ok_or(LoaderImageError::AddressOverflow)?;
+        let table_bytes = section_count
+            .checked_mul(40)
+            .ok_or(LoaderImageError::AddressOverflow)?;
+        let table_end = section_table
+            .checked_add(table_bytes)
+            .ok_or(LoaderImageError::AddressOverflow)?;
         if table_end > bytes.len() || table_end as u64 > size_of_headers {
             return Err(LoaderImageError::InvalidSectionTable);
         }
@@ -110,20 +136,31 @@ impl LoaderImageLayout {
             let raw_size = read_u32(bytes, offset + 16)? as u64;
             let characteristics = read_u32(bytes, offset + 36)?;
             let extent = virtual_size.max(raw_size);
-            if extent == 0 { continue; }
-            let end = virtual_address.checked_add(extent).ok_or(LoaderImageError::AddressOverflow)?;
+            if extent == 0 {
+                continue;
+            }
+            let end = virtual_address
+                .checked_add(extent)
+                .ok_or(LoaderImageError::AddressOverflow)?;
             if virtual_address == 0 || end > size_of_image {
                 return Err(LoaderImageError::InvalidSectionExtent);
             }
-            if virtual_address % PAGE_SIZE != 0 { return Err(LoaderImageError::UnalignedSection); }
+            if !virtual_address.is_multiple_of(PAGE_SIZE) {
+                return Err(LoaderImageError::UnalignedSection);
+            }
             let length = align_up(extent)?;
-            if virtual_address.checked_add(length).is_none_or(|v| v > size_of_image) {
+            if virtual_address
+                .checked_add(length)
+                .is_none_or(|v| v > size_of_image)
+            {
                 return Err(LoaderImageError::InvalidSectionExtent);
             }
             let executable = characteristics & IMAGE_SCN_MEM_EXECUTE != 0;
             let writable = characteristics & IMAGE_SCN_MEM_WRITE != 0;
             let _readable = characteristics & IMAGE_SCN_MEM_READ != 0;
-            if executable && writable { return Err(LoaderImageError::WritableExecutableSection); }
+            if executable && writable {
+                return Err(LoaderImageError::WritableExecutableSection);
+            }
             let (permissions, kind) = if executable {
                 (PagePermissions::READ_EXECUTE, MappingKind::LoaderCode)
             } else if writable {
@@ -131,18 +168,31 @@ impl LoaderImageLayout {
             } else {
                 (PagePermissions::READ_ONLY, MappingKind::LoaderData)
             };
-            let start = base.checked_add(virtual_address).ok_or(LoaderImageError::AddressOverflow)?;
-            layout.push(LoaderImageSection { virtual_start: start, length, permissions, kind })?;
+            let start = base
+                .checked_add(virtual_address)
+                .ok_or(LoaderImageError::AddressOverflow)?;
+            layout.push(LoaderImageSection {
+                virtual_start: start,
+                length,
+                permissions,
+                kind,
+            })?;
         }
         Ok(layout)
     }
 
     fn push(&mut self, section: LoaderImageSection) -> Result<(), LoaderImageError> {
-        if self.count == self.sections.len() { return Err(LoaderImageError::TooManyMappings); }
-        let end = section.virtual_start.checked_add(section.length)
+        if self.count == self.sections.len() {
+            return Err(LoaderImageError::TooManyMappings);
+        }
+        let end = section
+            .virtual_start
+            .checked_add(section.length)
             .ok_or(LoaderImageError::AddressOverflow)?;
         for prior in self.sections[..self.count].iter().flatten() {
-            let prior_end = prior.virtual_start.checked_add(prior.length)
+            let prior_end = prior
+                .virtual_start
+                .checked_add(prior.length)
                 .ok_or(LoaderImageError::AddressOverflow)?;
             if section.virtual_start < prior_end && prior.virtual_start < end {
                 return Err(LoaderImageError::MappingConflict);
@@ -153,34 +203,56 @@ impl LoaderImageLayout {
         Ok(())
     }
 
-    pub const fn len(&self) -> usize { self.count }
+    pub const fn len(&self) -> usize {
+        self.count
+    }
+    pub const fn is_empty(&self) -> bool {
+        self.count == 0
+    }
+
     pub fn section(&self, index: usize) -> Option<LoaderImageSection> {
         self.sections.get(index).copied().flatten()
     }
 
-    pub fn add_to_transition_plan(&self, plan: &mut TransitionMappingPlan)
-        -> Result<(), LoaderImageError>
-    {
+    pub fn add_to_transition_plan(
+        &self,
+        plan: &mut TransitionMappingPlan,
+    ) -> Result<(), LoaderImageError> {
         for section in self.sections[..self.count].iter().flatten() {
-            plan.add_identity(section.virtual_start, section.length, section.permissions, section.kind)
-                .map_err(|_| LoaderImageError::MappingConflict)?;
+            plan.add_identity(
+                section.virtual_start,
+                section.length,
+                section.permissions,
+                section.kind,
+            )
+            .map_err(|_| LoaderImageError::MappingConflict)?;
         }
         Ok(())
     }
 }
 
 fn align_up(value: u64) -> Result<u64, LoaderImageError> {
-    value.checked_add(PAGE_SIZE - 1).map(|v| v & !(PAGE_SIZE - 1))
+    value
+        .checked_add(PAGE_SIZE - 1)
+        .map(|v| v & !(PAGE_SIZE - 1))
         .ok_or(LoaderImageError::AddressOverflow)
 }
 fn read_u16(bytes: &[u8], offset: usize) -> Result<u16, LoaderImageError> {
-    let end = offset.checked_add(2).ok_or(LoaderImageError::AddressOverflow)?;
-    let data = bytes.get(offset..end).ok_or(LoaderImageError::InvalidOptionalHeader)?;
+    let end = offset
+        .checked_add(2)
+        .ok_or(LoaderImageError::AddressOverflow)?;
+    let data = bytes
+        .get(offset..end)
+        .ok_or(LoaderImageError::InvalidOptionalHeader)?;
     Ok(u16::from_le_bytes([data[0], data[1]]))
 }
 fn read_u32(bytes: &[u8], offset: usize) -> Result<u32, LoaderImageError> {
-    let end = offset.checked_add(4).ok_or(LoaderImageError::AddressOverflow)?;
-    let data = bytes.get(offset..end).ok_or(LoaderImageError::InvalidOptionalHeader)?;
+    let end = offset
+        .checked_add(4)
+        .ok_or(LoaderImageError::AddressOverflow)?;
+    let data = bytes
+        .get(offset..end)
+        .ok_or(LoaderImageError::InvalidOptionalHeader)?;
     Ok(u32::from_le_bytes([data[0], data[1], data[2], data[3]]))
 }
 
@@ -217,20 +289,33 @@ mod tests {
     #[test]
     fn parses_headers_and_rx_rw_sections() {
         let image = minimal_pe();
-        let layout = unsafe { LoaderImageLayout::parse(image.0.as_ptr(), image.0.len() as u64) }.unwrap();
+        let layout =
+            unsafe { LoaderImageLayout::parse(image.0.as_ptr(), image.0.len() as u64) }.unwrap();
         assert_eq!(layout.len(), 3);
-        assert_eq!(layout.section(0).unwrap().permissions, PagePermissions::READ_ONLY);
-        assert_eq!(layout.section(1).unwrap().permissions, PagePermissions::READ_EXECUTE);
-        assert_eq!(layout.section(2).unwrap().permissions, PagePermissions::READ_WRITE);
+        assert_eq!(
+            layout.section(0).unwrap().permissions,
+            PagePermissions::READ_ONLY
+        );
+        assert_eq!(
+            layout.section(1).unwrap().permissions,
+            PagePermissions::READ_EXECUTE
+        );
+        assert_eq!(
+            layout.section(2).unwrap().permissions,
+            PagePermissions::READ_WRITE
+        );
     }
 
     #[test]
     fn rejects_writable_executable_sections() {
         let mut image = minimal_pe();
         let section_table = 0x84 + 20 + 0xf0;
-        image.0[section_table + 36..section_table + 40].copy_from_slice(&0xe000_0020u32.to_le_bytes());
-        assert_eq!(unsafe { LoaderImageLayout::parse(image.0.as_ptr(), image.0.len() as u64) },
-            Err(LoaderImageError::WritableExecutableSection));
+        image.0[section_table + 36..section_table + 40]
+            .copy_from_slice(&0xe000_0020u32.to_le_bytes());
+        assert_eq!(
+            unsafe { LoaderImageLayout::parse(image.0.as_ptr(), image.0.len() as u64) },
+            Err(LoaderImageError::WritableExecutableSection)
+        );
     }
 
     #[test]
@@ -238,7 +323,9 @@ mod tests {
         let mut image = minimal_pe();
         let section_table = 0x84 + 20 + 0xf0;
         image.0[section_table + 12..section_table + 16].copy_from_slice(&0x1001u32.to_le_bytes());
-        assert_eq!(unsafe { LoaderImageLayout::parse(image.0.as_ptr(), image.0.len() as u64) },
-            Err(LoaderImageError::UnalignedSection));
+        assert_eq!(
+            unsafe { LoaderImageLayout::parse(image.0.as_ptr(), image.0.len() as u64) },
+            Err(LoaderImageError::UnalignedSection)
+        );
     }
 }

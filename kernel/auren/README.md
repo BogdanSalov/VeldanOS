@@ -2,4 +2,4 @@
 
 Auren is the kernel of Veldan OS. The implementation is primarily Rust and is intended to operate without the host operating system's standard library.
 
-This crate is currently a minimal `no_std` scaffold. Kernel subsystems and public interfaces will be introduced through documented design decisions.
+The freestanding x86_64 executable enters through `_start`, checks the initial UBS handoff and CPU state, reports the result on COM1, and halts. Run `make smoke` from the repository root to verify this path in QEMU with OVMF.

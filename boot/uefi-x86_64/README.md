@@ -2,71 +2,15 @@
 
 This crate is the native UEFI application and initial UBS producer for x86_64.
 
-## Current milestone
+## Initial boot path
 
-- Rust `no_std` UEFI application entry point.
-- Bounded kernel-file loading from the filesystem hosting BOOTX64.EFI (64 MiB maximum, regular files only, short-read detection).
-- Bounds-checked ELF64 little-endian / x86_64 program-header parser.
-- Strict relocation-free ELF load planner: bounded PT_LOAD count/span, identity-linked segments, page alignment, no overlapping pages, and W^X enforcement.
-- UEFI physical-page allocation at each linked PT_LOAD address, file-byte copying, and zero-fill of each segment's memory tail; allocations are rollback-safe on errors.
-- `DescriptorTableExtents::for_allocation` now exports checked, non-overlapping GDT/TSS/IDT byte ranges from the actual Rust layout; the UEFI producer uses its checked TSS address rather than repeating an unchecked `offset_of!` addition.
-- The prepared descriptor allocation now places the IDT at an explicitly 16-byte-aligned field boundary (the TSS's 104-byte size otherwise left the following IDT at offset 136, which is misaligned). A layout test guards GDT/TSS/IDT offsets and the one-page size bound.
-- The x86 descriptor-table builder now has a byte-for-byte normalized-profile validator for GDT, TSS, and all 32 IDT gates; the UEFI producer invokes it before retaining the descriptor allocation. This validates the prepared image only: LGDT/LTR/LIDT and live descriptor-state installation remain intentionally unimplemented.
-- EPD/RDR closure now checks the descriptor dependency graph: GDT → TSS, TSS → entry stack plus four distinct non-overlapping canonical IST stacks, and IDT → critical executable handler resources. These graph edges are required to be critical. The validator chooses the most-specific covering RDR so a parent allocation can coexist with typed subrange records.
-- The full EPD/RDR closure now also requires a unique critical read-only RDR range covering the complete immutable handoff root, plus critical readable RDR coverage for the x86 GDT and IDT extents. Stack, descriptor-table, and root-storage ownership/lifetime constraints are checked explicitly.
-- KAD now has a bounded untrusted-wire validator for canonical segment/source-copy arrays, reserved bytes, entry-segment membership, and checked extents; EPD cross-validation invokes it before accepting KAD entry metadata.
-- x86_64 EPD validation accepts both registered four-level bare-metal and guest profile layouts, including LA57/57-bit canonical-address rules for the five-level mode; the current UEFI producer still deliberately builds four-level tables only.
-- The full CHP gate now correlates EPD with KAD and resolves stack, translation-table, and KAD segment backing IDs against critical RDR MEMORY resources, including extent and access checks. Placeholder EPD/KAD records are intentionally rejected by the full gate; this does not yet assemble a producer-side complete CHP stream.
-- Critical UBS 1.0 Entry Profile Descriptor (EPD) encoder for the common 136-byte contract, mandatory architecture block, and bounded sorted translation-resource ID array. It checks local stack, address-space, and translation invariants; cross-record resource authority and first-instruction machine-state correlation remain pending.\n- Critical UBS 1.0 Kernel Artifact Descriptor (KAD) encoder with bounded segment/source-copy arrays, checked extents, canonical ordering, representation invariants, entry-point-to-executable-segment correlation, and non-overlapping runtime/logical ranges. Cross-record RDR authority and actual-entry correlation remain separate validation obligations.
-- Critical UBS 1.0 Boot Context (BCR) and Boot Processor Identity (BPIR) encoders with strict enum, provenance, namespace, width, scope, and selected-coverage validation; both emit exact mandatory record framing and zero reserved fields. These are producer primitives, not yet wired into the live handoff path.
-- Common UBS record framing encoder: exact 24-byte little-endian headers, reserved-zero enforcement, bounded record-stream assembly, unique instance IDs, checked payload sizes, zero inter-record alignment, and no trailing padding after the final record. A 72-byte ABI 1.0 root-header encoder now checks and emits the root framing and profile/architecture identity tuple. These are framing primitives only; they do not yet claim that complete mandatory CHP record payloads or a conformant root are emitted.
-- Exact 128-byte x86_64 EPD architecture-state wire type with compile-time size, alignment, and field-offset assertions; a strict encoder now derives CR0/CR3/CR4/EFER/RFLAGS, descriptor-table registers, selectors, PAT, and NX/SMEP/SMAP/PCID state from a machine snapshot while requiring explicit platform metadata for MTRR and NMI routing. The initial validator enforces the four-level CPL0 baseline (including CR0.WP, CR4.PAE/MCE, EFER.LME/LMA/NXE, and RFLAGS=0x2).
-- Standalone four-level x86_64 page-table builder: 4 KiB leaves, explicit writable/executable permissions, NX enforcement, canonical-address and physical-range checks, overlap rejection, and caller-provided page-table arena.
-- Versioned x86_64 entry ABI baseline documented in `docs/specifications/ubs/x86_64-entry-abi.md`.
-- Allocation-free GDT/TSS/IDT data builder with 16-byte-aligned TSS and IDT storage.
-- Bounded in-memory PE32+ parser for the executing UEFI image, deriving page-granular RX/RO/RW identity mappings from section characteristics; malformed, unaligned, overlapping, and W^X sections are rejected.
-- Bounded transition mapping inventory sized for the maximum supported PE section and ELF PT_LOAD counts, plus transition stacks and descriptor tables (256 entries).
-- Fixed-point page-table arena sizing that includes the arena's own identity mapping; the UEFI entry path allocates, reserves, and populates a four-level hierarchy without activating CR3. The builder now reports the exact CR3 root, used table-page count, and arena capacity separately; the complete allocation remains reserved while the exact used extent is available for later resource description. Kernel PT_LOAD allocations and generic page allocations now expose explicit non-freeing retained ownership handles for the post-ExitBootServices phase; the current entry path does not invoke that transfer yet.
-- Observational x86_64 machine-state snapshot for CR0/2/3/4, EFER, RFLAGS, GDTR/IDTR, segment/TR/LDTR selectors, PAT, FS/GS bases, and debug registers; decoded helpers expose paging, WP, LMA, NXE, and LA57 state. Capture is explicitly a snapshot of the current loader context, not proof of the eventual kernel-entry state.
-- Read-only CPU paging checks: long-mode paging must already be active, CR4.LA57 must be clear for the four-level builder, NX must be supported and EFER.NXE already enabled, and every mapped physical extent must fit the CPUID-reported physical-address width. Active AMD SME and Intel TME are rejected until a platform address/memory-type binding exists. The loader does not modify EFER, CR4, or CR3.
-- UEFI Loaded Image protocol integration that inventories and reserves the loader image sections in the transition plan.
-- Active firmware RSP discovery against the captured UEFI memory map; the complete containing BootServicesData descriptor is retained and mapped RW because UEFI does not publish exact stack bounds.
-- Thirty-two COFF-compatible terminal assembly exception stubs, with vector-ordered handler-address export.
+The loader reads `\EFI\VeldanOS\AUREN.ELF` from the same filesystem as `BOOTX64.EFI`. It accepts a fixed-address ELF64 `ET_EXEC`, reserves and initializes each load segment, and creates four-level page tables with explicit read, write, and execute permissions.
 
-The firmware entry point locates and reads `\\EFI\\VeldanOS\\AUREN.ELF` from the same filesystem as BOOTX64.EFI, validates its ELF64 headers and program headers, then builds a strict load plan. The first policy accepts only ET_EXEC with identity-linked PT_LOAD segments; ET_DYN, PT_INTERP, PT_DYNAMIC, writable-executable segments, unaligned segments, and overlapping page ranges are rejected.
+The loader reserves and describes the root handoff buffer, entry and exception stacks, descriptor tables, handlers, kernel image, active paging structures, and unreserved conventional RAM. It encodes and checks BCR, BPIR, MRID, EPD, KAD, and RDR records. The initial kernel uses no required boot modules or retained ELF copy. After `ExitBootServices`, the loader regenerates the handoff from the final map, checks the records, installs its CPU state, and jumps to Auren.
 
-The entry point now attempts physical placement: it requests each PT_LOAD page range at its linked physical address using UEFI AllocatePages, copies file bytes, and zero-fills the remainder. If placement succeeds it still returns EFI_UNSUPPORTED, and the temporary allocations are freed on return. This is deliberate until page-table mappings, CHP handoff construction, ExitBootServices, and the final x86_64 transition are complete. The loader must not report success until all of those steps are complete.
+Run `make smoke` from the repository root to test the complete path in QEMU/OVMF. See [Build and run](../../docs/development/build-and-run.md) for the environment and supported configuration. The remaining work includes physical hardware validation, optional boot modules, resource reclamation, and independent ABI conformance tests.
 
-## Build and test image
-
-The repository-level automation is described in [Build and run](../../docs/development/build-and-run.md). The standalone paging primitive and its safety boundaries are documented in [x86_64 page tables](../../docs/development/x86_64-page-tables.md). In short:
-
-```sh
-make build
-AUREN_ELF=path/to/AUREN.ELF make image
-make run
-```
-
-Cargo's incremental compilation is used automatically. The image target requires an actual linked Auren ELF; the current kernel crate is still a library scaffold and cannot yet provide it.
-
-## Implementation sequence
-
-1. Complete independent review and conformance evidence for the versioned x86_64 entry ABI supplement.
-2. ~~Add UEFI filesystem discovery and bounded kernel-file loading.~~
-3. ~~Add bounded ELF load planning and W^X validation.~~
-4. ~~Add physical segment placement and zero-fill for identity-linked ET_EXEC images.~~
-5. ~~Add a standalone four-level page-table construction primitive.~~
-6. ~~Add normalized GDT/TSS/IDT data construction and terminal assembly exception stubs.~~
-7. ~~Discover and inventory the executing UEFI PE image, and add its section mappings and reservations to the transition plan.~~
-8. ~~Add observational capture of the current x86_64 machine state.~~
-9. Complete inventory of the active firmware stack, firmware/system-table dependencies, page-table arena, and final handoff buffers; integrate page-table mappings only after the full transition-resource plan is closed.
-10. Add a formally specified relocation policy.
-11. Discover UEFI memory state and preserve loader allocations; GOP/framebuffer remains optional under the base profile.
-12. Build and validate all seven mandatory CHP record types and root framing.
-13. Obtain the final UEFI memory map and call ExitBootServices.
-14. Establish exact x86_64 entry state and transfer control to Auren.
-15. Add QEMU/OVMF integration and malformed-input tests.
-
+The implementation notes below describe the development of the individual UBS primitives.
 
 ### UBS Resource Description Record encoder
 

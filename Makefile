@@ -1,4 +1,4 @@
-.PHONY: all build image run clean
+.PHONY: all build image run smoke clean
 
 all:
 	bash scripts/veldan.sh all
@@ -11,6 +11,9 @@ image:
 
 run:
 	bash scripts/veldan.sh run
+
+smoke:
+	bash scripts/veldan.sh smoke
 
 clean:
 	bash scripts/veldan.sh clean
