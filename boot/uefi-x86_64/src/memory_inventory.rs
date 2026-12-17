@@ -1,8 +1,9 @@
 //! Bounded, lossless splitting of firmware memory descriptors around live reservations.
 //!
-//! This is an intermediate inventory, not an RDR producer. It preserves raw
-//! firmware attributes and does not infer ownership, access rights, cache policy,
-//! or post-ExitBootServices reclamation.
+//! This is an intermediate inventory, not an RDR producer. The base entries
+//! preserve raw firmware attributes and do not infer ownership, access rights,
+//! or post-ExitBootServices reclamation. An optional bounded stream derives
+//! effective x86 cache-policy segments from a validated PAT/MTRR snapshot.
 
 use crate::paging::{EffectiveCachePolicySegments, MtrrSnapshot, EffectiveCachePolicySegment};
 use crate::memory_map::{
