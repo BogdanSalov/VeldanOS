@@ -679,6 +679,7 @@ pub enum PagingError {
     MappingConflict,
     OutOfPageTableMemory,
     InvalidPageTableEntry,
+    CachePolicyUnavailable,
 }
 
 /// Exact physical extent consumed by a completed page-table hierarchy.
