@@ -441,7 +441,7 @@ mod tests{
     flags:1,instance_id:23,record:&kad[..kad_len]},1,1,0x0001_0001,1,0),Ok(()));
   kad[72..80].copy_from_slice(&0xdead_beefu64.to_le_bytes());
   let kad_view=super::super::record::RecordView{type_id:6,schema_major:1,schema_minor:0,
-   flags:1,instance_id:23,record:&kad};
+   flags:1,instance_id:23,record:&kad[..kad_len]};
   assert_eq!(validate_record_against_kad(epd_view,kad_view,1,1,0x0001_0001,1,0),Err(EpdError::InvalidIdentity));
  }
  #[test]fn rejects_stack_overflow_and_unaligned_pointer(){
