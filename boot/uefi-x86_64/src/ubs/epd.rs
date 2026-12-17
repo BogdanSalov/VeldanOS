@@ -155,11 +155,14 @@ fn validate(e:&EntryProfileDescriptor<'_>)->Result<(),EpdError>{
   // Initial x86_64 baseline profile: long mode, CPL0, little endian,
   // four/five-level paging represented by the common translation fields.
   if !matches!(e.entry_profile_id,0x0001_0001|0x0001_0002)
-   ||e.execution_mode!=1||e.privilege_level!=0||e.endianness!=1
+   ||e.execution_mode!=1||e.privilege_level!=0||e.security_state!=1||e.endianness!=1
+   ||e.interrupt_state!=1||e.exception_state!=1||e.cache_state!=1
+   ||!(1..=2).contains(&e.coherency_state)||e.fp_state!=1||e.vector_state!=1
    ||e.root_address_space_id!=3
    ||e.translation_state!=2||!matches!(e.translation_regime_id,1|2)
    ||e.translation_root_address_space_id!=(if e.entry_profile_id==0x0001_0001{1}else{2})||e.translation_granule_id!=1
    ||e.architecture_state[74..76]!=if e.translation_regime_id==1{[1,0]}else{[2,0]}
+   ||e.architecture_state[98..128].iter().any(|v|*v!=0)
    ||e.address_width_bits!=if e.translation_regime_id==1{48}else{57}{
    return Err(EpdError::InvalidArchitectureBlock);
   }
