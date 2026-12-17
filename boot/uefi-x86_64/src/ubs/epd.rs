@@ -245,13 +245,13 @@ pub fn validate_record_against_kad(
   let rflags=r64(a,32);let phys=a[76];let linear=a[77];
   let mode=r16(a,74);
   let required_cr0=(1u64<<0)|(1<<1)|(1<<4)|(1<<5)|(1<<16)|(1<<31);
-  let physical_mask=(1u64<<phys)-1;
+  if phys<32||phys>52{return Err(EpdError::InvalidArchitectureBlock);}\n  let physical_mask=(1u64<<phys)-1;
   let decoded_cr3=cr3&physical_mask&!0xfff;
   if cr0&required_cr0!=required_cr0||cr0&((1<<2)|(1<<3)|(1<<18)|(1<<29)|(1<<30))!=0
    ||cr4&(1<<5)==0||cr4&(1<<6)==0||cr4&(1<<12)!=0
    ||cr4&((1<<22)|(1<<23)|(1<<24))!=0
    ||efer&(1<<8)==0||efer&(1<<10)==0||efer&(1<<11)==0||efer&1!=0||rflags!=2
-   ||phys<32||phys>52||linear!=48||!matches!(mode,1|2)
+   ||linear!=48||!matches!(mode,1|2)
    ||(mode==1)!=(r16(b,48)==1)||((cr4&(1<<12)!=0)!=(mode==2))
    ||cr3&!physical_mask!=0||cr3&0xfe7!=0||decoded_cr3!=r64(b,124)
    ||r16(a,78)!=(if efer&(1<<11)!=0{2}else{1})
