@@ -86,8 +86,13 @@ fn read_msr(index: u32) -> u64 {
 }
 
 /// Reads the active IA32_PAT value without modifying processor state.
-pub fn read_pat_msr() -> u64 {
-    read_msr(0x277)
+pub fn read_pat_msr() -> Option<u64> {
+    // IA32_PAT is only safe to read when CPUID.01H:EDX.PAT is advertised.
+    let maximum = unsafe { core::arch::x86_64::__cpuid(0) }.eax;
+    if maximum < 1 { return None; }
+    let features = unsafe { core::arch::x86_64::__cpuid(1) };
+    if features.edx & (1 << 16) == 0 { return None; }
+    Some(read_msr(0x277))
 }
 
 /// Validates all eight PAT entries against the architectural memory-type
@@ -112,7 +117,7 @@ pub const fn validate_pat_msr(value: u64) -> bool {
 
 /// Returns true only when the currently active PAT is valid and PAT[0] is WB.
 pub fn active_pat_is_usable() -> bool {
-    validate_pat_msr(read_pat_msr())
+    read_pat_msr().is_some_and(validate_pat_msr)
 }
 
 pub fn nx_is_enabled() -> bool {
