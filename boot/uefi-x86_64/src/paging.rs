@@ -284,6 +284,17 @@ pub fn read_mtrr_snapshot() -> Option<MtrrSnapshot> {
     Some(snapshot)
 }
 
+/// Returns the MTRR metadata state only after validating the complete active
+/// register snapshot. CPUs without MTRR support retain the explicit state 3.
+pub fn validated_mtrr_state() -> Option<u16> {
+    let maximum = core::arch::x86_64::__cpuid(0).eax;
+    if maximum < 1 { return Some(3); }
+    let features = core::arch::x86_64::__cpuid(1);
+    if features.edx & (1 << 12) == 0 { return Some(3); }
+    let snapshot = read_mtrr_snapshot()?;
+    Some(if snapshot.enabled { 2 } else { 1 })
+}
+
 /// Returns the x86 MTRR state used by the UBS architecture metadata:
 /// 1 = supported but disabled, 2 = enabled, 3 = not exposed by the CPU.
 /// This is only a state observation; it does not calculate per-range effective
