@@ -227,7 +227,7 @@ mod tests {
 
     #[test]
     fn rejects_duplicate_instance_ids_and_payload_size_mismatch() {
-        let mut stream = RecordStream::<128>::new();
+        let mut stream = RecordStream::<256>::new();
         stream.push(header(), &[0; 112]).unwrap();
         assert_eq!(stream.push(header(), &[0; 112]), Err(RecordStreamError::DuplicateInstanceId));
         let bad = RecordHeader { record_size: 137, ..header() };
@@ -257,7 +257,7 @@ mod tests {
         let records: [RecordView<'_>;6] = core::array::from_fn(|i|views[i].unwrap());
         assert_eq!(validate_chp_core_record_set(&records),Err(RecordParseError::NonCriticalMandatoryRecord));
         let mut duplicate = RecordStream::<1024>::new();
-        for (i,type_id) in [1,2,3,4,5,5,6].iter().enumerate() { duplicate.push(RecordHeader { type_id:*type_id, schema_major:1, schema_minor:0, flags:1, record_size:24, instance_id:i as u32+1 },&[]).unwrap(); }
+        for (i,type_id) in [1,2,3,4,5,1,6].iter().enumerate() { duplicate.push(RecordHeader { type_id:*type_id, schema_major:1, schema_minor:0, flags:1, record_size:24, instance_id:i as u32+1 },&[]).unwrap(); }
         parse_record_stream(duplicate.as_bytes(),7,&mut views).unwrap();
         let records: [RecordView<'_>;7] = core::array::from_fn(|i|views[i].unwrap());
         assert_eq!(validate_chp_core_record_set(&records),Err(RecordParseError::DuplicateMandatoryRecord));
