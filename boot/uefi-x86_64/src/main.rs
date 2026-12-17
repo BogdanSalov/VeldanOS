@@ -18,7 +18,7 @@ use veldan_uefi_x86_64::{
     kernel_file::{load_kernel, KERNEL_PATH},
     memory_map::{MemoryMapSnapshot, ReservationKind, TransitionMemoryPlan},
     memory_inventory::MemoryInventory,
-    descriptor_tables::{EarlyDescriptorTables, StackRange},
+    descriptor_tables::{DescriptorTableExtents, EarlyDescriptorTables, StackRange},
     exception_handlers,
     transition_resources::PageAllocation,
     paging::{PagePermissions, PageTableBuilder},
@@ -89,8 +89,11 @@ fn main() -> Status {
         Err(_) => return Status::OUT_OF_RESOURCES,
     };
     let descriptor_base = descriptor_allocation.physical_start();
-    let tss_address = descriptor_base
-        + core::mem::offset_of!(EarlyDescriptorTables, tss) as u64;
+    let descriptor_extents = match DescriptorTableExtents::for_allocation(descriptor_base) {
+        Some(extents) => extents,
+        None => return Status::LOAD_ERROR,
+    };
+    let tss_address = descriptor_extents.tss_base;
     let handler_addresses = exception_handlers::handler_addresses();
     let descriptors = match EarlyDescriptorTables::build(
         tss_address,
