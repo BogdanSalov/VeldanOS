@@ -176,7 +176,7 @@ mod tests{
   assert_eq!(&out[160..164],&[3,0,0x0b,0]);assert_eq!(&out[164..168],&[0;4]);
  }
  #[test]fn emits_sorted_source_copy_ids(){
-  let segment=one();let mut k=sample(&[segment]);k.source_copies=&[4,9];
+  let segment=one();let segments=[segment];let copies=[4,9];let mut k=sample(&segments);k.source_copies=&copies;
   let mut out=[0u8;256];assert_eq!(k.encode(&mut out),Ok(184));
   assert_eq!(&out[96..100],&[2,0,8,0]);assert_eq!(&out[104..112],&168u64.to_le_bytes());
   assert_eq!(&out[168..184],&[4,0,0,0,0,0,0,0,9,0,0,0,0,0,0,0]);
