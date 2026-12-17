@@ -316,51 +316,64 @@ impl MemoryInventory {
         }
         let mut offset = 0usize;
         let mut count = 0usize;
-        for segment in self.cache_policy_segments(snapshot, pat_msr, pat_index) {
-            let segment = segment?;
-            if !segment.allocator_candidate || segment.region.kind != MemoryRegionKind::Conventional {
+        // Filter before touching MTRR state: device, firmware, and special
+        // descriptors are not candidates for this intentionally narrow producer.
+        for entry_index in 0..self.count {
+            let entry = self.entry(entry_index).ok_or(MemoryInventoryError::PartitionMismatch)?;
+            if !entry.allocator_candidate || entry.region.kind != MemoryRegionKind::Conventional {
                 continue;
             }
-            let instance_id = first_instance_id.checked_add(count as u32)
-                .ok_or(MemoryInventoryError::CapacityExceeded)?;
-            let resource_id = first_resource_id.checked_add(count as u64)
-                .ok_or(MemoryInventoryError::CapacityExceeded)?;
-            let mut attributes = [0u8; 16];
-            crate::ubs::rdr::encode_x86_cache_policy_attribute(
-                segment.effective_memory_type, &mut attributes,
-            ).map_err(|_| MemoryInventoryError::CachePolicyUnavailable)?;
-            let resource = crate::ubs::rdr::ResourceDescription {
-                instance_id,
-                critical: true,
-                resource_id,
-                resource_kind: 1, // MEMORY
-                locator_kind: 1, // ADDRESS_RANGE
-                address_space_id: 1, // SYSTEM_PHYSICAL
-                unit_id: 1, // BYTE
-                locator_base: segment.region.physical_start,
-                locator_length: segment.region.length,
-                classification: CLASS_USABLE_RAM,
-                ownership_state: 2, // TRANSFERRED_TO_KERNEL
-                access_flags: 0x1b, // READ | WRITE | MAP | ALLOCATE
-                sharing_policy: 0, // EXCLUSIVE
-                lifetime_class: 2, // KERNEL_LIFETIME
-                release_event: 0,
-                owner_kind: 5, // KERNEL; owner_id 0 = current CHP consumer
-                owner_id: 0,
-                consumer_scope_id: 0,
-                resource_flags: 1, // CONTIGUOUS
-                alignment: crate::memory_map::PAGE_SIZE,
-                granularity: crate::memory_map::PAGE_SIZE,
-                attributes: &attributes,
-                relationships: &[],
-            };
-            crate::ubs::rdr::validate_coverage(&resource, coverage)
-                .map_err(|_| MemoryInventoryError::CoverageMismatch)?;
-            let remaining = out.get_mut(offset..).ok_or(MemoryInventoryError::CapacityExceeded)?;
-            let written = resource.encode(remaining)
-                .map_err(|_| MemoryInventoryError::CapacityExceeded)?;
-            offset = offset.checked_add(written).ok_or(MemoryInventoryError::CapacityExceeded)?;
-            count += 1;
+            let segments = EffectiveCachePolicySegments::new(
+                snapshot,
+                entry.region.physical_start,
+                entry.region.length,
+                pat_msr,
+                pat_index,
+            ).ok_or(MemoryInventoryError::CachePolicyUnavailable)?;
+            for segment in segments {
+                let segment = segment.map_err(|_| MemoryInventoryError::CachePolicyUnavailable)?;
+                let ordinal = u32::try_from(count).map_err(|_| MemoryInventoryError::CapacityExceeded)?;
+                let instance_id = first_instance_id.checked_add(ordinal)
+                    .ok_or(MemoryInventoryError::CapacityExceeded)?;
+                let resource_id = first_resource_id.checked_add(count as u64)
+                    .ok_or(MemoryInventoryError::CapacityExceeded)?;
+                let mut attributes = [0u8; 16];
+                crate::ubs::rdr::encode_x86_cache_policy_attribute(
+                    segment.memory_type, &mut attributes,
+                ).map_err(|_| MemoryInventoryError::CachePolicyUnavailable)?;
+                let resource = crate::ubs::rdr::ResourceDescription {
+                    instance_id,
+                    critical: true,
+                    resource_id,
+                    resource_kind: 1, // MEMORY
+                    locator_kind: 1, // ADDRESS_RANGE
+                    address_space_id: 1, // SYSTEM_PHYSICAL
+                    unit_id: 1, // BYTE
+                    locator_base: segment.base,
+                    locator_length: segment.length,
+                    classification: CLASS_USABLE_RAM,
+                    ownership_state: 2, // TRANSFERRED_TO_KERNEL
+                    access_flags: 0x1b, // READ | WRITE | MAP | ALLOCATE
+                    sharing_policy: 0, // EXCLUSIVE
+                    lifetime_class: 2, // KERNEL_LIFETIME
+                    release_event: 0,
+                    owner_kind: 5, // KERNEL; owner_id 0 = current CHP consumer
+                    owner_id: 0,
+                    consumer_scope_id: 0,
+                    resource_flags: 1, // CONTIGUOUS
+                    alignment: crate::memory_map::PAGE_SIZE,
+                    granularity: crate::memory_map::PAGE_SIZE,
+                    attributes: &attributes,
+                    relationships: &[],
+                };
+                crate::ubs::rdr::validate_coverage(&resource, coverage)
+                    .map_err(|_| MemoryInventoryError::CoverageMismatch)?;
+                let remaining = out.get_mut(offset..).ok_or(MemoryInventoryError::CapacityExceeded)?;
+                let written = resource.encode(remaining)
+                    .map_err(|_| MemoryInventoryError::CapacityExceeded)?;
+                offset = offset.checked_add(written).ok_or(MemoryInventoryError::CapacityExceeded)?;
+                count += 1;
+            }
         }
         Ok(EncodedRdrBatch { records: count, bytes: offset })
     }
