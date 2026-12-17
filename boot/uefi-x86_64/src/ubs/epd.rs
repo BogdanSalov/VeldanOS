@@ -186,6 +186,7 @@ pub fn validate_record_against_kad(
   ||kad.flags&RECORD_FLAG_CRITICAL==0||kad.record.len()<112{
   return Err(EpdError::InvalidIdentity);
  }
+ super::kad::validate_record(kad,root_architecture).map_err(|_|EpdError::InvalidIdentity)?;
  if r16(b,24)!=root_architecture||r16(b,26)!=root_binding_revision
   ||r32(b,28)!=root_entry_profile||r16(b,32)!=root_profile_major
   ||r16(b,34)!=root_profile_minor||r16(b,152)!=root_architecture
