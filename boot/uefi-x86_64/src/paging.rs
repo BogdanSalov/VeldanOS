@@ -356,14 +356,7 @@ pub fn validated_mtrr_state() -> Option<u16> {
 /// This is only a state observation; it does not calculate per-range effective
 /// memory types and therefore cannot be used to synthesize RDR CACHE_POLICY.
 pub fn mtrr_state() -> Option<u16> {
-    let maximum = unsafe { core::arch::x86_64::__cpuid(0) }.eax;
-    if maximum < 1 { return Some(3); }
-    let features = unsafe { core::arch::x86_64::__cpuid(1) };
-    if features.edx & (1 << 12) == 0 {
-        return Some(3);
-    }
-    let default_type = read_msr(0x2ff);
-    mtrr_state_from_default_type(default_type)
+    validated_mtrr_state()
 }
 
 /// Decodes and validates IA32_MTRR_DEF_TYPE for a CPU known to expose MTRRs.
