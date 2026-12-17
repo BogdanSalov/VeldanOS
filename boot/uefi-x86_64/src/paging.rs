@@ -340,6 +340,48 @@ pub fn resolve_mtrr_memory_type(snapshot: &MtrrSnapshot, address: u64) -> Option
     Some(resolved.unwrap_or(snapshot.default_memory_type))
 }
 
+/// Resolves one Intel-defined MTRR/PAT pair to its effective page memory
+/// type. Inputs and output use architectural x86 type encodings.
+pub const fn combine_pat_mtrr_types(mtrr_type: u8, pat_type: u8) -> Option<u8> {
+    match (mtrr_type, pat_type) {
+        (0, 0 | 7 | 4 | 6 | 5) => Some(0),
+        (0, 1) => Some(1),
+        (1, 0) => Some(0),
+        (1, 1 | 6) => Some(1),
+        (1, 7) => Some(1),
+        (1, 4 | 5) => Some(0),
+        (4, 0 | 7) => Some(0),
+        (4, 1) => Some(1),
+        (4, 4 | 6) => Some(4),
+        (4, 5) => Some(5),
+        (6, 0 | 7) => Some(0),
+        (6, 1) => Some(1),
+        (6, 4) => Some(4),
+        (6, 6) => Some(6),
+        (6, 5) => Some(5),
+        (5, 0) => Some(0),
+        (5, 7 | 1) => Some(1),
+        (5, 4) => Some(4),
+        (5, 6 | 5) => Some(5),
+        _ => None,
+    }
+}
+
+/// Computes the effective type for an address and a 4 KiB PTE PAT index.
+/// Requires the captured PAT to be valid and to retain the baseline WB entry
+/// zero; it does not alter page tables or processor state.
+pub fn resolve_effective_memory_type(
+    snapshot: &MtrrSnapshot,
+    address: u64,
+    pat_msr: u64,
+    pat_index: u8,
+) -> Option<u8> {
+    if pat_index > 7 || !validate_pat_msr(pat_msr) { return None; }
+    let mtrr_type = resolve_mtrr_memory_type(snapshot, address)?;
+    let pat_type = ((pat_msr >> (pat_index as u32 * 8)) & 0xff) as u8;
+    combine_pat_mtrr_types(mtrr_type, pat_type)
+}
+
 /// Returns the MTRR metadata state only after validating the complete active
 /// register snapshot. CPUs without MTRR support retain the explicit state 3.
 pub fn validated_mtrr_state() -> Option<u16> {
@@ -718,6 +760,49 @@ mod mtrr_state_tests {
         assert_eq!(mtrr_state_from_default_type((1 << 11) | 6), Some(2));
         assert_eq!(mtrr_state_from_default_type(2), None);
         assert_eq!(mtrr_state_from_default_type((1 << 12) | 6), None);
+    }
+}
+
+#[cfg(test)]
+mod pat_mtrr_combination_tests {
+    use super::*;
+
+    #[test]
+    fn applies_architectural_pat_mtrr_matrix() {
+        assert_eq!(combine_pat_mtrr_types(0, 1), Some(1));
+        assert_eq!(combine_pat_mtrr_types(0, 6), Some(0));
+        assert_eq!(combine_pat_mtrr_types(1, 6), Some(1));
+        assert_eq!(combine_pat_mtrr_types(4, 5), Some(5));
+        assert_eq!(combine_pat_mtrr_types(6, 4), Some(4));
+        assert_eq!(combine_pat_mtrr_types(5, 7), Some(1));
+        assert_eq!(combine_pat_mtrr_types(2, 6), None);
+        assert_eq!(combine_pat_mtrr_types(6, 2), None);
+    }
+
+    #[test]
+    fn resolves_effective_type_using_selected_pat_entry() {
+        let mut ranges = [None; MAX_VARIABLE_MTRRS];
+        ranges[0] = Some(VariableMtrrRange {
+            base: 0x1000, length: 0x1000, memory_type: 1,
+        });
+        let snapshot = MtrrSnapshot {
+            capabilities: MtrrCapabilities {
+                variable_count: 1,
+                fixed_supported: false,
+                write_combining_supported: true,
+                smrr_supported: false,
+            },
+            enabled: true,
+            default_memory_type: 6,
+            physical_address_bits: 36,
+            fixed_ranges_enabled: false,
+            variable_ranges: ranges,
+            fixed_types: [0; 88],
+        };
+        let pat = 0x0007_0406_0007_0406;
+        assert_eq!(resolve_effective_memory_type(&snapshot, 0x1000, pat, 0), Some(1));
+        assert_eq!(resolve_effective_memory_type(&snapshot, 0x2000, pat, 0), Some(6));
+        assert_eq!(resolve_effective_memory_type(&snapshot, 0x1000, pat, 8), None);
     }
 }
 
