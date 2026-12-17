@@ -91,15 +91,21 @@ fn main() -> Status {
     let descriptor_base = descriptor_allocation.physical_start();
     let tss_address = descriptor_base
         + core::mem::offset_of!(EarlyDescriptorTables, tss) as u64;
+    let handler_addresses = exception_handlers::handler_addresses();
     let descriptors = match EarlyDescriptorTables::build(
         tss_address,
         entry_stack,
         ist_stacks,
-        exception_handlers::handler_addresses(),
+        handler_addresses,
     ) {
         Ok(tables) => tables,
         Err(_) => return Status::LOAD_ERROR,
     };
+    if descriptors.validate_encoding(
+        tss_address, entry_stack, ist_stacks, handler_addresses, false,
+    ).is_err() {
+        return Status::LOAD_ERROR;
+    }
     unsafe { descriptor_allocation.as_mut_ptr::<EarlyDescriptorTables>().write(descriptors); }
 
     // Capture and structurally validate the firmware memory map after all
