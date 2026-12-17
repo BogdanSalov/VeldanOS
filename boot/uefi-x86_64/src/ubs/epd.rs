@@ -394,7 +394,26 @@ mod tests{
   arch[74..76].copy_from_slice(&2u16.to_le_bytes());arch[77]=57;
   let mut e=valid_descriptor(&ids,&arch);e.entry_profile_id=0x0001_0002;
   e.translation_regime_id=2;e.address_width_bits=57;
-  assert_eq!(e.encode(&mut[0u8;320]),Ok(296));
+  let mut epd=[0u8;320];let epd_len=e.encode(&mut epd).unwrap();
+  assert_eq!(epd_len,296);
+  let segment=super::super::kad::KernelSegment{
+   logical_offset:0,content_length:0x1800,memory_length:0x2000,
+   runtime_base:e.entry_address-0x100,resource_id:0x100,resource_offset:0,
+   runtime_address_space_id:3,flags:super::super::kad::KAD_SEGMENT_EXECUTABLE
+    |super::super::kad::KAD_SEGMENT_READABLE|super::super::kad::KAD_SEGMENT_ZERO_FILL_TAIL,
+  };
+  let segments=[segment];let artifact=super::super::kad::KernelArtifact{
+   instance_id:23,artifact_id:7,format_registry_id:1,format_id:1,format_version:1,
+   architecture_id:1,representation_kind:1,integrity_status:0,entry_address_space_id:3,
+   logical_size:0x2000,loaded_size:0x2000,entry_address:e.entry_address,
+   entry_segment_index:0,segments:&segments,source_copies:&[],
+  };
+  let mut kad=[0u8;256];let kad_len=artifact.encode(&mut kad).unwrap();
+  assert_eq!(validate_record_against_kad(
+   super::super::record::RecordView{type_id:2,schema_major:1,schema_minor:0,
+    flags:1,instance_id:22,record:&epd[..epd_len]},
+   super::super::record::RecordView{type_id:6,schema_major:1,schema_minor:0,
+    flags:1,instance_id:23,record:&kad[..kad_len]},1,1,0x0001_0002,1,0),Ok(()));
  }
  #[test]fn rejects_unsorted_or_missing_root_resource(){
   let ids=[0x201,0x200];assert_eq!(sample(&ids).encode(&mut[0;320]),Err(EpdError::InvalidTranslation));
