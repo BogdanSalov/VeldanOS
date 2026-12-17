@@ -85,7 +85,7 @@ impl HandoffRoot {
 pub enum RootValidateError {
     TruncatedRoot, InvalidMagic, UnsupportedAbi, InvalidRootFlags, InvalidExtent,
     UnsupportedProfile, UnsupportedChp, UnsupportedArchitecture, InvalidEntryProfile,
-    RecordStream(super::record::RecordParseError), CoreSemantic(super::core::CoreSemanticError), Mrid(super::mrid::MridError), Rdr(super::rdr::RdrError), EntryProfileMismatch,
+    RecordStream(super::record::RecordParseError), CoreSemantic(super::core::CoreSemanticError), Mrid(super::mrid::MridError), Rdr(super::rdr::RdrError), Epd(super::epd::EpdError), EntryProfileMismatch,
 }
 
 /// Validates root framing, bounded record framing, baseline CHP cardinality,
@@ -184,6 +184,17 @@ pub fn validate_chp_handoff_full<'a>(
         &views[..count],coverage,resources,states,stack_nodes,stack_edges,
     ).map_err(RootValidateError::Rdr)?;
     if resource_count==0 { return Err(RootValidateError::Rdr(super::rdr::RdrError::InvalidIdentity)); }
+    let epd=views[..count].iter().flatten().find(|record|record.type_id==2)
+        .copied().ok_or(RootValidateError::RecordStream(super::record::RecordParseError::MissingMandatoryRecord))?;
+    let kad=views[..count].iter().flatten().find(|record|record.type_id==super::kad::KAD_TYPE_ID)
+        .copied().ok_or(RootValidateError::RecordStream(super::record::RecordParseError::MissingMandatoryRecord))?;
+    super::epd::validate_record_against_kad(
+        epd,kad,get16(handoff,52),get16(handoff,54),get32(handoff,56),
+        get16(handoff,68),get16(handoff,70),
+    ).map_err(RootValidateError::Epd)?;
+    super::epd::validate_record_resources(
+        epd,kad,&resources[..resource_count],
+    ).map_err(RootValidateError::Epd)?;
     Ok(count)
 }
 
