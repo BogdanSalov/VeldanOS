@@ -166,6 +166,105 @@ fn validate(e:&EntryProfileDescriptor<'_>)->Result<(),EpdError>{
  Ok(())
 }
 
+/// Validates an untrusted EPD record and its mandatory KAD entry correlation.
+/// Root identity is supplied separately; RDR authority/coverage is checked by the
+/// full CHP graph validator, not by this local wire validator.
+pub fn validate_record_against_kad(
+ epd:super::record::RecordView<'_>,
+ kad:super::record::RecordView<'_>,
+ root_architecture:u16,
+ root_binding_revision:u16,
+ root_entry_profile:u32,
+ root_profile_major:u16,
+ root_profile_minor:u16,
+)->Result<(),EpdError>{
+ let b=epd.record;
+ if epd.type_id!=EPD_TYPE_ID||epd.schema_major!=1||epd.schema_minor!=0
+  ||epd.flags&RECORD_FLAG_CRITICAL==0||b.len()<EPD_FIXED_SIZE
+  ||kad.type_id!=6||kad.schema_major!=1||kad.schema_minor!=0
+  ||kad.flags&RECORD_FLAG_CRITICAL==0||kad.record.len()<112{
+  return Err(EpdError::InvalidIdentity);
+ }
+ if r16(b,24)!=root_architecture||r16(b,26)!=root_binding_revision
+  ||r32(b,28)!=root_entry_profile||r16(b,32)!=root_profile_major
+  ||r16(b,34)!=root_profile_minor||r16(b,152)!=root_architecture
+  ||r16(b,154)!=128||r32(b,156)!=0||r16(b,74)!=0{
+  return Err(EpdError::InvalidIdentity);
+ }
+ if r16(kad.record,44)!=root_architecture||r16(kad.record,54)!=r16(b,72)
+  ||r64(kad.record,72)!=r64(b,76){
+  return Err(EpdError::InvalidIdentity);
+ }
+ let count=r16(b,140) as usize;
+ let entry_size=r16(b,142) as usize;
+ let offset=usize::try_from(r64(b,144)).map_err(|_|EpdError::SizeOverflow)?;
+ let expected=EPD_FIXED_SIZE.checked_add(count.checked_mul(8).ok_or(EpdError::SizeOverflow)?)
+  .ok_or(EpdError::SizeOverflow)?;
+ if expected!=b.len(){return Err(EpdError::InvalidTranslation);}
+ if count==0{
+  if entry_size!=0||offset!=0{return Err(EpdError::InvalidTranslation);}
+ }else{
+  if count>EPD_MAX_TRANSLATION_RESOURCES||entry_size!=8||offset!=EPD_FIXED_SIZE as usize{
+   return Err(EpdError::InvalidTranslation);
+  }
+  let root_id=r64(b,132);let mut previous=0;let mut found=false;
+  for i in 0..count{
+   let id=r64(b,offset+i*8);
+   if id==0||id<=previous{return Err(EpdError::InvalidTranslation);}
+   if id==root_id{found=true;} previous=id;
+  }
+  if !found{return Err(EpdError::InvalidTranslation);}
+ }
+ let state=r16(b,46);
+ if state==1{
+  if r16(b,48)!=0||r16(b,120)!=0||r16(b,122)!=0||r64(b,124)!=0
+   ||r64(b,132)!=0||count!=0{return Err(EpdError::InvalidTranslation);}
+ }else if state==2{
+  if r16(b,48)==0||!matches!(r16(b,120),1|2)||r16(b,122)==0
+   ||r64(b,124)==0||r64(b,132)==0||count==0{
+   return Err(EpdError::InvalidTranslation);
+  }
+ }else{return Err(EpdError::InvalidTranslation);}
+ let stack_base=r64(b,96);let stack_len=r64(b,104);
+ let stack_end=stack_base.checked_add(stack_len).ok_or(EpdError::InvalidStack)?;
+ let stack_pointer=r64(b,88);
+ if stack_len==0||r64(b,112)==0||stack_pointer<=stack_base||stack_pointer>stack_end
+  ||stack_pointer&15!=0||r16(b,86)!=1||r16(b,84)!=r16(b,72)
+  ||r16(b,62)!=r16(b,72)||r64(b,64)==0||r64(b,76)==0{
+  return Err(EpdError::InvalidStack);
+ }
+ if root_architecture==1{
+  if !matches!(root_entry_profile,0x0001_0001|0x0001_0002)
+   ||r16(b,36)!=1||r16(b,38)!=0||r16(b,42)!=1||r16(b,44)!=48
+   ||r16(b,46)!=2||!matches!(r16(b,48),1|2)||r16(b,62)!=3
+   ||r16(b,72)!=3||r16(b,84)!=3||r16(b,120)!=1||r16(b,122)!=1{
+   return Err(EpdError::InvalidArchitectureBlock);
+  }
+  let a=&b[160..288];
+  let cr0=r64(a,0);let cr3=r64(a,8);let cr4=r64(a,16);let efer=r64(a,24);
+  let rflags=r64(a,32);let phys=a[76];let linear=a[77];
+  let mode=r16(a,74);
+  let required_cr0=(1u64<<0)|(1<<1)|(1<<4)|(1<<5)|(1<<16)|(1<<31);
+  if cr0&required_cr0!=required_cr0||cr0&((1<<2)|(1<<3)|(1<<18)|(1<<29)|(1<<30))!=0
+   ||cr4&(1<<5)==0||cr4&(1<<6)==0||cr4&(1<<12)!=0
+   ||efer&(1<<8)==0||efer&(1<<10)==0||rflags!=2
+   ||phys<32||phys>52||linear!=48||!matches!(mode,1|2)
+   ||(mode==1)!=(r16(b,48)==1)||((cr4&(1<<12)!=0)!=(mode==2))
+   ||r64(a,8)&0x000f_ffff_ffff_f000!=r64(b,124){
+   return Err(EpdError::InvalidArchitectureBlock);
+  }
+  if r16(a,60)!=8||r16(a,62)!=0||r16(a,64)!=0||r16(a,66)!=0
+   ||r16(a,68)!=0||r16(a,70)!=0||r16(a,72)!=0x10
+   ||r16(a,58)<511||(r16(a,58)+1)%16!=0{
+   return Err(EpdError::InvalidArchitectureBlock);
+  }
+ }
+ Ok(())
+}
+fn r16(b:&[u8],o:usize)->u16{u16::from_le_bytes([b[o],b[o+1]])}
+fn r32(b:&[u8],o:usize)->u32{u32::from_le_bytes(b[o..o+4].try_into().unwrap())}
+fn r64(b:&[u8],o:usize)->u64{u64::from_le_bytes(b[o..o+8].try_into().unwrap())}
+
 fn put16(b:&mut[u8],o:usize,v:u16){b[o..o+2].copy_from_slice(&v.to_le_bytes());}
 fn put32(b:&mut[u8],o:usize,v:u32){b[o..o+4].copy_from_slice(&v.to_le_bytes());}
 fn put64(b:&mut[u8],o:usize,v:u64){b[o..o+8].copy_from_slice(&v.to_le_bytes());}
