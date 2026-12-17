@@ -568,6 +568,15 @@ mod tests{
   assert_eq!(validate_record_resources(epd_view,kad_view,&resources,e.root_pointer,0x800),Ok(()));
   let bad=[resources[0],resources[1],make_resource(0x100,1,0x20_0000,0x2000,0x09),resources[3],resources[4]];
   assert_eq!(validate_record_resources(epd_view,kad_view,&bad,e.root_pointer,0x800),Err(EpdError::InvalidAddress));
+  let missing_descriptor=[resources[0],resources[1],resources[2],resources[4]];
+  assert_eq!(validate_record_resources(epd_view,kad_view,&missing_descriptor,e.root_pointer,0x800),
+   Err(EpdError::InvalidArchitectureBlock));
+  let writable_root=[
+   resources[0],resources[1],resources[2],resources[3],
+   make_resource(0x300,3,e.root_pointer,0x1000,0x0b),
+  ];
+  assert_eq!(validate_record_resources(epd_view,kad_view,&writable_root,e.root_pointer,0x800),
+   Err(EpdError::InvalidAddress));
  }
  #[test]fn rejects_stack_overflow_and_unaligned_pointer(){
   let ids=[0x200];let mut e=sample(&ids);e.stack_base=u64::MAX-0xfff;e.stack_length=0x2000;
