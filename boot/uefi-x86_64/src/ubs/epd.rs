@@ -200,13 +200,13 @@ pub fn validate_record_against_kad(
  let count=r16(b,140) as usize;
  let entry_size=r16(b,142) as usize;
  let offset=usize::try_from(r64(b,144)).map_err(|_|EpdError::SizeOverflow)?;
- let expected=EPD_FIXED_SIZE.checked_add(count.checked_mul(8).ok_or(EpdError::SizeOverflow)?)
-  .ok_or(EpdError::SizeOverflow)?;
- if expected!=b.len(){return Err(EpdError::InvalidTranslation);}
+ let list_bytes=count.checked_mul(8).ok_or(EpdError::SizeOverflow)?;
  if count==0{
-  if entry_size!=0||offset!=0{return Err(EpdError::InvalidTranslation);}
+  if entry_size!=0||offset!=0||b.len()!=EPD_FIXED_SIZE{return Err(EpdError::InvalidTranslation);}
  }else{
-  if count>EPD_MAX_TRANSLATION_RESOURCES||entry_size!=8||offset!=EPD_FIXED_SIZE as usize{
+  if count>EPD_MAX_TRANSLATION_RESOURCES||entry_size!=8||offset<EPD_FIXED_SIZE||offset%8!=0
+   ||offset.checked_add(list_bytes).filter(|end|*end==b.len()).is_none()
+   ||b[EPD_FIXED_SIZE..offset].iter().any(|v|*v!=0){
    return Err(EpdError::InvalidTranslation);
   }
   let root_id=r64(b,132);let mut previous=0;let mut found=false;
