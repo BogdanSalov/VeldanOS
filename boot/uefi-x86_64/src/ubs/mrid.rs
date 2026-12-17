@@ -218,7 +218,8 @@ mod tests {
         };
         assert_eq!(m.encode(&mut[0;128]),Err(MridError::InvalidPolicy));
         let bad=CoverageEntry{coverage_kind:2,scope_base:u64::MAX-4,scope_length:8,..FULL};
-        m.unreported_policy_contract_id=0; m.coverage=&[bad];
+        let bad_entries=[bad];
+        m.unreported_policy_contract_id=0; m.coverage=&bad_entries;
         assert_eq!(m.encode(&mut[0;128]),Err(MridError::InvalidCoverage));
     }
     #[test]
@@ -228,10 +229,12 @@ mod tests {
             unreported_range_policy:1, unreported_policy_contract_id:0, coverage:&[FULL],
         };
         let bad=CoverageEntry{completeness:4,..FULL};
-        m.coverage=&[bad];
+        let bad_entries=[bad];
+        m.coverage=&bad_entries;
         assert_eq!(m.encode(&mut[0;128]),Err(MridError::InvalidCoverage));
         let bad=CoverageEntry{provenance_kind:8,..FULL};
-        m.coverage=&[bad];
+        let bad_entries=[bad];
+        m.coverage=&bad_entries;
         assert_eq!(m.encode(&mut[0;128]),Err(MridError::InvalidCoverage));
     }
     #[test]
@@ -243,7 +246,8 @@ mod tests {
             unreported_range_policy:1,unreported_policy_contract_id:0,coverage:&[a,b],
         };
         assert_eq!(m.encode(&mut[0;256]),Err(MridError::OverlappingCoverage));
-        m.coverage=&[b,a];
+        let reversed=[b,a];
+        m.coverage=&reversed;
         assert_eq!(m.encode(&mut[0;256]),Err(MridError::UnsortedCoverage));
     }
 }
