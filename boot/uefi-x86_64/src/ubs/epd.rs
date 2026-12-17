@@ -245,7 +245,8 @@ pub fn validate_record_against_kad(
   let rflags=r64(a,32);let phys=a[76];let linear=a[77];
   let mode=r16(a,74);
   let required_cr0=(1u64<<0)|(1<<1)|(1<<4)|(1<<5)|(1<<16)|(1<<31);
-  if phys<32||phys>52{return Err(EpdError::InvalidArchitectureBlock);}\n  let physical_mask=(1u64<<phys)-1;
+  if phys<32||phys>52{return Err(EpdError::InvalidArchitectureBlock);}
+  let physical_mask=(1u64<<phys)-1;
   let decoded_cr3=cr3&physical_mask&!0xfff;
   if cr0&required_cr0!=required_cr0||cr0&((1<<2)|(1<<3)|(1<<18)|(1<<29)|(1<<30))!=0
    ||cr4&(1<<5)==0||cr4&(1<<6)==0||cr4&(1<<12)!=0
