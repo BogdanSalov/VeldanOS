@@ -173,7 +173,7 @@ mod tests{
   let segment=one();let mut out=[0u8;256];let n=sample(&[segment]).encode(&mut out).unwrap();
   assert_eq!(n,168);assert_eq!(&out[..4],&6u32.to_le_bytes());
   assert_eq!(&out[84..88],&[56,0,1,0]);assert_eq!(&out[112..120],&[0;8]);
-  assert_eq!(&out[144..152],&[3,0,0x0b,0,0,0,0,0]);
+  assert_eq!(&out[160..164],&[3,0,0x0b,0]);assert_eq!(&out[164..168],&[0;4]);
  }
  #[test]fn emits_sorted_source_copy_ids(){
   let segment=one();let mut k=sample(&[segment]);k.source_copies=&[4,9];
