@@ -162,8 +162,19 @@ fn validate(m: &MemoryResourceInventory<'_>) -> Result<(), MridError> {
         || m.coverage.len() > u16::MAX as usize {
         return Err(MridError::InvalidCoverage);
     }
+    validate_coverage_entries(m.coverage)
+}
+
+/// Validates canonical MRID coverage ordering and non-overlap without
+/// requiring a wire buffer. Producers can run this before allocating the
+/// final handoff-record storage.
+pub fn validate_coverage_entries(coverage: &[CoverageEntry]) -> Result<(), MridError> {
+    if coverage.is_empty() || coverage.len() > MRID_MAX_COVERAGE_ENTRIES
+        || coverage.len() > u16::MAX as usize {
+        return Err(MridError::InvalidCoverage);
+    }
     let mut previous: Option<CoverageEntry> = None;
-    for entry in m.coverage.iter().copied() {
+    for entry in coverage.iter().copied() {
         entry.validate()?;
         if let Some(prev) = previous {
             if entry.address_space_id < prev.address_space_id
