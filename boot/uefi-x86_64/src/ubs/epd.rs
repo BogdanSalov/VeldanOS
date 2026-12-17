@@ -305,7 +305,8 @@ pub fn validate_record_resources(
   ||stack.access_flags&((1<<4)|(1<<5))!=0||stack.resource_flags&1==0{
   return Err(EpdError::InvalidStack);
  }
- let physical_space=if r32(b,28)==0x0001_0001{1}else{2};\n let count=r16(b,140) as usize;let offset=usize::try_from(r64(b,144)).map_err(|_|EpdError::SizeOverflow)?;
+ let physical_space=if r32(b,28)==0x0001_0001{1}else{2};
+ let count=r16(b,140) as usize;let offset=usize::try_from(r64(b,144)).map_err(|_|EpdError::SizeOverflow)?;
  if r16(b,46)==2{
   for i in 0..count{
    let id=r64(b,offset+i*8);
