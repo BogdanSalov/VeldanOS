@@ -811,7 +811,9 @@ mod tests{
   attr[24..32].copy_from_slice(&7u64.to_le_bytes());
   let mut x=sample();x.lifetime_class=4;x.release_event=2;x.attributes=&attr;
   assert_eq!(x.encode(&mut[0;256]),Err(RdrError::InvalidAttributes));
+  drop(x);
   attr[24..32].copy_from_slice(&0u64.to_le_bytes());
+  let mut x=sample();x.lifetime_class=4;x.release_event=2;x.attributes=&attr;
   assert_eq!(x.encode(&mut[0;256]),Err(RdrError::InvalidAttributes));
  }
  #[test]fn validates_subsystem_release_target_tuple(){
