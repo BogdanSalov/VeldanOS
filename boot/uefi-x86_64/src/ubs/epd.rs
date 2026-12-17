@@ -156,10 +156,10 @@ fn validate(e:&EntryProfileDescriptor<'_>)->Result<(),EpdError>{
   // four/five-level paging represented by the common translation fields.
   if !matches!(e.entry_profile_id,0x0001_0001|0x0001_0002)
    ||e.execution_mode!=1||e.privilege_level!=0||e.endianness!=1
-   ||e.root_address_space_id!=3||e.address_width_bits!=48
+   ||e.root_address_space_id!=3
    ||e.translation_state!=2||!matches!(e.translation_regime_id,1|2)
    ||e.translation_root_address_space_id!=1||e.translation_granule_id!=1
-   ||e.architecture_state[74..76]!=if e.translation_regime_id==1{[1,0]}else{[2,0]}{
+   ||e.architecture_state[74..76]!=if e.translation_regime_id==1{[1,0]}else{[2,0]}\n   ||e.address_width_bits!=if e.translation_regime_id==1{48}else{57}{
    return Err(EpdError::InvalidArchitectureBlock);
   }
  }
@@ -249,7 +249,7 @@ pub fn validate_record_against_kad(
   let physical_mask=(1u64<<phys)-1;
   let decoded_cr3=cr3&physical_mask&!0xfff;
   if cr0&required_cr0!=required_cr0||cr0&((1<<2)|(1<<3)|(1<<18)|(1<<29)|(1<<30))!=0
-   ||cr4&(1<<5)==0||cr4&(1<<6)==0||cr4&(1<<12)!=0
+   ||cr4&(1<<5)==0||cr4&(1<<6)==0
    ||cr4&((1<<22)|(1<<23)|(1<<24))!=0
    ||efer&(1<<8)==0||efer&(1<<10)==0||efer&(1<<11)==0||efer&1!=0||rflags!=2
    ||linear!=48||!matches!(mode,1|2)
@@ -259,11 +259,11 @@ pub fn validate_record_against_kad(
    ||r16(a,80)!=(if cr4&(1<<20)!=0{2}else{1})
    ||r16(a,82)!=(if cr4&(1<<21)!=0{2}else{1})
    ||r16(a,84)!=(if cr4&(1<<17)!=0{2}else{1})
-   ||!matches!(r16(a,88),1|2){
+   ||!matches!(r16(a,86),1|2|3)||!matches!(r16(a,88),1|2)\n   ||a[98..128].iter().any(|v|*v!=0){
    return Err(EpdError::InvalidArchitectureBlock);
   }
   let gdtr=r64(a,40);let idtr=r64(a,48);
-  let canonical=|v:u64|{let upper=v>>48;let sign=(v>>47)&1;upper==if sign==0{0}else{0xffff}};
+  let canonical=|v:u64|{let bits=if mode==1{48}else{57};let upper=v>>bits;let sign=(v>>(bits-1))&1;upper==if sign==0{0}else{(1u64<<(64-bits))-1}};
   let stack_end=r64(b,96).checked_add(r64(b,104)).ok_or(EpdError::InvalidStack)?;
   if r16(a,60)!=8||r16(a,62)!=0||r16(a,64)!=0||r16(a,66)!=0
    ||r16(a,68)!=0||r16(a,70)!=0||r16(a,72)!=0x10
