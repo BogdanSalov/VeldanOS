@@ -42,6 +42,9 @@ pub enum MemoryInventoryError {
     InvalidReservation,
     AddressOverflow,
     CapacityExceeded,
+    PartitionMismatch,
+    ClassificationMismatch,
+    ReservationMismatch,
 }
 
 #[derive(Debug)]
@@ -161,6 +164,85 @@ impl MemoryInventory {
         Ok(())
     }
 
+    /// Revalidates the inventory as an exact, ordered partition of the source
+    /// firmware map. Every original descriptor must be represented without
+    /// gaps, overlaps, attribute loss, or invented bytes; reservation flags
+    /// must match the authoritative transition ledger exactly.
+    pub fn validate_against(
+        &self,
+        map: &MemoryMapSnapshot,
+        reservations: &TransitionMemoryPlan,
+    ) -> Result<(), MemoryInventoryError> {
+        if map.len() > MAX_MEMORY_REGIONS {
+            return Err(MemoryInventoryError::TooManyRegions);
+        }
+        let mut entry_index = 0usize;
+        for region_index in 0..map.len() {
+            let original = map.region(region_index)
+                .ok_or(MemoryInventoryError::PartitionMismatch)?;
+            let original_end = original.physical_end()
+                .ok_or(MemoryInventoryError::AddressOverflow)?;
+            let mut cursor = original.physical_start;
+            while cursor < original_end {
+                let entry = self.entry(entry_index)
+                    .ok_or(MemoryInventoryError::PartitionMismatch)?;
+                let fragment = entry.region;
+                if fragment.physical_start != cursor
+                    || fragment.length == 0
+                    || fragment.kind != original.kind
+                    || fragment.attributes != original.attributes
+                {
+                    return Err(MemoryInventoryError::PartitionMismatch);
+                }
+                let fragment_end = fragment.physical_end()
+                    .ok_or(MemoryInventoryError::AddressOverflow)?;
+                if fragment_end > original_end {
+                    return Err(MemoryInventoryError::PartitionMismatch);
+                }
+
+                let mut reservation_matches = 0usize;
+                for index in 0..reservations.len() {
+                    let reservation = reservations.reservation(index)
+                        .ok_or(MemoryInventoryError::InvalidReservation)?;
+                    let reservation_end = reservation.physical_start
+                        .checked_add(reservation.length)
+                        .ok_or(MemoryInventoryError::AddressOverflow)?;
+                    if fragment.physical_start >= reservation.physical_start
+                        && fragment_end <= reservation_end
+                    {
+                        reservation_matches += 1;
+                    } else if fragment.physical_start < reservation_end
+                        && reservation.physical_start < fragment_end
+                    {
+                        return Err(MemoryInventoryError::ReservationMismatch);
+                    }
+                }
+                let reserved = reservation_matches == 1;
+                if reservation_matches > 1 || entry.reserved_by_loader != reserved {
+                    return Err(MemoryInventoryError::ReservationMismatch);
+                }
+                let expected_class = if reserved {
+                    CLASS_BOOT_ALLOCATION
+                } else {
+                    classify_region(original.kind)
+                };
+                let expected_candidate = !reserved
+                    && original.kind == MemoryRegionKind::Conventional;
+                if entry.classification != expected_class
+                    || entry.allocator_candidate != expected_candidate
+                {
+                    return Err(MemoryInventoryError::ClassificationMismatch);
+                }
+                cursor = fragment_end;
+                entry_index += 1;
+            }
+        }
+        if entry_index != self.count || self.entries[entry_index..].iter().any(Option::is_some) {
+            return Err(MemoryInventoryError::PartitionMismatch);
+        }
+        Ok(())
+    }
+
     pub const fn len(&self) -> usize { self.count }
     pub const fn is_empty(&self) -> bool { self.count == 0 }
 
@@ -273,6 +355,45 @@ mod tests {
         assert_eq!(inventory.entry(2).unwrap().classification, CLASS_FIRMWARE_OWNED);
         assert!(!inventory.entry(0).unwrap().reserved_by_loader);
         assert!(inventory.entry(1).unwrap().reserved_by_loader);
+    }
+
+    #[test]
+    fn validates_exact_partition_and_rejects_missing_fragments() {
+        let snapshot = map(&[
+            region(0x100000, 4, MemoryRegionKind::Conventional),
+            region(0x200000, 2, MemoryRegionKind::LoaderData),
+        ]);
+        let mut reservations = TransitionMemoryPlan::new();
+        reservations.reserve(&snapshot, ReservationKind::Other, 0x101000, PAGE_SIZE).unwrap();
+        let mut inventory = MemoryInventory::build(&snapshot, &reservations).unwrap();
+        assert_eq!(inventory.validate_against(&snapshot, &reservations), Ok(()));
+
+        inventory.count -= 1;
+        assert_eq!(
+            inventory.validate_against(&snapshot, &reservations),
+            Err(MemoryInventoryError::PartitionMismatch),
+        );
+    }
+
+    #[test]
+    fn rejects_invented_reservation_classification_and_attribute_loss() {
+        let snapshot = map(&[region(0x100000, 4, MemoryRegionKind::Conventional)]);
+        let mut reservations = TransitionMemoryPlan::new();
+        reservations.reserve(&snapshot, ReservationKind::Other, 0x102000, PAGE_SIZE).unwrap();
+        let mut inventory = MemoryInventory::build(&snapshot, &reservations).unwrap();
+
+        inventory.entries[1].as_mut().unwrap().reserved_by_loader = false;
+        assert_eq!(
+            inventory.validate_against(&snapshot, &reservations),
+            Err(MemoryInventoryError::ReservationMismatch),
+        );
+
+        inventory.entries[1].as_mut().unwrap().reserved_by_loader = true;
+        inventory.entries[1].as_mut().unwrap().region.attributes ^= 1;
+        assert_eq!(
+            inventory.validate_against(&snapshot, &reservations),
+            Err(MemoryInventoryError::PartitionMismatch),
+        );
     }
 
     #[test]
