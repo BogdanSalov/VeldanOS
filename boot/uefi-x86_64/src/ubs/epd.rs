@@ -356,7 +356,7 @@ pub fn validate_record_resources(
     return Err(EpdError::InvalidArchitectureBlock);
    }
   }
-  validate_x86_descriptor_resource_graph(gdt,idt,resources,r64(b,112))?;
+  validate_x86_descriptor_resource_graph(gdt,idt,resources,r64(b,112),b[237])?;
  }
  let stack=find(r64(b,112)).ok_or(EpdError::InvalidAddress)?;
  let stack_end=r64(b,96).checked_add(r64(b,104)).ok_or(EpdError::InvalidStack)?;
@@ -427,6 +427,7 @@ fn validate_x86_descriptor_resource_graph(
  idt:&super::rdr::ResourceDescription<'_>,
  resources:&[super::rdr::ResourceDescription<'_>],
  entry_stack_id:u64,
+ linear_bits:u8,
 )->Result<(),EpdError>{
  use super::rdr::{RDR_RELATIONSHIP_SIZE};
  let relationship_count=|resource:&super::rdr::ResourceDescription<'_>,kind:u16|{
@@ -450,6 +451,14 @@ fn validate_x86_descriptor_resource_graph(
   return Err(EpdError::InvalidArchitectureBlock);
  }
  if relationship_count(tss,4)!=5{return Err(EpdError::InvalidArchitectureBlock);}
+ let entry_stack=resolve(entry_stack_id).ok_or(EpdError::InvalidArchitectureBlock)?;
+ let entry_stack_end=entry_stack.locator_base.checked_add(entry_stack.locator_length)
+  .ok_or(EpdError::InvalidArchitectureBlock)?;
+ let canonical=|address:u64|{
+  let bits=u32::from(linear_bits);let upper=address>>bits;
+  let sign=(address>>(bits-1))&1;
+  upper==if sign==0{0}else{(1u64<<(64-bits))-1}
+ };
  let mut ist_ranges=[(0u64,0u64);4];let mut ist_count=0usize;let mut entry_stack_found=false;
  for edge in tss.relationships.chunks_exact(RDR_RELATIONSHIP_SIZE).filter(|edge|r16(edge,8)==4){
   if r16(edge,10)&1==0{return Err(EpdError::InvalidArchitectureBlock);}
@@ -463,6 +472,8 @@ fn validate_x86_descriptor_resource_graph(
   if ist_count>=4||!stack.critical||stack.resource_kind!=1||stack.locator_kind!=1
    ||stack.address_space_id!=3||stack.unit_id!=1||stack.locator_length<4096
    ||stack.locator_base&15!=0||end<=stack.locator_base
+   ||!canonical(stack.locator_base)||!canonical(end-1)||!canonical(end)
+   ||(stack.locator_base<entry_stack_end&&entry_stack.locator_base<end)
    ||stack.access_flags&0x0b!=0x0b||stack.access_flags&0x30!=0
    ||stack.ownership_state!=2||stack.sharing_policy!=0||!matches!(stack.lifetime_class,1|2)
    ||stack.release_event!=0||stack.owner_kind!=5||stack.owner_id!=0||stack.resource_flags&1==0{
