@@ -326,6 +326,31 @@ pub fn validate_record_resources(
   ||(root_storage.lifetime_class==3&&root_storage.release_event!=1){
   return Err(EpdError::InvalidAddress);
  }
+ if r16(b,24)==1{
+  let arch=&b[160..288];
+  for (base,length) in [
+   (r64(arch,40),u64::from(r16(arch,56))+1),
+   (r64(arch,48),u64::from(r16(arch,58))+1),
+  ]{
+   let end=base.checked_add(length).ok_or(EpdError::InvalidArchitectureBlock)?;
+   let mut covering=0usize;
+   for resource in resources.iter().filter(|r|r.resource_kind==1&&r.locator_kind==1
+    &&r.address_space_id==3){
+    let resource_end=resource.locator_base.checked_add(resource.locator_length)
+     .ok_or(EpdError::InvalidArchitectureBlock)?;
+    if resource.locator_base<=base&&resource_end>=end{
+     covering+=1;
+     if !resource.critical||resource.access_flags&1==0
+      ||resource.ownership_state!=2||resource.sharing_policy!=0
+      ||!matches!(resource.lifetime_class,1|2)||resource.release_event!=0
+      ||resource.owner_kind!=5||resource.owner_id!=0||resource.resource_flags&1==0{
+      return Err(EpdError::InvalidArchitectureBlock);
+     }
+    }
+   }
+   if covering!=1{return Err(EpdError::InvalidArchitectureBlock);}
+  }
+ }
  let stack=find(r64(b,112)).ok_or(EpdError::InvalidAddress)?;
  let stack_end=r64(b,96).checked_add(r64(b,104)).ok_or(EpdError::InvalidStack)?;
  let resource_end=stack.locator_base.checked_add(stack.locator_length).ok_or(EpdError::InvalidAddress)?;
