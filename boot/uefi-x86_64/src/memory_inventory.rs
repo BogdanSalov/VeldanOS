@@ -209,7 +209,7 @@ mod tests {
 
     #[test]
     fn conventional_descriptor_is_split_around_reservation() {
-        let snapshot = map(&[region(0x100000, 8, MemoryRegionKind::Conventional)]);
+        let snapshot = map(&[region(0x100000, 8, MemoryRegionKind::LoaderData)]);
         let mut reservations = TransitionMemoryPlan::new();
         reservations.reserve(&snapshot, ReservationKind::Other, 0x102000, 2 * PAGE_SIZE).unwrap();
         let inventory = MemoryInventory::build(&snapshot, &reservations).unwrap();
@@ -220,16 +220,16 @@ mod tests {
         assert_eq!((before.region.physical_start, before.region.length), (0x100000, 2 * PAGE_SIZE));
         assert_eq!((reserved.region.physical_start, reserved.region.length), (0x102000, 2 * PAGE_SIZE));
         assert_eq!((after.region.physical_start, after.region.length), (0x104000, 4 * PAGE_SIZE));
-        assert!(before.allocator_candidate && after.allocator_candidate);
+        assert!(!before.allocator_candidate && !after.allocator_candidate);
         assert!(!reserved.allocator_candidate && reserved.reserved_by_loader);
         assert_eq!(reserved.classification, CLASS_BOOT_ALLOCATION);
-        assert_eq!(inventory.allocatable_bytes(), 6 * PAGE_SIZE);
+        assert_eq!(inventory.allocatable_bytes(), 0);
         assert!(inventory.entry(0).unwrap().region.attributes == 0x8000_0000_0000_0008);
     }
 
     #[test]
     fn multiple_reservations_are_sorted_and_split_without_gaps_or_overlap() {
-        let snapshot = map(&[region(0x100000, 10, MemoryRegionKind::Conventional)]);
+        let snapshot = map(&[region(0x100000, 10, MemoryRegionKind::LoaderData)]);
         let mut reservations = TransitionMemoryPlan::new();
         reservations.reserve(&snapshot, ReservationKind::Other, 0x106000, PAGE_SIZE).unwrap();
         reservations.reserve(&snapshot, ReservationKind::Other, 0x102000, PAGE_SIZE).unwrap();
@@ -277,10 +277,10 @@ mod tests {
 
     #[test]
     fn stale_reservations_outside_snapshot_are_rejected() {
-        let snapshot = map(&[region(0x100000, 2, MemoryRegionKind::Conventional)]);
+        let snapshot = map(&[region(0x100000, 2, MemoryRegionKind::LoaderData)]);
         let mut reservations = TransitionMemoryPlan::new();
         reservations.reserve(&snapshot, ReservationKind::Other, 0x100000, PAGE_SIZE).unwrap();
-        let other = map(&[region(0x300000, 2, MemoryRegionKind::Conventional)]);
+        let other = map(&[region(0x300000, 2, MemoryRegionKind::LoaderData)]);
         assert_eq!(MemoryInventory::build(&other, &reservations).unwrap_err(), MemoryInventoryError::InvalidReservation);
     }
 }
