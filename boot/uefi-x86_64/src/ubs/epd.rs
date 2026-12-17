@@ -158,7 +158,7 @@ fn validate(e:&EntryProfileDescriptor<'_>)->Result<(),EpdError>{
    ||e.execution_mode!=1||e.privilege_level!=0||e.endianness!=1
    ||e.root_address_space_id!=3
    ||e.translation_state!=2||!matches!(e.translation_regime_id,1|2)
-   ||e.translation_root_address_space_id!=1||e.translation_granule_id!=1
+   ||e.translation_root_address_space_id!=(if e.entry_profile_id==0x0001_0001{1}else{2})||e.translation_granule_id!=1
    ||e.architecture_state[74..76]!=if e.translation_regime_id==1{[1,0]}else{[2,0]}
    ||e.address_width_bits!=if e.translation_regime_id==1{48}else{57}{
    return Err(EpdError::InvalidArchitectureBlock);
@@ -239,7 +239,7 @@ pub fn validate_record_against_kad(
   if !matches!(root_entry_profile,0x0001_0001|0x0001_0002)
    ||r16(b,36)!=1||r16(b,38)!=0||r16(b,42)!=1
    ||r16(b,46)!=2||!matches!(r16(b,48),1|2)||r16(b,62)!=3
-   ||r16(b,72)!=3||r16(b,84)!=3||r16(b,120)!=1||r16(b,122)!=1{
+   ||r16(b,72)!=3||r16(b,84)!=3||r16(b,120)!=(if root_entry_profile==0x0001_0001{1}else{2})||r16(b,122)!=1{
    return Err(EpdError::InvalidArchitectureBlock);
   }
   let a=&b[160..288];
@@ -305,14 +305,14 @@ pub fn validate_record_resources(
   ||stack.access_flags&((1<<4)|(1<<5))!=0||stack.resource_flags&1==0{
   return Err(EpdError::InvalidStack);
  }
- let count=r16(b,140) as usize;let offset=usize::try_from(r64(b,144)).map_err(|_|EpdError::SizeOverflow)?;
+ let physical_space=if r32(b,28)==0x0001_0001{1}else{2};\n let count=r16(b,140) as usize;let offset=usize::try_from(r64(b,144)).map_err(|_|EpdError::SizeOverflow)?;
  if r16(b,46)==2{
   for i in 0..count{
    let id=r64(b,offset+i*8);
    let table=find(id).ok_or(EpdError::InvalidTranslation)?;
    let end=table.locator_base.checked_add(table.locator_length).ok_or(EpdError::InvalidTranslation)?;
    if !table.critical||table.resource_kind!=1||table.locator_kind!=1
-    ||table.address_space_id!=r16(b,120)||table.locator_length<4096
+    ||table.address_space_id!=physical_space||table.address_space_id!=r16(b,120)||table.locator_length<4096
     ||table.access_flags&1==0||table.ownership_state!=2
     ||table.sharing_policy!=0||!matches!(table.lifetime_class,1|2)
     ||table.release_event!=0||table.owner_kind!=5||table.owner_id!=0
@@ -338,7 +338,7 @@ pub fn validate_record_resources(
   let end=resource_offset.checked_add(memory_len).ok_or(EpdError::InvalidAddress)?;
   let resource=find(r64(k,o+32)).ok_or(EpdError::InvalidAddress)?;
   if !resource.critical||resource.resource_kind!=1
-   ||resource.locator_kind!=1||end>resource.locator_length
+   ||resource.locator_kind!=1||resource.address_space_id!=physical_space||end>resource.locator_length
    ||resource.ownership_state!=2||resource.sharing_policy!=0
    ||!matches!(resource.lifetime_class,1|2)||resource.release_event!=0
    ||resource.owner_kind!=5||resource.owner_id!=0
