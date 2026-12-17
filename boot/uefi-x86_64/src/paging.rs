@@ -103,10 +103,10 @@ pub fn mtrr_state() -> Option<u16> {
 /// Decodes and validates IA32_MTRR_DEF_TYPE for a CPU known to expose MTRRs.
 /// `None` means reserved bits or an unsupported default memory type was read.
 pub const fn mtrr_state_from_default_type(default_type: u64) -> Option<u16> {
-    const VALID_MTRR_TYPES: u64 = (1 << 0) | (1 << 1) | (1 << 4) | (1 << 5) | (1 << 6);
     const ALLOWED_BITS: u64 = 0xff | (1 << 10) | (1 << 11);
-    let memory_type = default_type & 0xff;
-    if default_type & !ALLOWED_BITS != 0 || VALID_MTRR_TYPES & (1 << memory_type) == 0 {
+    let memory_type = (default_type & 0xff) as u8;
+    let valid_type = matches!(memory_type, 0 | 1 | 4 | 5 | 6);
+    if default_type & !ALLOWED_BITS != 0 || !valid_type {
         return None;
     }
     Some(if default_type & (1 << 11) != 0 { 2 } else { 1 })
@@ -455,7 +455,7 @@ mod mtrr_state_tests {
     #[test]
     fn decodes_mtrr_enabled_state_from_def_type() {
         assert_eq!(mtrr_state_from_default_type(0), Some(1));
-        assert_eq!(mtrr_state_from_default_type(1 << 11), Some(1));
+        assert_eq!(mtrr_state_from_default_type(1 << 11), Some(2));
         assert_eq!(mtrr_state_from_default_type((1 << 11) | 6), Some(2));
         assert_eq!(mtrr_state_from_default_type(2), None);
         assert_eq!(mtrr_state_from_default_type((1 << 12) | 6), None);
