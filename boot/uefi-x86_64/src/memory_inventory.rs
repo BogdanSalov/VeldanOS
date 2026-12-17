@@ -551,8 +551,8 @@ mod tests {
         assert_eq!(u32::from_le_bytes(output[0..4].try_into().unwrap()), crate::ubs::rdr::RDR_TYPE_ID);
         assert_eq!(u32::from_le_bytes(output[16..20].try_into().unwrap()), 10);
         assert_eq!(u64::from_le_bytes(output[24..32].try_into().unwrap()), 0x100);
-        assert_eq!(u64::from_le_bytes(output[64..72].try_into().unwrap()), 0x1000);
-        assert_eq!(u64::from_le_bytes(output[72..80].try_into().unwrap()), 2 * PAGE_SIZE);
+        assert_eq!(u64::from_le_bytes(output[40..48].try_into().unwrap()), 0x1000);
+        assert_eq!(u64::from_le_bytes(output[48..56].try_into().unwrap()), 2 * PAGE_SIZE);
         assert_eq!(u16::from_le_bytes(output[136+8..136+10].try_into().unwrap()), 5); // WB
         let mut parsed = [None; 1];
         assert_eq!(crate::ubs::record::parse_record_stream(&output[..batch.bytes], 1, &mut parsed).unwrap(), 1);
