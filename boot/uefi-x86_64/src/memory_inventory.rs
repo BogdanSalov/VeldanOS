@@ -4,6 +4,7 @@
 //! firmware attributes and does not infer ownership, access rights, cache policy,
 //! or post-ExitBootServices reclamation.
 
+use crate::paging::{EffectiveCachePolicySegments, MtrrSnapshot, EffectiveCachePolicySegment};
 use crate::memory_map::{
     MemoryMapSnapshot, MemoryRegion, MemoryRegionKind, TransitionMemoryPlan,
     MAX_MEMORY_REGIONS, MAX_TRANSITION_RESERVATIONS,
@@ -84,6 +85,7 @@ pub enum MemoryInventoryError {
     ClassificationMismatch,
     ReservationMismatch,
     CoverageOutputTooSmall,
+    CachePolicyUnavailable,
 }
 
 #[derive(Debug)]
@@ -289,10 +291,108 @@ impl MemoryInventory {
         self.entries.get(index).copied().flatten()
     }
 
+    /// Streams memory-inventory fragments split at effective cache-type
+    /// transitions. The iterator is allocation-free and preserves all
+    /// classification/reservation metadata on every resulting fragment.
+    pub fn cache_policy_segments<'a>(
+        &'a self,
+        snapshot: &'a MtrrSnapshot,
+        pat_msr: u64,
+        pat_index: u8,
+    ) -> MemoryInventoryCacheSegments<'a> {
+        MemoryInventoryCacheSegments {
+            inventory: self,
+            snapshot,
+            pat_msr,
+            pat_index,
+            next_entry: 0,
+            current_entry: None,
+            current_segments: None,
+            failed: false,
+        }
+    }
+
     pub fn allocatable_bytes(&self) -> u64 {
         self.entries[..self.count].iter().flatten()
             .filter(|entry| entry.allocator_candidate)
             .fold(0u64, |total, entry| total.saturating_add(entry.region.length))
+    }
+}
+
+/// One memory-inventory fragment with a uniform effective x86 cache type.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub struct MemoryInventoryCacheSegment {
+    pub region: MemoryRegion,
+    pub classification: u16,
+    pub allocator_candidate: bool,
+    pub reserved_by_loader: bool,
+    pub effective_memory_type: u8,
+}
+
+/// Allocation-free adapter from firmware inventory entries to cache-policy
+/// segments suitable for subsequent RDR construction.
+pub struct MemoryInventoryCacheSegments<'a> {
+    inventory: &'a MemoryInventory,
+    snapshot: &'a MtrrSnapshot,
+    pat_msr: u64,
+    pat_index: u8,
+    next_entry: usize,
+    current_entry: Option<MemoryInventoryEntry>,
+    current_segments: Option<EffectiveCachePolicySegments<'a>>,
+    failed: bool,
+}
+
+impl Iterator for MemoryInventoryCacheSegments<'_> {
+    type Item = Result<MemoryInventoryCacheSegment, MemoryInventoryError>;
+
+    fn next(&mut self) -> Option<Self::Item> {
+        if self.failed { return None; }
+        loop {
+            if let Some(segments) = self.current_segments.as_mut() {
+                match segments.next() {
+                    Some(Ok(segment)) => {
+                        let entry = self.current_entry?;
+                        let mut region = entry.region;
+                        region.physical_start = segment.base;
+                        region.length = segment.length;
+                        return Some(Ok(MemoryInventoryCacheSegment {
+                            region,
+                            classification: entry.classification,
+                            allocator_candidate: entry.allocator_candidate,
+                            reserved_by_loader: entry.reserved_by_loader,
+                            effective_memory_type: segment.memory_type,
+                        }));
+                    }
+                    Some(Err(_)) => {
+                        self.failed = true;
+                        return Some(Err(MemoryInventoryError::CachePolicyUnavailable));
+                    }
+                    None => {
+                        self.current_segments = None;
+                        self.current_entry = None;
+                    }
+                }
+            }
+
+            if self.next_entry >= self.inventory.len() { return None; }
+            let entry = self.inventory.entry(self.next_entry)?;
+            self.next_entry += 1;
+            let segments = match EffectiveCachePolicySegments::new(
+                self.snapshot,
+                entry.region.physical_start,
+                entry.region.length,
+                self.pat_msr,
+                self.pat_index,
+            ) {
+                Some(value) => value,
+                None => {
+                    self.failed = true;
+                    return Some(Err(MemoryInventoryError::CachePolicyUnavailable));
+                }
+            };
+            self.current_entry = Some(entry);
+            self.current_segments = Some(segments);
+        }
     }
 }
 
@@ -326,6 +426,39 @@ mod tests {
 
     fn region(start: u64, pages: u64, kind: MemoryRegionKind) -> MemoryRegion {
         MemoryRegion { physical_start: start, length: pages * PAGE_SIZE, kind, attributes: 0x8000_0000_0000_0008 }
+    }
+
+    #[test]
+    fn streams_cache_uniform_inventory_fragments_without_allocation() {
+        let snapshot = map(&[region(0x1000, 4, MemoryRegionKind::Conventional)]);
+        let reservations = TransitionMemoryPlan::new();
+        let inventory = MemoryInventory::build(&snapshot, &reservations).unwrap();
+        let mut variable_ranges = [None; crate::paging::MAX_VARIABLE_MTRRS];
+        variable_ranges[0] = Some(crate::paging::VariableMtrrRange {
+            base: 0x2000, length: PAGE_SIZE, memory_type: 4,
+        });
+        let mtrr = MtrrSnapshot {
+            capabilities: crate::paging::MtrrCapabilities {
+                variable_count: 1, fixed_supported: false,
+                write_combining_supported: false, smrr_supported: false,
+            },
+            enabled: true, default_memory_type: 6, physical_address_bits: 36,
+            fixed_ranges_enabled: false, variable_ranges, fixed_types: [0; 88],
+        };
+        let pat = 0x0007_0406_0007_0406;
+        let mut segments = inventory.cache_policy_segments(&mtrr, pat, 0);
+        let first = segments.next().unwrap().unwrap();
+        let second = segments.next().unwrap().unwrap();
+        let third = segments.next().unwrap().unwrap();
+        assert_eq!((first.region.physical_start, first.region.length, first.effective_memory_type),
+            (0x1000, PAGE_SIZE, 6));
+        assert_eq!((second.region.physical_start, second.region.length, second.effective_memory_type),
+            (0x2000, PAGE_SIZE, 4));
+        assert_eq!((third.region.physical_start, third.region.length, third.effective_memory_type),
+            (0x3000, 2 * PAGE_SIZE, 6));
+        assert_eq!(first.classification, CLASS_USABLE_RAM);
+        assert!(first.allocator_candidate);
+        assert_eq!(segments.next(), None);
     }
 
     #[test]
