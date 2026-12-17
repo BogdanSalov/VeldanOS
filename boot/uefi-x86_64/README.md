@@ -101,6 +101,13 @@ binding must explicitly map supported UEFI attributes into the frozen UBS
 classification/cache-policy registries and reject unsupported combinations
 where they affect a mandatory guarantee.
 
+The firmware inventory now exposes an allocation-free cache-policy segment
+stream. It carries each inventory fragment's classification, allocator status,
+and loader-reservation state while splitting it only where the effective
+PAT/MTRR type changes. The stream is a producer input primitive; it does not
+yet reconcile raw UEFI memory attributes, aliases, or platform-specific
+overrides, and it does not itself emit RDR records.
+
 The common record layer now also provides a bounded borrowed parser for ABI 1.0 record streams. It validates header sizes, reserved fields, flags, unique instance IDs, checked record extents, zero inter-record padding, exact record count, and the absence of trailing final padding. A separate CHP cardinality pass requires exactly one critical BCR/EPD/BPI/MRID/KAD, at least one critical RDR, permits zero or more required-artifact records, with criticality determined by requiredness, rejects unknown critical records, and requires exact core schema revision 1.0. These are framing/cardinality checks only: type-specific payload parsing, root/profile identity matching, and complete cross-record semantics remain separate obligations.
 
 The root layer now exposes `validate_chp_handoff`, which checks the 72-byte root signature/version/flags and exact extent arithmetic before parsing records, requires the candidate baseline CHP/profile and supported architecture-binding identity, validates the complete record stream and mandatory core cardinalities, and correlates the EPD architecture/entry-profile identity with the root. It also enforces the ABI's complete 264-byte fixed EPD payload before reading its identity fields. It uses caller-provided record-view storage and does not allocate. This is a structural CHP gate, not yet a complete payload-semantic validator: BCR/BPI/EPD state fields, MRID/RDR payload graph, KAD/RAD artifact references, machine-state truth, and RDR/MRID cross-record coverage still need dedicated validation.
