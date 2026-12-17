@@ -120,6 +120,7 @@ pub fn decode_fixed_mtrrs(
     write_combining_supported: bool,
     output: &mut [u8; 88],
 ) -> bool {
+    // Validate the complete input before mutating caller-owned output.
     let mut register_index = 0;
     while register_index < registers.len() {
         let value = registers[register_index];
@@ -129,7 +130,16 @@ pub fn decode_fixed_mtrrs(
             let valid = matches!(memory_type, 0 | 1 | 4 | 5 | 6)
                 && (memory_type != 1 || write_combining_supported);
             if !valid { return false; }
-            output[register_index * 8 + byte_index] = memory_type;
+            byte_index += 1;
+        }
+        register_index += 1;
+    }
+    register_index = 0;
+    while register_index < registers.len() {
+        let mut byte_index = 0;
+        while byte_index < 8 {
+            output[register_index * 8 + byte_index] =
+                ((registers[register_index] >> (byte_index * 8)) & 0xff) as u8;
             byte_index += 1;
         }
         register_index += 1;
@@ -148,7 +158,7 @@ pub struct VariableMtrrRange {
 /// Decodes one IA32_MTRR_PHYSBASEn / IA32_MTRR_PHYSMASKn pair.
 /// Reserved bits, unsupported memory types, non-contiguous masks, and
 /// misaligned ranges fail closed. This pure decoder performs no MSR access.
-pub const fn decode_variable_mtrr(
+pub fn decode_variable_mtrr(
     base_msr: u64,
     mask_msr: u64,
     physical_bits: u8,
