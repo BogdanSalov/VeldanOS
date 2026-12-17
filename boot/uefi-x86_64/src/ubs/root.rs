@@ -318,8 +318,12 @@ mod tests {
         let mut states=[0u8;1];
         let mut stack_nodes=[0usize;1];
         let mut stack_edges=[0usize;1];
+        // The compact framing fixture intentionally uses placeholder EPD/KAD
+        // payloads; the full semantic gate must reject them rather than treating
+        // valid record framing as a complete kernel-entry contract.
         assert_eq!(validate_chp_handoff_full(&handoff[..72+stream.len()],&mut views,&mut coverage,
-            &mut resources,&mut states,&mut stack_nodes,&mut stack_edges),Ok(6));
+            &mut resources,&mut states,&mut stack_nodes,&mut stack_edges),
+            Err(RootValidateError::Epd(super::super::epd::EpdError::InvalidIdentity)));
         drop(views);
         let mut bad_handoff=[0u8;1096];
 
