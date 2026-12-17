@@ -104,7 +104,7 @@ fn validate(e:&EntryProfileDescriptor<'_>)->Result<(),EpdError>{
  if e.instance_id==0||e.architecture_id==0||e.architecture_binding_revision==0
   ||e.entry_profile_id==0||e.entry_profile_major==0{return Err(EpdError::InvalidIdentity);}
  if !(1..=3).contains(&e.architecture_id)||e.endianness!=1
-  ||e.security_state==0||e.execution_mode==0||e.privilege_level==u16::MAX
+  ||!(1..=5).contains(&e.security_state)||e.execution_mode==0||e.privilege_level==u16::MAX
   ||!(1..=2).contains(&e.interrupt_state)||e.exception_state!=1
   ||e.cache_state!=1||!(1..=2).contains(&e.coherency_state)
   ||!(1..=2).contains(&e.fp_state)||!(1..=2).contains(&e.vector_state){
@@ -173,7 +173,7 @@ fn put64(b:&mut[u8],o:usize,v:u64){b[o..o+8].copy_from_slice(&v.to_le_bytes());}
 #[cfg(test)]
 mod tests{
  use super::*;
- const ARCH:[u8;128]=[1;128];
+ const fn arch()->[u8;128]{let mut a=[0u8;128];a[0]=1;a[74]=1;a}\n const ARCH:[u8;128]=arch();
  fn sample<'a>(ids:&'a[u64])->EntryProfileDescriptor<'a>{EntryProfileDescriptor{
   instance_id:22,architecture_id:1,architecture_binding_revision:1,
   entry_profile_id:0x0001_0001,entry_profile_major:1,entry_profile_minor:0,
