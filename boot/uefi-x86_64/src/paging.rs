@@ -948,16 +948,20 @@ mod cache_policy_segment_iterator_tests {
             fixed_ranges_enabled: false, variable_ranges: ranges, fixed_types: [0; 88],
         };
         let pat = 0x0007_0406_0007_0406;
-        let segments: Result<alloc::vec::Vec<_>, _> = EffectiveCachePolicySegments::new(
+        let mut segments = EffectiveCachePolicySegments::new(
             &snapshot, 0x1000, 0x6000, pat, 0,
-        ).unwrap().collect();
-        assert_eq!(segments.unwrap(), vec![
+        ).unwrap();
+        let expected = [
             EffectiveCachePolicySegment { base: 0x1000, length: 0x1000, memory_type: 6 },
             EffectiveCachePolicySegment { base: 0x2000, length: 0x1000, memory_type: 4 },
             EffectiveCachePolicySegment { base: 0x3000, length: 0x1000, memory_type: 0 },
             EffectiveCachePolicySegment { base: 0x4000, length: 0x2000, memory_type: 4 },
             EffectiveCachePolicySegment { base: 0x6000, length: 0x1000, memory_type: 6 },
-        ]);
+        ];
+        for expected_segment in expected {
+            assert_eq!(segments.next(), Some(Ok(expected_segment)));
+        }
+        assert_eq!(segments.next(), None);
     }
 }
 
