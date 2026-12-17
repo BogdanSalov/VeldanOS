@@ -2,6 +2,10 @@
 
 This directory contains the normative semantic documents, ABI design work, and engineering reviews for the [Unified Boot Specification](../ubs.md).
 
+## Implementer documentation
+
+- [UBS Implementer Guide](implementation-guide.md) — concise end-to-end checklist for producers, consumers, compatibility adapters, validation, testing, and conformance claims. Non-normative; normative documents take precedence.
+
 ## Semantic specification
 
 - [CHP Semantic Closure Review](semantic-closure-review.md) — final cross-document semantic reconciliation and readiness decision to proceed to ABI design.

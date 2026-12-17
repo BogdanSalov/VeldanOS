@@ -2,9 +2,11 @@
 
 UBS defines the loader-independent contract between a boot environment and an operating-system kernel.
 
-The specification defines a normative semantic contract for the Core Handoff Profile (CHP). It describes the responsibilities, guarantees, information model, lifecycle, compatibility expectations, and boundaries of the handoff. It does not yet define a binary layout, language bindings, numeric identifiers, or a frozen entry ABI. The [CHP Semantic Closure Review](../../docs/specifications/ubs/semantic-closure-review.md) records that the semantic baseline is ready for ABI derivation; independent binary implementations still require the binary ABI and architecture entry supplements.
+The specification defines a normative semantic contract for the Core Handoff Profile (CHP), together with a candidate common wire ABI and architecture entry contracts. The semantic baseline is closed for CHP; the binary ABI design is draft 0.6 and is not frozen. Independent interoperability still requires registry governance, exhaustive architecture review, machine-readable schemas, conformance fixtures, parser validation, and independent producer/consumer testing. See the [ABI Closure Review](../../docs/specifications/ubs/abi-closure-review.md) for the exact status and remaining blockers.
 
 ## Documentation
+
+Implementers should start with the [UBS Implementer Guide](../../docs/specifications/ubs/implementation-guide.md), then follow its normative references. The guide is non-normative and does not replace the specification.
 
 The architectural and normative direction of UBS is documented in [the UBS specification](../../docs/specifications/ubs.md), with the semantic closure decision in the [CHP Semantic Closure Review](../../docs/specifications/ubs/semantic-closure-review.md).
 
