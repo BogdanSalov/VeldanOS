@@ -156,6 +156,23 @@ pub fn encode_x86_cache_policy_attribute(
     Ok(16)
 }
 
+/// Resolves a uniform effective type for an entire physical extent and
+/// directly emits its critical CACHE_POLICY TLV. This remains a TLV helper,
+/// not a complete RDR resource producer.
+pub fn encode_x86_cache_policy_for_extent(
+    snapshot: &crate::paging::MtrrSnapshot,
+    base: u64,
+    length: u64,
+    pat_msr: u64,
+    pat_index: u8,
+    out: &mut [u8],
+) -> Result<usize, RdrError> {
+    let memory_type = crate::paging::resolve_uniform_effective_memory_type(
+        snapshot, base, length, pat_msr, pat_index,
+    ).ok_or(RdrError::InvalidAttributes)?;
+    encode_x86_cache_policy_attribute(memory_type, out)
+}
+
 /// x86_64 supplement: requires one CRITICAL effective CACHE_POLICY
 /// attribute for RAM and memory-mapped DEVICE_MEMORY extents.
 pub fn validate_x86_memory_cache_policy(
@@ -958,6 +975,21 @@ mod tests{
   let resources=[a,b];assert_eq!(validate_resource_set(&resources,&mut[0;2],&mut[0;2],&mut[0;2]),Err(RdrError::InvalidRelationships));
   b.locator_base=a.locator_base;b.address_space_id=2;
   let resources=[a,b];assert_eq!(validate_resource_set(&resources,&mut[0;2],&mut[0;2],&mut[0;2]),Err(RdrError::InvalidRelationships));
+ }
+ #[test]fn resolves_uniform_resource_cache_policy_before_tlv_encoding(){
+  let mut ranges=[None;crate::paging::MAX_VARIABLE_MTRRS];
+  ranges[0]=Some(crate::paging::VariableMtrrRange{base:0x1000,length:0x1000,memory_type:1});
+  let snapshot=crate::paging::MtrrSnapshot{
+   capabilities:crate::paging::MtrrCapabilities{variable_count:1,fixed_supported:false,
+    write_combining_supported:true,smrr_supported:false},
+   enabled:true,default_memory_type:6,physical_address_bits:36,fixed_ranges_enabled:false,
+   variable_ranges:ranges,fixed_types:[0;88],
+  };
+  let pat=0x0007_0406_0007_0406;
+  let mut out=[0u8;16];
+  assert_eq!(encode_x86_cache_policy_for_extent(&snapshot,0x1000,0x1000,pat,0,&mut out),Ok(16));
+  assert_eq!(g16(&out,8),2);
+  assert_eq!(encode_x86_cache_policy_for_extent(&snapshot,0x1000,0x2000,pat,0,&mut out),Err(RdrError::InvalidAttributes));
  }
  #[test]fn encodes_x86_effective_cache_policy_tlv_registry_values(){
   for (x86,common) in [(0u8,1u16),(1,2),(4,3),(5,4),(6,5),(7,6)] {
