@@ -205,6 +205,85 @@ pub fn decode_variable_mtrr(
     Some(VariableMtrrRange { base, length, memory_type })
 }
 
+/// Read-only bounded snapshot of the active MTRR configuration. Disabled
+/// variable slots and inactive fixed ranges are represented as empty entries.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub struct MtrrSnapshot {
+    pub capabilities: MtrrCapabilities,
+    pub enabled: bool,
+    pub default_memory_type: u8,
+    pub fixed_ranges_enabled: bool,
+    pub variable_ranges: [Option<VariableMtrrRange>; MAX_VARIABLE_MTRRS],
+    pub fixed_types: [u8; 88],
+}
+
+/// Captures all active MTRR range registers after CPUID feature gating.
+/// Returns None for unsupported, malformed, or out-of-implementation-bound
+/// configurations. It never changes MTRR state.
+pub fn read_mtrr_snapshot() -> Option<MtrrSnapshot> {
+    let maximum = core::arch::x86_64::__cpuid(0).eax;
+    if maximum < 1 { return None; }
+    let features = core::arch::x86_64::__cpuid(1);
+    if features.edx & (1 << 12) == 0 { return None; }
+
+    let capabilities = decode_mtrr_capabilities(read_msr(0xfe))?;
+    let default_type = read_msr(0x2ff);
+    let state = mtrr_state_from_default_type(default_type)?;
+    let enabled = state == 2;
+    let default_memory_type = (default_type & 0xff) as u8;
+    let fixed_ranges_enabled = enabled && default_type & (1 << 10) != 0;
+    if default_type & (1 << 10) != 0 && !capabilities.fixed_supported {
+        return None;
+    }
+
+    let mut snapshot = MtrrSnapshot {
+        capabilities,
+        enabled,
+        default_memory_type,
+        fixed_ranges_enabled,
+        variable_ranges: [None; MAX_VARIABLE_MTRRS],
+        fixed_types: [0; 88],
+    };
+    if !enabled { return Some(snapshot); }
+
+    let physical_bits = physical_address_bits()?;
+    let mut index = 0usize;
+    while index < capabilities.variable_count as usize {
+        let base = read_msr(0x200 + (index as u32 * 2));
+        let mask = read_msr(0x201 + (index as u32 * 2));
+        if mask & (1 << 11) != 0 {
+            snapshot.variable_ranges[index] = Some(decode_variable_mtrr(
+                base, mask, physical_bits, capabilities.write_combining_supported,
+            )?);
+        } else {
+            // Even an inactive pair must not expose reserved address bits.
+            let address_mask = ((1u64 << physical_bits) - 1) & !0xfff;
+            if base & !(address_mask | 0xff) != 0
+                || mask & !(address_mask | (1 << 11)) != 0
+            {
+                return None;
+            }
+        }
+        index += 1;
+    }
+
+    if fixed_ranges_enabled {
+        if !capabilities.fixed_supported { return None; }
+        let registers = [
+            read_msr(0x250), read_msr(0x258), read_msr(0x259),
+            read_msr(0x268), read_msr(0x269), read_msr(0x26a),
+            read_msr(0x26b), read_msr(0x26c), read_msr(0x26d),
+            read_msr(0x26e), read_msr(0x26f),
+        ];
+        if !decode_fixed_mtrrs(
+            registers, capabilities.write_combining_supported, &mut snapshot.fixed_types,
+        ) {
+            return None;
+        }
+    }
+    Some(snapshot)
+}
+
 /// Returns the x86 MTRR state used by the UBS architecture metadata:
 /// 1 = supported but disabled, 2 = enabled, 3 = not exposed by the CPU.
 /// This is only a state observation; it does not calculate per-range effective
