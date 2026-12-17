@@ -518,14 +518,22 @@ mod tests{
    lifetime_class:2,release_event:0,owner_kind:5,owner_id:0,consumer_scope_id:0,
    resource_flags:1,alignment:4096,granularity:4096,attributes:&[],relationships:&[],
   };
+  let root_resource=super::super::rdr::ResourceDescription{
+   instance_id:0x300,critical:true,resource_id:0x300,resource_kind:1,locator_kind:1,
+   address_space_id:3,unit_id:1,locator_base:e.root_pointer,locator_length:0x1000,
+   classification:3,ownership_state:2,access_flags:0x09,sharing_policy:0,
+   lifetime_class:3,release_event:1,owner_kind:5,owner_id:0,consumer_scope_id:0,
+   resource_flags:1,alignment:4096,granularity:4096,attributes:&[],relationships:&[],
+  };
   let resources=[
    make_resource(0x101,3,e.stack_base,e.stack_length,0x0b),
    make_resource(0x200,1,0x1000,0x1000,0x0b),
    make_resource(0x100,1,0x20_0000,0x2000,0x0d),
+   root_resource,
   ];
-  assert_eq!(validate_record_resources(epd_view,kad_view,&resources),Ok(()));
-  let bad=[resources[0],resources[1],make_resource(0x100,1,0x20_0000,0x2000,0x09)];
-  assert_eq!(validate_record_resources(epd_view,kad_view,&bad),Err(EpdError::InvalidAddress));
+  assert_eq!(validate_record_resources(epd_view,kad_view,&resources,e.root_pointer,0x800),Ok(()));
+  let bad=[resources[0],resources[1],make_resource(0x100,1,0x20_0000,0x2000,0x09),resources[3]];
+  assert_eq!(validate_record_resources(epd_view,kad_view,&bad,e.root_pointer,0x800),Err(EpdError::InvalidAddress));
  }
  #[test]fn rejects_stack_overflow_and_unaligned_pointer(){
   let ids=[0x200];let mut e=sample(&ids);e.stack_base=u64::MAX-0xfff;e.stack_length=0x2000;
