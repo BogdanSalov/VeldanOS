@@ -562,10 +562,11 @@ mod tests{
    make_resource(0x101,3,e.stack_base,e.stack_length,0x0b),
    make_resource(0x200,1,0x1000,0x1000,0x0b),
    make_resource(0x100,1,0x20_0000,0x2000,0x0d),
+   make_resource(0x301,3,0xffff_8000_0000_1000,0x2000,0x09),
    root_resource,
   ];
   assert_eq!(validate_record_resources(epd_view,kad_view,&resources,e.root_pointer,0x800),Ok(()));
-  let bad=[resources[0],resources[1],make_resource(0x100,1,0x20_0000,0x2000,0x09),resources[3]];
+  let bad=[resources[0],resources[1],make_resource(0x100,1,0x20_0000,0x2000,0x09),resources[3],resources[4]];
   assert_eq!(validate_record_resources(epd_view,kad_view,&bad,e.root_pointer,0x800),Err(EpdError::InvalidAddress));
  }
  #[test]fn rejects_stack_overflow_and_unaligned_pointer(){
