@@ -85,6 +85,26 @@ fn read_msr(index: u32) -> u64 {
     ((high as u64) << 32) | low as u64
 }
 
+/// Returns the x86 MTRR state used by the UBS architecture metadata:
+/// 1 = supported but disabled, 2 = enabled, 3 = not exposed by the CPU.
+/// This is only a state observation; it does not calculate per-range effective
+/// memory types and therefore cannot be used to synthesize RDR CACHE_POLICY.
+pub fn mtrr_state() -> u16 {
+    let maximum = unsafe { core::arch::x86_64::__cpuid(0) }.eax;
+    if maximum < 1 { return 3; }
+    let features = unsafe { core::arch::x86_64::__cpuid(1) };
+    if features.edx & (1 << 12) == 0 {
+        return 3;
+    }
+    let default_type = read_msr(0x2ff);
+    mtrr_state_from_default_type(default_type)
+}
+
+/// Decodes IA32_MTRR_DEF_TYPE.E for a CPU known to expose MTRRs.
+pub const fn mtrr_state_from_default_type(default_type: u64) -> u16 {
+    if default_type & (1 << 11) != 0 { 2 } else { 1 }
+}
+
 /// Reads the active IA32_PAT value without modifying processor state.
 pub fn read_pat_msr() -> Option<u64> {
     // IA32_PAT is only safe to read when CPUID.01H:EDX.PAT is advertised.
@@ -419,6 +439,18 @@ fn is_canonical_48(address: u64) -> bool {
     let upper = address >> 48;
     let sign = (address >> 47) & 1;
     if sign == 0 { upper == 0 } else { upper == 0xffff }
+}
+
+#[cfg(test)]
+mod mtrr_state_tests {
+    use super::*;
+
+    #[test]
+    fn decodes_mtrr_enabled_state_from_def_type() {
+        assert_eq!(mtrr_state_from_default_type(0), 1);
+        assert_eq!(mtrr_state_from_default_type(1 << 11), 2);
+        assert_eq!(mtrr_state_from_default_type((1 << 11) | 6), 2);
+    }
 }
 
 #[cfg(test)]
