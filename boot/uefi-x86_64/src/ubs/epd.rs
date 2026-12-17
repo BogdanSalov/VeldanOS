@@ -297,7 +297,11 @@ pub fn validate_record_resources(
  if !stack.critical||stack.resource_kind!=1||stack.locator_kind!=1
   ||stack.address_space_id!=r16(b,84)
   ||stack.locator_base>r64(b,96)||resource_end<stack_end
-  ||stack.access_flags&0x03!=0x03{
+  ||stack.access_flags&0x03!=0x03
+  ||stack.ownership_state!=2||stack.sharing_policy!=0
+  ||!matches!(stack.lifetime_class,1|2)||stack.release_event!=0
+  ||stack.owner_kind!=5||stack.owner_id!=0
+  ||stack.access_flags&((1<<4)|(1<<5))!=0||stack.resource_flags&1==0{
   return Err(EpdError::InvalidStack);
  }
  let count=r16(b,140) as usize;let offset=usize::try_from(r64(b,144)).map_err(|_|EpdError::SizeOverflow)?;
@@ -308,7 +312,10 @@ pub fn validate_record_resources(
    let end=table.locator_base.checked_add(table.locator_length).ok_or(EpdError::InvalidTranslation)?;
    if !table.critical||table.resource_kind!=1||table.locator_kind!=1
     ||table.address_space_id!=r16(b,120)||table.locator_length<4096
-    ||table.access_flags&1==0{
+    ||table.access_flags&1==0||table.ownership_state!=2
+    ||table.sharing_policy!=0||!matches!(table.lifetime_class,1|2)
+    ||table.release_event!=0||table.owner_kind!=5||table.owner_id!=0
+    ||table.access_flags&((1<<4)|(1<<5))!=0||table.resource_flags&1==0{
     return Err(EpdError::InvalidTranslation);
    }
    if id==r64(b,132)&&(table.locator_base>r64(b,124)
@@ -330,7 +337,11 @@ pub fn validate_record_resources(
   let end=resource_offset.checked_add(memory_len).ok_or(EpdError::InvalidAddress)?;
   let resource=find(r64(k,o+32)).ok_or(EpdError::InvalidAddress)?;
   if !resource.critical||resource.resource_kind!=1
-   ||resource.locator_kind!=1||end>resource.locator_length{
+   ||resource.locator_kind!=1||end>resource.locator_length
+   ||resource.ownership_state!=2||resource.sharing_policy!=0
+   ||!matches!(resource.lifetime_class,1|2)||resource.release_event!=0
+   ||resource.owner_kind!=5||resource.owner_id!=0
+   ||resource.access_flags&((1<<4)|(1<<5))!=0||resource.resource_flags&1==0{
    return Err(EpdError::InvalidAddress);
   }
   let flags=r16(k,o+50);
