@@ -7,6 +7,9 @@ publish = false
 [[bin]]
 name = "BOOTX64"
 path = "src/main.rs"
+# Firmware has a panic handler of its own. Run host tests against the library.
+test = false
+bench = false
 
 [dependencies]
 uefi = { version = "0.34", default-features = false }

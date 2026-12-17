@@ -13,6 +13,7 @@ bash scripts/veldan.sh all
 log="$BUILD_DIR/serial.log"
 if ! timeout "${TEST_TIMEOUT:-300}" bash scripts/veldan.sh run >"$log" 2>&1 ||
    ! grep -q 'AUREN: UBS accepted' "$log" ||
+   ! grep -q 'AUREN: boot context published' "$log" ||
    ! grep -q "$marker" "$log" ||
    ! grep -q '^init: power off' "$log" ||
    grep -Eq 'PANIC|BUG:|E2E: FAIL|AUREN: fatal' "$log" ||

@@ -23,23 +23,16 @@
 #define BOOT_FRAMEBUFFER_RGB 1
 #define BOOT_FRAMEBUFFER_TEXT 2
 
-#define BOOT_MMAP_MAX 1024
-
-// Same layout as mem_region_t in mm/mm.h (the Multiboot1 memory map format pmm_init reads)
-typedef struct boot_mmap_entry {
-    uint32_t size;          // size of the rest of the entry (20)
-    uint32_t addr_low;
-    uint32_t addr_high;
-    uint32_t len_low;
-    uint32_t len_high;
-    uint32_t type;
-} __attribute__((__packed__)) boot_mmap_entry_t;
+// Borrowed from Auren for the entire kernel lifetime. Only usable RAM.
+typedef struct {
+    uint64_t base;
+    uint64_t length;
+} auren_ram_t;
+_Static_assert(sizeof(auren_ram_t) == 16, "Auren RAM ABI");
 
 typedef struct boot_info {
-    uint32_t mem_lower;     // KB
-    uint32_t mem_upper;     // KB
     uint32_t mmap_count;
-    boot_mmap_entry_t mmap[BOOT_MMAP_MAX];
+    const auren_ram_t *mmap;
 
     int has_framebuffer;
     uint64_t fb_addr;       // physical, can be above 4GB (UEFI GOP on real PCs)

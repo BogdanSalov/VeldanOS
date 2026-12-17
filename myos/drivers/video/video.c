@@ -298,34 +298,7 @@ static void console_start(uint8_t *fb, uint64_t phys) {
     draw_all();
 }
 
-/*
- * Early mapping of a framebuffer above 4GB (UEFI GOP on many real PCs: the boot page
- * tables map only the first 4GB). Static tables in PML4 slot 508, 2MB pages,
- * PWT (PAT entry 1: write-through from the firmware, write combining after vmm_init).
- * Below 4GB the direct map is used
- */
-#define EARLY_FB_VIRT   0xFFFFFE0000000000ULL
-#define EARLY_FB_PDS    2       // up to 2GB of framebuffer
-static uint64_t early_pdpt[512] __attribute__((aligned(4096)));
-static uint64_t early_pd[EARLY_FB_PDS][512] __attribute__((aligned(4096)));
-extern uint64_t boot_pml4[];
-
-static uint8_t *early_map(uint64_t phys, uint64_t size) {
-    if(phys + size <= HHDM_SIZE)
-        return (uint8_t *) PHYS_TO_VIRT(phys);
-    uint64_t start = phys & ~0x1FFFFFULL;
-    uint64_t end = (phys + size + 0x1FFFFF) & ~0x1FFFFFULL;
-    uint64_t pages = (end - start) >> 21;
-    if(pages > EARLY_FB_PDS * 512ULL || (phys >> 52) != 0)
-        return NULL;
-    for(uint64_t i = 0; i < pages; i++)
-        early_pd[i / 512][i % 512] = (start + (i << 21)) | 0x83 | 0x08;   // present, rw, 2MB, PWT
-    for(int i = 0; i < EARLY_FB_PDS; i++)
-        early_pdpt[i] = (uint64_t) early_pd[i] | 0x03;
-    boot_pml4[(EARLY_FB_VIRT >> 39) & 511] = (uint64_t) early_pdpt | 0x03;
-    asm volatile("mov %%cr3, %%rax; mov %%rax, %%cr3" : : : "rax", "memory");
-    return (uint8_t *) (EARLY_FB_VIRT + (phys - start));
-}
+extern uint8_t *auren_early_display(uint64_t phys, uint64_t size);
 
 /**
  * The console on the firmware's framebuffer right at the start of kmain (before the
@@ -336,7 +309,7 @@ void earlycon_early(boot_info_t *info) {
     if(!fb_usable(info))
         return;
     fb_params(info);
-    uint8_t *fb = early_map(info->fb_addr, vbemem.buffer_size);
+    uint8_t *fb = auren_early_display(info->fb_addr, vbemem.buffer_size);
     if(fb == NULL)
         return;
     console_start(fb, info->fb_addr);

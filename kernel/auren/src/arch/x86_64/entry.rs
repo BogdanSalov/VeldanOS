@@ -1,6 +1,6 @@
 use auren::{
+    boot::{self, BootContext, Display, Origin, Resource},
     graphics::{self, Geometry, PixelFormat},
-    memory::{FrameAllocator, PhysAddr},
 };
 use core::{
     arch::{asm, global_asm},
@@ -18,12 +18,13 @@ use veldan_uefi_x86_64::{
 #[cfg(feature = "system")]
 unsafe extern "C" {
     fn ubs_acpi(rsdp: *const u8);
-    fn ubs_ram(base: u64, length: u64) -> i32;
     fn ubs_display(base: u64, width: u32, height: u32, stride: u32, r: u32, g: u32, b: u32);
-    fn ubs_start(mode: *const core::ffi::c_char) -> !;
+    fn ubs_start(mode: *const core::ffi::c_char, ram: *const boot::RamRange, count: u32) -> !;
 }
 
-static mut FRAMES: FrameAllocator<1024> = FrameAllocator::new();
+// Written only on the boot CPU, then permanently shared read-only.
+static mut SNAPSHOT: [u8; MAX_HANDOFF_BYTES] = [0; MAX_HANDOFF_BYTES];
+static mut CONTEXT: BootContext = BootContext::empty();
 
 global_asm!(
     ".section .text.entry,\"ax\"",
@@ -100,9 +101,19 @@ extern "sysv64" fn auren_entry(root: u64, rsp: u64, rflags: u64, rip: u64) -> ! 
             } else {
                 c""
             };
-            // The C PMM takes sole control of the validated RAM inventory.
-            // This path switches stacks and never returns to the early allocator.
-            unsafe { ubs_start(mode.as_ptr()) }
+            let Some(context) = boot::current() else {
+                halt()
+            };
+            if let Some(rsdp) = context.rsdp() {
+                unsafe { ubs_acpi(rsdp.as_ptr()) }
+            }
+            if let Some((display, base, _)) = context.display() {
+                let g = display.geometry;
+                let f = display.format;
+                unsafe { ubs_display(base, g.width, g.height, g.stride, f.red, f.green, f.blue) }
+            }
+            let ram = context.registry().ram();
+            unsafe { ubs_start(mode.as_ptr(), ram.as_ptr(), ram.len() as u32) }
         }
     } else {
         serial(b"AUREN: UBS rejected\r\n");
@@ -121,6 +132,7 @@ fn validate(root: u64, rsp: u64, rflags: u64, rip: u64) -> bool {
     if header[..8] != ROOT_MAGIC || !(ROOT_HEADER_SIZE..=MAX_HANDOFF_BYTES).contains(&length) {
         return false;
     }
+    // The EPD binds the root address to the original loader mapping.
     let handoff = unsafe { slice::from_raw_parts(root as *const u8, length) };
     let mut scratch = core::mem::MaybeUninit::<InitialValidationScratch<'_>>::uninit();
     let scratch = unsafe {
@@ -160,80 +172,81 @@ fn validate(root: u64, rsp: u64, rflags: u64, rip: u64) -> bool {
         && state.dr0 | state.dr1 | state.dr2 | state.dr3 == 0
         && state.dr6 & 0xe00f == 0
         && state.dr7 & !(1 << 10) == 0;
-    if entry_valid {
-        #[cfg(feature = "system")]
-        if let Some(rsdp) = scratch.rsdp() {
-            unsafe { ubs_acpi(rsdp.as_ptr()) };
-        }
-        // Only validated, exclusively transferred RAM with allocation rights
-        // may enter the free list. The initial kernel is single CPU, with IF=0.
-        let frames = unsafe { &mut *core::ptr::addr_of_mut!(FRAMES) };
-        for resource in scratch.resources() {
-            if resource.resource_kind == 1
-                && resource.locator_kind == 1
-                && resource.address_space_id == 1
-                && resource.owner_id == 0
-                && resource.consumer_scope_id == 0
-                && resource.release_event == 0
-                && resource.relationships.is_empty()
-                && resource.locator_base.is_multiple_of(4096)
-                && resource.locator_length.is_multiple_of(4096)
-                && resource.unit_id == 1
-                && resource.classification == 1
-                && resource.ownership_state == 2
-                && resource.owner_kind == 5
-                && resource.sharing_policy == 0
-                && resource.access_flags & 0x1b == 0x1b
-                && resource.lifetime_class == 2
-            {
-                if frames
-                    .add_region(PhysAddr(resource.locator_base), resource.locator_length)
-                    .is_err()
-                {
-                    return false;
-                }
-                #[cfg(feature = "system")]
-                if unsafe { ubs_ram(resource.locator_base, resource.locator_length) } == 0 {
-                    return false;
-                }
-            }
-        }
-        if frames.free_frames() == 0 {
-            return false;
-        }
-        serial(b"AUREN: physical memory accounted\r\n");
+    if !entry_valid {
+        return false;
     }
-    if entry_valid && let Some((fb, resource)) = scratch.framebuffer() {
-        if resource.address_space_id != 3 || resource.locator_base.checked_add(fb.offset).is_none()
-        {
-            return false;
+    // Only variable-length fields need backing storage after the CR3 switch.
+    // Validated RDRs are disjoint, so their combined payload fits MAX_HANDOFF_BYTES.
+    let mut storage: &'static mut [u8] = unsafe { &mut *core::ptr::addr_of_mut!(SNAPSHOT) };
+    let mut retain = |bytes: &[u8]| -> &'static [u8] {
+        let (field, tail) = core::mem::take(&mut storage).split_at_mut(bytes.len());
+        field.copy_from_slice(bytes);
+        storage = tail;
+        field
+    };
+    let resources = scratch.resources().iter().map(|r| {
+        let coverage = scratch.origin(r);
+        Resource {
+            id: r.resource_id,
+            origin: Origin {
+                record: r.instance_id,
+                coverage_kind: coverage.map_or(0, |c| c.coverage_kind),
+                completeness: coverage.map_or(0, |c| c.completeness),
+                provenance_kind: coverage.map_or(0, |c| c.provenance_kind),
+                source: coverage.map_or(0, |c| c.provenance_source_id),
+                scope_base: coverage.map_or(0, |c| c.scope_base),
+                scope_length: coverage.map_or(0, |c| c.scope_length),
+            },
+            critical: r.critical,
+            kind: r.resource_kind,
+            locator: r.locator_kind,
+            space: r.address_space_id,
+            unit: r.unit_id,
+            base: r.locator_base,
+            length: r.locator_length,
+            class: r.classification,
+            ownership: r.ownership_state,
+            owner_kind: r.owner_kind,
+            owner: r.owner_id,
+            scope: r.consumer_scope_id,
+            access: r.access_flags,
+            sharing: r.sharing_policy,
+            lifetime: r.lifetime_class,
+            release_event: r.release_event,
+            flags: r.resource_flags,
+            alignment: r.alignment,
+            granularity: r.granularity,
+            attributes: retain(r.attributes),
+            relationships: retain(r.relationships),
         }
-        // UBS validation establishes geometry and authority; the selected
-        // QEMU platform binding supplies the identity-mapped MMIO aperture.
-        let format = PixelFormat {
-            red: fb.red,
-            green: fb.green,
-            blue: fb.blue,
-        };
-        let Some(pixel) = format.encode(255, 255, 0) else {
-            return false;
-        };
-        let Some(base) = resource.locator_base.checked_add(fb.offset) else {
-            return false;
-        };
-        let Ok(length) = usize::try_from(resource.locator_length - fb.offset) else {
-            return false;
-        };
-        #[cfg(feature = "system")]
-        unsafe {
-            ubs_display(
-                base, fb.width, fb.height, fb.stride, fb.red, fb.green, fb.blue,
-            );
-        }
-        let geometry = Geometry {
+    });
+    let display = scratch.framebuffer().map(|(fb, _)| Display {
+        resource: fb.resource,
+        offset: fb.offset,
+        geometry: Geometry {
             width: fb.width,
             height: fb.height,
             stride: fb.stride,
+        },
+        format: PixelFormat {
+            red: fb.red,
+            green: fb.green,
+            blue: fb.blue,
+        },
+    });
+    let context = unsafe { &mut *core::ptr::addr_of_mut!(CONTEXT) };
+    if context
+        .initialize(resources, display, scratch.rsdp(), 4096)
+        .is_err()
+    {
+        return false;
+    }
+    serial(b"AUREN: physical memory accounted\r\n");
+    if let Some((display, base, length)) = context.display() {
+        let geometry = display.geometry;
+        let format = display.format;
+        let Some(pixel) = format.encode(255, 255, 0) else {
+            return false;
         };
         if !unsafe { graphics::fill_rect(base as *mut u8, length, geometry, 128, 64, pixel) } {
             return false;
@@ -254,5 +267,9 @@ fn validate(root: u64, rsp: u64, rflags: u64, rip: u64) -> bool {
         }
         serial(b"AUREN: framebuffer drawn\r\n");
     }
-    entry_valid
+    if boot::publish(context).is_err() {
+        return false;
+    }
+    serial(b"AUREN: boot context published\r\n");
+    true
 }

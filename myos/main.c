@@ -115,11 +115,9 @@ static void boot_info_print() {
 
     uint64_t below = 0, above = 0;
     for(uint32_t i = 0; i < b->mmap_count; i++) {
-        boot_mmap_entry_t *e = &b->mmap[i];
-        uint64_t addr = ((uint64_t) e->addr_high << 32) | e->addr_low;
-        uint64_t len = ((uint64_t) e->len_high << 32) | e->len_low;
-        if(e->type != 1)
-            continue;
+        const auren_ram_t *e = &b->mmap[i];
+        uint64_t addr = e->base;
+        uint64_t len = e->length;
         if(addr < 0x100000000ULL) {
             uint64_t l = (addr + len > 0x100000000ULL) ? 0x100000000ULL - addr : len;
             below += l;
@@ -128,8 +126,8 @@ static void boot_info_print() {
             above += len;
         }
     }
-    printk(KERN_DEBUG "Memory: %u map entries%s, usable %lu MB below 4GB, %lu MB above\n",
-           b->mmap_count, b->mmap_count == BOOT_MMAP_MAX ? " (map cut)" : "", below >> 20, above >> 20);
+    printk(KERN_DEBUG "Memory: %u map entries, usable %lu MB below 4GB, %lu MB above\n",
+           b->mmap_count, below >> 20, above >> 20);
     if(b->has_framebuffer)
         printk(KERN_DEBUG "Framebuffer: 0x%lx %ux%u %u bpp, pitch %u, type %u\n", b->fb_addr,
                b->fb_width, b->fb_height, b->fb_bpp, b->fb_pitch, b->fb_type);
@@ -176,8 +174,7 @@ int kmain(void) {
     boot_info_print();
     
     boot_step("pmm_init (physical memory)");
-    pmm_init(boot_info.mem_upper + boot_info.mem_lower, (void *) boot_info.mmap,
-             boot_info.mmap_count * sizeof(boot_mmap_entry_t));
+    pmm_init();
     boot_step("vmm_init (paging)");
     vmm_init();
     // No initrd is supplied by the initial UBS profile.

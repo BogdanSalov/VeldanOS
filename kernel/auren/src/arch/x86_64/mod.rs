@@ -5,3 +5,9 @@ mod tables;
 pub unsafe fn install_early_events() {
     unsafe { tables::install() }
 }
+
+pub(crate) mod entry;
+#[cfg(feature = "system")]
+pub(crate) mod memory;
+#[cfg(feature = "system")]
+pub(crate) mod platform;

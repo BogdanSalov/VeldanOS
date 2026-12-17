@@ -19,7 +19,7 @@ Veldan OS is an open-source operating system project focused on building a compl
 
 ## Development
 
-The UEFI loader and Auren entry are written in Rust. The [integrated system](docs/development/myos-integration.md) links the MyOS runtime into Auren and includes a shell and graphical desktop.
+The UEFI loader, Auren entry, physical and virtual memory managers and kernel heap are written in Rust. The [integrated system](docs/development/myos-integration.md) links the MyOS runtime into Auren and includes a shell and graphical desktop.
 
 ```sh
 make system

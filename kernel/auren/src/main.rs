@@ -6,7 +6,10 @@ fn main() {}
 
 #[cfg(target_os = "none")]
 mod arch;
-#[cfg(target_os = "none")]
-mod entry;
+#[cfg(all(target_os = "none", target_arch = "x86_64"))]
+use arch::x86_64::entry;
 #[cfg(target_os = "none")]
 mod events;
+
+#[cfg(all(target_os = "none", feature = "system"))]
+mod runtime;

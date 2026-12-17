@@ -109,9 +109,20 @@ impl<'a> InitialValidationScratch<'a> {
         &self.resources[..self.resource_count]
     }
 
+    /// Resolve the unique MRID scope established by full RDR validation.
+    pub fn origin(&self, resource: &ResourceDescription<'_>) -> Option<CoverageEntry> {
+        if self.resource_count == 0 || resource.locator_kind != 1 {
+            return None;
+        }
+        self.coverage.iter().copied().find(|scope| {
+            super::rdr::validate_coverage(resource, core::slice::from_ref(scope)).is_ok()
+        })
+    }
+
     pub fn validate(&mut self, handoff: &'a [u8]) -> Result<&'a [u8], InitialValidationError> {
         self.resource_count = 0;
         self.views.fill(None);
+        self.coverage.fill(EMPTY_COVERAGE);
         if handoff.len() > MAX_HANDOFF_BYTES {
             return Err(InitialValidationError::Size);
         }

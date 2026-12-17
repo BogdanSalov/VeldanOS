@@ -125,26 +125,15 @@ static int gen_video(text_t *t, int pid) {
     return VFS_OK;
 }
 
-static char *region_name(uint32_t type) {
-    switch(type) {
-        case 1: return "usable";
-        case 2: return "reserved";
-        case 3: return "acpi";
-        case 4: return "acpi-nvs";
-        case 5: return "bad";
-        default: return "other";
-    }
-}
-
 // base length type name (hexadecimal)
 static int gen_memmap(text_t *t, int pid) {
     (void) pid;
     boot_info_t *bi = get_boot_info();
     for(uint32_t i = 0; i < bi->mmap_count; i++) {
-        boot_mmap_entry_t *e = &bi->mmap[i];
-        uint64_t base = ((uint64_t) e->addr_high << 32) | e->addr_low;
-        uint64_t len = ((uint64_t) e->len_high << 32) | e->len_low;
-        put(t, "%016lx %016lx %u %s\n", (unsigned long) base, (unsigned long) len, e->type, region_name(e->type));
+        const auren_ram_t *e = &bi->mmap[i];
+        uint64_t base = e->base;
+        uint64_t len = e->length;
+        put(t, "%016lx %016lx 1 usable\n", (unsigned long) base, (unsigned long) len);
     }
     return VFS_OK;
 }

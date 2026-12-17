@@ -27,16 +27,16 @@ struct Range {
 
 /// Bounded single-CPU boot allocator. Metadata lives outside the managed RAM.
 /// Does not allocate heap memory, map frames, or infer unreported free RAM.
-pub struct FrameAllocator<const N: usize> {
+pub struct FrameAllocator<const N: usize, const PAGE: u64 = FRAME_SIZE> {
     free: [Option<Range>; N],
     allocated: [Option<u64>; N],
 }
-impl<const N: usize> Default for FrameAllocator<N> {
+impl<const N: usize, const PAGE: u64> Default for FrameAllocator<N, PAGE> {
     fn default() -> Self {
         Self::new()
     }
 }
-impl<const N: usize> FrameAllocator<N> {
+impl<const N: usize, const PAGE: u64> FrameAllocator<N, PAGE> {
     pub const fn new() -> Self {
         Self {
             free: [None; N],
@@ -45,16 +45,19 @@ impl<const N: usize> FrameAllocator<N> {
     }
     /// Only call with an exclusive, explicitly allocatable physical extent.
     pub fn add_region(&mut self, base: PhysAddr, length: u64) -> Result<(), MemoryError> {
+        if !PAGE.is_power_of_two() {
+            return Err(MemoryError::InvalidRange);
+        }
         let end = base
             .0
             .checked_add(length)
             .ok_or(MemoryError::InvalidRange)?;
         let start = base
             .0
-            .checked_add(FRAME_SIZE - 1)
+            .checked_add(PAGE - 1)
             .ok_or(MemoryError::InvalidRange)?
-            & !(FRAME_SIZE - 1);
-        let end = end & !(FRAME_SIZE - 1);
+            & !(PAGE - 1);
+        let end = end & !(PAGE - 1);
         if start >= end {
             return Err(MemoryError::InvalidRange);
         }
@@ -117,7 +120,7 @@ impl<const N: usize> FrameAllocator<N> {
             .next()
             .ok_or(MemoryError::Exhausted)?;
         let address = free.start;
-        free.start += FRAME_SIZE;
+        free.start += PAGE;
         self.allocated[slot] = Some(address);
         if free.start == free.end {
             let i = self
@@ -135,10 +138,7 @@ impl<const N: usize> FrameAllocator<N> {
             .iter()
             .position(|p| *p == Some(frame.0))
             .ok_or(MemoryError::UnknownAllocation)?;
-        let end = frame
-            .0
-            .checked_add(FRAME_SIZE)
-            .ok_or(MemoryError::InvalidRange)?;
+        let end = frame.0.checked_add(PAGE).ok_or(MemoryError::InvalidRange)?;
         self.insert(Range {
             start: frame.0,
             end,
@@ -150,7 +150,7 @@ impl<const N: usize> FrameAllocator<N> {
         self.free
             .iter()
             .flatten()
-            .map(|r| (r.end - r.start) / FRAME_SIZE)
+            .map(|r| (r.end - r.start) / PAGE)
             .sum()
     }
 }
@@ -203,3 +203,7 @@ mod tests {
         assert_eq!(m.free_frames(), 2);
     }
 }
+
+pub mod heap;
+pub mod physical;
+pub mod virtual_memory;

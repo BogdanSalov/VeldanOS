@@ -39,7 +39,8 @@ void sysinfo_fill(sysinfo_t *s) {
     boot_info_t *bi = get_boot_info();
     s->uptime_ms = get_total_ticks();
     s->idle_ms = get_idle_ticks();
-    s->mem_installed_kb = (uint64_t) bi->mem_lower + bi->mem_upper;
+    for(uint32_t i = 0; i < bi->mmap_count; i++)
+        s->mem_installed_kb += bi->mmap[i].length >> 10;
     s->mem_total_kb = (uint64_t) get_max_blocks() * 4;
     s->mem_free_kb = (uint64_t) (get_max_blocks() - get_used_blocks()) * 4;
     s->mem_kernel_kb = KERNEL_SPACE_END / 1024;

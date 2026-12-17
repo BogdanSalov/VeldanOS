@@ -18,8 +18,8 @@ jobs:
           sudo apt-get install -y qemu-system-x86 ovmf gdisk mtools binutils nasm gcc
       - name: Build boot artifacts
         run: make build
-      - name: Run UEFI loader unit tests
-        run: cargo test --locked -p veldan-uefi-x86_64 --lib
+      - name: Run loader and Auren unit tests
+        run: cargo test --locked --workspace --lib
       - name: Boot Auren in QEMU
         run: make smoke
       - name: Boot the integrated OS and run userspace tests

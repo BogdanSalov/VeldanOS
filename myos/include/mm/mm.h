@@ -20,11 +20,7 @@
 
 #include <types.h>
 
-#define BLOCKS_PER_BYTE 8
 #define BLOCKS_LEN 4096
-#define BYTE_SET 0xFFFFFFFF
-// One bit per 4KB block: 0x80000 * 32 bits covers 64GB of physical memory
-#define BITMAP_LEN 0x80000
 
 /*
  * Memory layout (x86_64)
@@ -35,7 +31,7 @@
  * 0xFFFF800000000000 - 0xFFFF800FFFFFFFFF  direct map of the first 64GB of physical memory
  *                                          (page tables, frames, framebuffer)
  *
- * The kernel's own page tables identity map the first 4GB with holes around the kernel (see ubs.c).
+ * The kernel's own page tables identity map the first 4GB with holes around the kernel (see Auren arch/x86_64/memory/bootstrap.rs).
  */
 #define KERNEL_SPACE_END    0x3000000
 #define USER_SPACE_START    KERNEL_SPACE_END
@@ -55,29 +51,8 @@ static inline mm_addr_t virt_to_phys(void *v) {
     return (a >= HHDM_BASE) ? a - HHDM_BASE : a;
 }
 
-typedef struct mem_info {
-    uint32_t size;          // free memory in KB at boot
-    uint32_t used_blocks;
-    uint32_t max_blocks;
-    uint32_t *map;
-} mem_info_t;
-
-// Multiboot1 style memory map entry (bootloader/multiboot2.c converts to this format)
-typedef struct memory_region {
-    uint32_t size;
-    uint32_t addr_low;
-    uint32_t addr_high;
-    uint32_t len_low;
-    uint32_t len_high;
-    uint32_t type;
-} __attribute__((__packed__)) mem_region_t;
-
-void pmm_init(uint32_t mem_size, void *mmap_addr, uint32_t mmap_len);
-void pmm_set_bit(uint32_t bit);
-void pmm_unset_bit(uint32_t bit);
-int pmm_first_free();
-void pmm_init_reg(uint64_t addr, uint64_t size);
-void pmm_deinit_reg(uint64_t addr, uint64_t size);
+// Auren physical memory compatibility ABI
+void pmm_init(void);
 void *pmm_malloc();
 void *pmm_malloc_contiguous(uint32_t blocks);
 void *pmm_malloc_contiguous_below(uint32_t blocks, uint64_t max_addr);

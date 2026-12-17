@@ -7,3 +7,5 @@
 pub mod memory;
 
 pub mod graphics;
+
+pub mod boot;

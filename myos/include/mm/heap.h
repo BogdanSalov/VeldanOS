@@ -17,36 +17,9 @@
 #ifndef HEAP_H
 #define HEAP_H
 
-#define HEAP_MAGIC      0xA0B0C0
-
-#include <types.h>
 #include <mm/paging.h>
-
-// 32 bytes, so that the data after a header stays 16 bytes aligned
-typedef struct heap_header {
-    int magic; // sanity check: 0xA0B0C0
-    int is_free;
-    size_t size;
-    struct heap_header *next;
-    uint64_t reserved;
-} __attribute__((aligned(16))) heap_header_t;
-
-typedef struct {
-    size_t size;
-    vmm_addr_t *start;
-    size_t used;
-    heap_header_t *first_header;
-} heap_info_t;
 
 // Maximum size of the heap of a program (malloc runs in the program, with sbrk)
 #define USER_HEAP_MAX   (256 * 1024 * 1024)
 
-// Generic first-fit allocator shared by the kernel heap and the user heaps
-void heap_create(heap_info_t *info, void *start, size_t size);
-void *heap_alloc(heap_info_t *info, size_t len);
-void heap_free(heap_info_t *info, void *ptr);
-void heap_extend(heap_info_t *info, size_t size);
-
-
 #endif
-

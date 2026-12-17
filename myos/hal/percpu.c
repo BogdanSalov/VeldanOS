@@ -93,10 +93,10 @@ void smp_detect_cpus() {
     boot_info_t *bi = get_boot_info();
     int ok = 0;
     for(uint32_t i = 0; i < bi->mmap_count; i++) {
-        boot_mmap_entry_t *e = &bi->mmap[i];
-        uint64_t base = ((uint64_t) e->addr_high << 32) | e->addr_low;
-        uint64_t len = ((uint64_t) e->len_high << 32) | e->len_low;
-        if(e->type == 1 && base <= AP_TRAMPOLINE && base + len >= AP_TRAMPOLINE + 4096)
+        const auren_ram_t *e = &bi->mmap[i];
+        uint64_t base = e->base;
+        uint64_t len = e->length;
+        if(base <= AP_TRAMPOLINE && base + len >= AP_TRAMPOLINE + 4096)
             ok = 1;
     }
     page_ok = ok;
