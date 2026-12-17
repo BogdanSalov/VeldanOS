@@ -682,6 +682,24 @@ mod tests{
   writable_root[5]=make_resource(0x300,3,e.root_pointer,0x1000,0x0b);
   assert_eq!(validate_record_resources(epd_view,kad_view,&writable_root,e.root_pointer,0x800),
    Err(EpdError::InvalidAddress));
+  let mut bad_tss_edges=tss_relationships;
+  bad_tss_edges[24..32].copy_from_slice(&0x101u64.to_le_bytes());
+  let bad_tss=super::super::rdr::ResourceDescription{
+   relationships:&bad_tss_edges,..tss_resource
+  };
+  let mut missing_ist=resources;missing_ist[6]=bad_tss;
+  assert_eq!(validate_record_resources(epd_view,kad_view,&missing_ist,e.root_pointer,0x800),
+   Err(EpdError::InvalidArchitectureBlock));
+  let mut overlapping_ist=resources;
+  overlapping_ist[8]=super::super::rdr::ResourceDescription{
+   locator_base:ist_resources[0].locator_base,..ist_resources[1]
+  };
+  assert_eq!(validate_record_resources(epd_view,kad_view,&overlapping_ist,e.root_pointer,0x800),
+   Err(EpdError::InvalidArchitectureBlock));
+  let mut non_executable_handler=resources;
+  non_executable_handler[11]=make_resource(0x500,3,0xffff_8000_0000_9000,4096,0x09);
+  assert_eq!(validate_record_resources(epd_view,kad_view,&non_executable_handler,e.root_pointer,0x800),
+   Err(EpdError::InvalidArchitectureBlock));
  }
  #[test]fn rejects_stack_overflow_and_unaligned_pointer(){
   let ids=[0x200];let mut e=sample(&ids);e.stack_base=u64::MAX-0xfff;e.stack_length=0x2000;
