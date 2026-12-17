@@ -338,11 +338,12 @@ mod tests{
   let mut kad=[0u8;112];kad[44..46].copy_from_slice(&1u16.to_le_bytes());
   kad[54..56].copy_from_slice(&3u16.to_le_bytes());
   kad[72..80].copy_from_slice(&e.entry_address.to_le_bytes());
+  assert_eq!(validate_record_against_kad(epd_view,
+   super::super::record::RecordView{type_id:6,schema_major:1,schema_minor:0,
+    flags:1,instance_id:23,record:&kad},1,1,0x0001_0001,1,0),Ok(()));
+  kad[72..80].copy_from_slice(&0xdead_beefu64.to_le_bytes());
   let kad_view=super::super::record::RecordView{type_id:6,schema_major:1,schema_minor:0,
    flags:1,instance_id:23,record:&kad};
-  assert_eq!(validate_record_against_kad(epd_view,kad_view,1,1,0x0001_0001,1,0),Ok(()));
-  kad[72..80].copy_from_slice(&0xdead_beefu64.to_le_bytes());
-  let kad_view=super::super::record::RecordView{record:&kad,..kad_view};
   assert_eq!(validate_record_against_kad(epd_view,kad_view,1,1,0x0001_0001,1,0),Err(EpdError::InvalidIdentity));
  }
  #[test]fn rejects_stack_overflow_and_unaligned_pointer(){
