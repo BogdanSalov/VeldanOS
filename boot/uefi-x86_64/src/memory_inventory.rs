@@ -664,6 +664,9 @@ mod tests {
         assert!(!before.allocator_candidate && !after.allocator_candidate);
         assert!(!reserved.allocator_candidate && reserved.reserved_by_loader);
         assert_eq!(reserved.classification, CLASS_BOOT_ALLOCATION);
+        assert_eq!(reserved.reservation_kind, Some(ReservationKind::Other));
+        assert_eq!(before.reservation_kind, None);
+        assert_eq!(after.reservation_kind, None);
         assert_eq!(inventory.allocatable_bytes(), 0);
         assert!(inventory.entry(0).unwrap().region.attributes == 0x8000_0000_0000_0008);
     }
@@ -714,6 +717,9 @@ mod tests {
         assert_eq!(inventory.entry(2).unwrap().classification, CLASS_FIRMWARE_OWNED);
         assert!(!inventory.entry(0).unwrap().reserved_by_loader);
         assert!(inventory.entry(1).unwrap().reserved_by_loader);
+        assert_eq!(inventory.entry(1).unwrap().reservation_kind, Some(ReservationKind::ActiveStack));
+        assert_eq!(inventory.entry(0).unwrap().reservation_kind, None);
+        assert_eq!(inventory.entry(2).unwrap().reservation_kind, None);
     }
 
     #[test]
