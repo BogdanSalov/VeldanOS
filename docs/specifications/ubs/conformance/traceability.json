@@ -31,7 +31,1063 @@
       "blocked"
     ]
   },
-  "requirements": [],
+  "requirements": [
+    {
+      "id": "CHP-SCH-010",
+      "source": "docs/specifications/ubs/chp-mandatory-semantic-schema.md",
+      "statement": "Every mandatory reference resolves to an object of the permitted type and within its declared bounds and address space.",
+      "status": "not_assessed",
+      "tests": [
+        "UBS-T-ROOT-001",
+        "UBS-T-REC-001",
+        "UBS-T-REF-001",
+        "UBS-T-UNKNOWN-001",
+        "UBS-T-STATE-001"
+      ]
+    },
+    {
+      "id": "CHP-SCH-011",
+      "source": "docs/specifications/ubs/chp-mandatory-semantic-schema.md",
+      "statement": "The kernel artifact's occupied extents and all mandatory artifact payload extents resolve to resource descriptions.",
+      "status": "not_assessed",
+      "tests": [
+        "UBS-T-CROSS-001"
+      ]
+    },
+    {
+      "id": "CHP-SCH-012",
+      "source": "docs/specifications/ubs/chp-mandatory-semantic-schema.md",
+      "statement": "The active stack, handoff storage, and active translation structures remain accessible for every interval required by the entry contract and declared lifetime.",
+      "status": "not_assessed",
+      "tests": [
+        "UBS-T-MEM-003",
+        "UBS-T-MEM-004"
+      ]
+    },
+    {
+      "id": "CHP-SCH-013",
+      "source": "docs/specifications/ubs/chp-mandatory-semantic-schema.md",
+      "statement": "No range offered as allocatable overlaps an incompatible occupied, reserved, producer-retained, platform-managed, or otherwise unavailable resource.",
+      "status": "not_assessed",
+      "tests": [
+        "UBS-T-MEM-003",
+        "UBS-T-MEM-004"
+      ]
+    },
+    {
+      "id": "CHP-SCH-014",
+      "source": "docs/specifications/ubs/chp-mandatory-semantic-schema.md",
+      "statement": "The boot-processor identity matches the actual executing processor at consumer entry.",
+      "status": "not_assessed",
+      "tests": [
+        "UBS-T-CPU-001"
+      ]
+    },
+    {
+      "id": "CHP-SCH-015",
+      "source": "docs/specifications/ubs/chp-mandatory-semantic-schema.md",
+      "statement": "The selected entry profile matches the actual architecture state at consumer entry.",
+      "status": "not_assessed",
+      "tests": [
+        "UBS-T-ARCH-001",
+        "UBS-T-ARCH-002",
+        "UBS-T-ARCH-003"
+      ]
+    },
+    {
+      "id": "CHP-SCH-016",
+      "source": "docs/specifications/ubs/chp-mandatory-semantic-schema.md",
+      "statement": "The root, mandatory records, and mandatory referenced data remain immutable/readable for their declared lifetime.",
+      "status": "not_assessed",
+      "tests": [
+        "UBS-T-ROOT-001",
+        "UBS-T-REC-001",
+        "UBS-T-REF-001",
+        "UBS-T-UNKNOWN-001",
+        "UBS-T-STATE-001"
+      ]
+    },
+    {
+      "id": "CHP-SCH-017",
+      "source": "docs/specifications/ubs/chp-mandatory-semantic-schema.md",
+      "statement": "Unknown, unavailable, not-applicable, and partial states are never encoded as plausible known values.",
+      "status": "not_assessed",
+      "tests": [
+        "UBS-T-STATE-001",
+        "UBS-T-SEC-001",
+        "UBS-T-SEC-002"
+      ]
+    },
+    {
+      "id": "CHP-SCH-018",
+      "source": "docs/specifications/ubs/chp-mandatory-semantic-schema.md",
+      "statement": "No claim of authenticity, measurement, or trust is inferred from the presence or absence of ordinary boot-context or artifact metadata.",
+      "status": "not_assessed",
+      "tests": [
+        "UBS-T-STATE-001",
+        "UBS-T-SEC-001",
+        "UBS-T-SEC-002"
+      ]
+    },
+    {
+      "id": "UBS-HO-001",
+      "source": "docs/specifications/ubs/handoff-data-model.md",
+      "statement": "A handoff MUST have exactly one root identifying the contract/profile revisions, architecture binding, entry profile, bounded extent, and record inventory.",
+      "status": "not_assessed",
+      "tests": [
+        "UBS-T-ROOT-001",
+        "UBS-T-REC-001",
+        "UBS-T-REF-001",
+        "UBS-T-UNKNOWN-001",
+        "UBS-T-STATE-001"
+      ]
+    },
+    {
+      "id": "UBS-HO-002",
+      "source": "docs/specifications/ubs/handoff-data-model.md",
+      "statement": "Every record MUST have an unambiguous type, schema revision, unique handoff-local identity, bounded extent, and criticality.",
+      "status": "not_assessed",
+      "tests": [
+        "UBS-T-ROOT-001",
+        "UBS-T-REC-001",
+        "UBS-T-REF-001",
+        "UBS-T-UNKNOWN-001",
+        "UBS-T-STATE-001"
+      ]
+    },
+    {
+      "id": "UBS-HO-003",
+      "source": "docs/specifications/ubs/handoff-data-model.md",
+      "statement": "Identity MUST NOT be inferred from record order, address, or enumeration position.",
+      "status": "not_assessed",
+      "tests": [
+        "UBS-T-ROOT-001",
+        "UBS-T-REC-001",
+        "UBS-T-REF-001",
+        "UBS-T-UNKNOWN-001",
+        "UBS-T-STATE-001"
+      ]
+    },
+    {
+      "id": "UBS-HO-004",
+      "source": "docs/specifications/ubs/handoff-data-model.md",
+      "statement": "Every reference MUST define its target category and address-space interpretation; required references MUST resolve to a compatible target within bounds.",
+      "status": "not_assessed",
+      "tests": [
+        "UBS-T-ROOT-001",
+        "UBS-T-REC-001",
+        "UBS-T-REF-001",
+        "UBS-T-UNKNOWN-001",
+        "UBS-T-STATE-001"
+      ]
+    },
+    {
+      "id": "UBS-HO-005",
+      "source": "docs/specifications/ubs/handoff-data-model.md",
+      "statement": "A reference MUST NOT grant access, ownership, or reclamation rights.",
+      "status": "not_assessed",
+      "tests": [
+        "UBS-T-ROOT-001",
+        "UBS-T-REC-001",
+        "UBS-T-REF-001",
+        "UBS-T-UNKNOWN-001",
+        "UBS-T-STATE-001"
+      ]
+    },
+    {
+      "id": "UBS-HO-006",
+      "source": "docs/specifications/ubs/handoff-data-model.md",
+      "statement": "Unknown non-critical records MAY be skipped only when framing permits safe traversal and no mandatory invariant depends on them. Unknown critical records MUST cause rejection.",
+      "status": "not_assessed",
+      "tests": [
+        "UBS-T-ROOT-001",
+        "UBS-T-REC-001",
+        "UBS-T-REF-001",
+        "UBS-T-UNKNOWN-001",
+        "UBS-T-STATE-001"
+      ]
+    },
+    {
+      "id": "UBS-HO-007",
+      "source": "docs/specifications/ubs/handoff-data-model.md",
+      "statement": "Unsupported schema revisions MUST follow an explicit compatibility rule; forward compatibility MUST NOT be assumed.",
+      "status": "not_assessed",
+      "tests": [
+        "UBS-T-ROOT-001",
+        "UBS-T-REC-001",
+        "UBS-T-REF-001",
+        "UBS-T-UNKNOWN-001",
+        "UBS-T-STATE-001"
+      ]
+    },
+    {
+      "id": "UBS-HO-008",
+      "source": "docs/specifications/ubs/handoff-data-model.md",
+      "statement": "The producer MUST stop mutating the snapshot before transfer and preserve referenced data for its declared lifetime.",
+      "status": "not_assessed",
+      "tests": [
+        "UBS-T-ROOT-001",
+        "UBS-T-REC-001",
+        "UBS-T-REF-001",
+        "UBS-T-UNKNOWN-001",
+        "UBS-T-STATE-001"
+      ]
+    },
+    {
+      "id": "UBS-HO-009",
+      "source": "docs/specifications/ubs/handoff-data-model.md",
+      "statement": "Consumers MUST validate root bounds, framing, identity/cardinality, and references before semantic use or dereferencing.",
+      "status": "not_assessed",
+      "tests": [
+        "UBS-T-ROOT-001",
+        "UBS-T-REC-001",
+        "UBS-T-REF-001",
+        "UBS-T-UNKNOWN-001",
+        "UBS-T-STATE-001"
+      ]
+    },
+    {
+      "id": "UBS-HO-010",
+      "source": "docs/specifications/ubs/handoff-data-model.md",
+      "statement": "Unknown, unavailable, not-applicable, and partial states MUST remain distinct wherever safety or interpretation depends on them.",
+      "status": "not_assessed",
+      "tests": [
+        "UBS-T-ROOT-001",
+        "UBS-T-REC-001",
+        "UBS-T-REF-001",
+        "UBS-T-UNKNOWN-001",
+        "UBS-T-STATE-001"
+      ]
+    },
+    {
+      "id": "UBS-HO-011",
+      "source": "docs/specifications/ubs/handoff-data-model.md",
+      "statement": "External data MUST have bounded typed location and explicit address-space, ownership, access, and lifetime semantics.",
+      "status": "not_assessed",
+      "tests": [
+        "UBS-T-ROOT-001",
+        "UBS-T-REC-001",
+        "UBS-T-REF-001",
+        "UBS-T-UNKNOWN-001",
+        "UBS-T-STATE-001"
+      ]
+    },
+    {
+      "id": "UBS-HO-012",
+      "source": "docs/specifications/ubs/handoff-data-model.md",
+      "statement": "Duplicate identities, duplicate required singletons, invalid critical references, and out-of-bounds records MUST invalidate the handoff.",
+      "status": "not_assessed",
+      "tests": [
+        "UBS-T-ROOT-001",
+        "UBS-T-REC-001",
+        "UBS-T-REF-001",
+        "UBS-T-UNKNOWN-001",
+        "UBS-T-STATE-001"
+      ]
+    },
+    {
+      "id": "UBS-MEM-001",
+      "source": "docs/specifications/ubs/memory-and-resource-model.md",
+      "statement": "Every resource satisfying a mandatory CHP guarantee MUST have a unique identity, kind, typed extent/locator, ownership, access rights, and lifetime/reclamation rule.",
+      "status": "not_assessed",
+      "tests": [
+        "UBS-T-MEM-001",
+        "UBS-T-MEM-002",
+        "UBS-T-MEM-003",
+        "UBS-T-MEM-004"
+      ]
+    },
+    {
+      "id": "UBS-MEM-002",
+      "source": "docs/specifications/ubs/memory-and-resource-model.md",
+      "statement": "Every extent MUST identify its address space. Host-physical, guest-physical, CPU-virtual, device/DMA, I/O, and handoff-relative addresses MUST NOT be interchanged.",
+      "status": "not_assessed",
+      "tests": [
+        "UBS-T-MEM-001",
+        "UBS-T-MEM-002",
+        "UBS-T-MEM-003",
+        "UBS-T-MEM-004"
+      ]
+    },
+    {
+      "id": "UBS-MEM-003",
+      "source": "docs/specifications/ubs/memory-and-resource-model.md",
+      "statement": "Memory extents use half-open semantic intervals [base, end); the ABI MUST encode this unambiguously and consumers MUST use checked arithmetic.",
+      "status": "not_assessed",
+      "tests": [
+        "UBS-T-MEM-001",
+        "UBS-T-MEM-002",
+        "UBS-T-MEM-003",
+        "UBS-T-MEM-004"
+      ]
+    },
+    {
+      "id": "UBS-MEM-004",
+      "source": "docs/specifications/ubs/memory-and-resource-model.md",
+      "statement": "Inventory scope and completeness MUST be declared. Partial/unknown inventories MUST NOT be treated as exhaustive.",
+      "status": "not_assessed",
+      "tests": [
+        "UBS-T-MEM-001",
+        "UBS-T-MEM-002",
+        "UBS-T-MEM-003",
+        "UBS-T-MEM-004"
+      ]
+    },
+    {
+      "id": "UBS-MEM-005",
+      "source": "docs/specifications/ubs/memory-and-resource-model.md",
+      "statement": "Unreported or unclassified physical ranges MUST be unavailable for general allocation unless another identified trusted contract establishes their status.",
+      "status": "not_assessed",
+      "tests": [
+        "UBS-T-MEM-001",
+        "UBS-T-MEM-002",
+        "UBS-T-MEM-003",
+        "UBS-T-MEM-004"
+      ]
+    },
+    {
+      "id": "UBS-MEM-006",
+      "source": "docs/specifications/ubs/memory-and-resource-model.md",
+      "statement": "A range MUST NOT be offered as allocatable unless its full extent, RAM classification, address space, ownership transfer, access, and lifetime authorize allocation.",
+      "status": "not_assessed",
+      "tests": [
+        "UBS-T-MEM-001",
+        "UBS-T-MEM-002",
+        "UBS-T-MEM-003",
+        "UBS-T-MEM-004"
+      ]
+    },
+    {
+      "id": "UBS-MEM-007",
+      "source": "docs/specifications/ubs/memory-and-resource-model.md",
+      "statement": "Producers MUST account for kernel, active stack, handoff storage, active translation structures, and required artifact extents.",
+      "status": "not_assessed",
+      "tests": [
+        "UBS-T-MEM-001",
+        "UBS-T-MEM-002",
+        "UBS-T-MEM-003",
+        "UBS-T-MEM-004"
+      ]
+    },
+    {
+      "id": "UBS-MEM-008",
+      "source": "docs/specifications/ubs/memory-and-resource-model.md",
+      "statement": "Ownership, access, and lifetime are independent; absent/unknown permission MUST NOT mean permission.",
+      "status": "not_assessed",
+      "tests": [
+        "UBS-T-MEM-001",
+        "UBS-T-MEM-002",
+        "UBS-T-MEM-003",
+        "UBS-T-MEM-004"
+      ]
+    },
+    {
+      "id": "UBS-MEM-009",
+      "source": "docs/specifications/ubs/memory-and-resource-model.md",
+      "statement": "Overlaps MUST have explicit compatible aliasing, containment, or sharing semantics; record order MUST NOT resolve conflicts.",
+      "status": "not_assessed",
+      "tests": [
+        "UBS-T-MEM-001",
+        "UBS-T-MEM-002",
+        "UBS-T-MEM-003",
+        "UBS-T-MEM-004"
+      ]
+    },
+    {
+      "id": "UBS-MEM-010",
+      "source": "docs/specifications/ubs/memory-and-resource-model.md",
+      "statement": "A producer MUST NOT promise transfer or reclamation without authority to do so.",
+      "status": "not_assessed",
+      "tests": [
+        "UBS-T-MEM-001",
+        "UBS-T-MEM-002",
+        "UBS-T-MEM-003",
+        "UBS-T-MEM-004"
+      ]
+    },
+    {
+      "id": "UBS-MEM-011",
+      "source": "docs/specifications/ubs/memory-and-resource-model.md",
+      "statement": "Reclamation MUST wait until every object/reference backed by an extent meets its release condition; reclamation does not imply sanitization.",
+      "status": "not_assessed",
+      "tests": [
+        "UBS-T-MEM-001",
+        "UBS-T-MEM-002",
+        "UBS-T-MEM-003",
+        "UBS-T-MEM-004"
+      ]
+    },
+    {
+      "id": "UBS-MEM-012",
+      "source": "docs/specifications/ubs/memory-and-resource-model.md",
+      "statement": "Guest-physical ranges MUST NOT imply host placement, host ownership, or DMA reachability.",
+      "status": "not_assessed",
+      "tests": [
+        "UBS-T-MEM-001",
+        "UBS-T-MEM-002",
+        "UBS-T-MEM-003",
+        "UBS-T-MEM-004"
+      ]
+    },
+    {
+      "id": "UBS-MEM-013",
+      "source": "docs/specifications/ubs/memory-and-resource-model.md",
+      "statement": "Non-memory resources MUST use typed resource-specific locators, not fabricated CPU physical ranges.",
+      "status": "not_assessed",
+      "tests": [
+        "UBS-T-MEM-001",
+        "UBS-T-MEM-002",
+        "UBS-T-MEM-003",
+        "UBS-T-MEM-004"
+      ]
+    },
+    {
+      "id": "UBS-MEM-014",
+      "source": "docs/specifications/ubs/memory-and-resource-model.md",
+      "statement": "Consumers MUST validate extent, address space, ownership, access, lifetime, overlaps, and profile before adopting resources.",
+      "status": "not_assessed",
+      "tests": [
+        "UBS-T-MEM-001",
+        "UBS-T-MEM-002",
+        "UBS-T-MEM-003",
+        "UBS-T-MEM-004"
+      ]
+    },
+    {
+      "id": "UBS-CPU-001",
+      "source": "docs/specifications/ubs/processor-and-execution-model.md",
+      "statement": "Every CHP handoff MUST identify exactly one boot processor executing the CHP consumer entry.",
+      "status": "not_assessed",
+      "tests": [
+        "UBS-T-CPU-001",
+        "UBS-T-CPU-002"
+      ]
+    },
+    {
+      "id": "UBS-CPU-002",
+      "source": "docs/specifications/ubs/processor-and-execution-model.md",
+      "statement": "Its identifier MUST use an architecture-defined namespace/scope and MUST NOT be assumed to be a dense logical index.",
+      "status": "not_assessed",
+      "tests": [
+        "UBS-T-CPU-001",
+        "UBS-T-CPU-002"
+      ]
+    },
+    {
+      "id": "UBS-CPU-003",
+      "source": "docs/specifications/ubs/processor-and-execution-model.md",
+      "statement": "If an inventory is supplied, exactly one entry MUST match the boot identity; a full processor inventory is not mandatory in baseline CHP.",
+      "status": "not_assessed",
+      "tests": [
+        "UBS-T-CPU-001",
+        "UBS-T-CPU-002"
+      ]
+    },
+    {
+      "id": "UBS-CPU-004",
+      "source": "docs/specifications/ubs/processor-and-execution-model.md",
+      "statement": "Actual entry state MUST satisfy the selected architecture profile; descriptive processor data cannot substitute for the machine-state transition.",
+      "status": "not_assessed",
+      "tests": [
+        "UBS-T-CPU-001",
+        "UBS-T-CPU-002"
+      ]
+    },
+    {
+      "id": "UBS-CPU-005",
+      "source": "docs/specifications/ubs/processor-and-execution-model.md",
+      "statement": "Presence, enablement, availability, execution state, startup readiness, and ownership MUST remain independent dimensions.",
+      "status": "not_assessed",
+      "tests": [
+        "UBS-T-CPU-001",
+        "UBS-T-CPU-002"
+      ]
+    },
+    {
+      "id": "UBS-CPU-006",
+      "source": "docs/specifications/ubs/processor-and-execution-model.md",
+      "statement": "Presence MUST NOT imply startability. Secondary startup requires a defined startup contract or an unknown/unavailable state.",
+      "status": "not_assessed",
+      "tests": [
+        "UBS-T-CPU-001",
+        "UBS-T-CPU-002"
+      ]
+    },
+    {
+      "id": "UBS-CPU-007",
+      "source": "docs/specifications/ubs/processor-and-execution-model.md",
+      "statement": "A partial inventory MUST NOT be interpreted as exhaustive; omitted processors are not thereby absent or disabled.",
+      "status": "not_assessed",
+      "tests": [
+        "UBS-T-CPU-001",
+        "UBS-T-CPU-002"
+      ]
+    },
+    {
+      "id": "UBS-CPU-008",
+      "source": "docs/specifications/ubs/processor-and-execution-model.md",
+      "statement": "Topology MUST use explicit identities and relationship types; universal package/core/thread hierarchy MUST NOT be inferred.",
+      "status": "not_assessed",
+      "tests": [
+        "UBS-T-CPU-001",
+        "UBS-T-CPU-002"
+      ]
+    },
+    {
+      "id": "UBS-CPU-009",
+      "source": "docs/specifications/ubs/processor-and-execution-model.md",
+      "statement": "Heterogeneous capabilities MUST be scoped to the processor/class where observed and MUST NOT be generalized to all processors.",
+      "status": "not_assessed",
+      "tests": [
+        "UBS-T-CPU-001",
+        "UBS-T-CPU-002"
+      ]
+    },
+    {
+      "id": "UBS-CPU-010",
+      "source": "docs/specifications/ubs/processor-and-execution-model.md",
+      "statement": "No universal register snapshot is implied; initial state is defined by the architecture binding.",
+      "status": "not_assessed",
+      "tests": [
+        "UBS-T-CPU-001",
+        "UBS-T-CPU-002"
+      ]
+    },
+    {
+      "id": "UBS-CPU-011",
+      "source": "docs/specifications/ubs/processor-and-execution-model.md",
+      "statement": "If secondary processors are advertised as kernel-startable, startup mechanism, entry state, resources, ownership, and failure semantics MUST be specified.",
+      "status": "not_assessed",
+      "tests": [
+        "UBS-T-CPU-001",
+        "UBS-T-CPU-002"
+      ]
+    },
+    {
+      "id": "UBS-DEV-001",
+      "source": "docs/specifications/ubs/device-and-platform-model.md",
+      "statement": "Device identity MUST be unique within the handoff; ambiguous hardware identifiers MUST include namespace/scope.",
+      "status": "not_assessed",
+      "tests": [
+        "UBS-T-DEV-001"
+      ]
+    },
+    {
+      "id": "UBS-DEV-002",
+      "source": "docs/specifications/ubs/device-and-platform-model.md",
+      "statement": "Topology MUST use explicit typed relationships; consumers MUST NOT assume one universal tree or infer parentage from order.",
+      "status": "not_assessed",
+      "tests": [
+        "UBS-T-DEV-001"
+      ]
+    },
+    {
+      "id": "UBS-DEV-003",
+      "source": "docs/specifications/ubs/device-and-platform-model.md",
+      "statement": "Presence, discovery completeness, configuration, operational state, availability, and authority MUST remain independent.",
+      "status": "not_assessed",
+      "tests": [
+        "UBS-T-DEV-001"
+      ]
+    },
+    {
+      "id": "UBS-DEV-004",
+      "source": "docs/specifications/ubs/device-and-platform-model.md",
+      "statement": "Assigned/usable device resources MUST be referenced explicitly; a device description alone MUST NOT grant access.",
+      "status": "not_assessed",
+      "tests": [
+        "UBS-T-DEV-001"
+      ]
+    },
+    {
+      "id": "UBS-DEV-005",
+      "source": "docs/specifications/ubs/device-and-platform-model.md",
+      "statement": "Sharing and conflicts MUST follow the resource model; contradictory exclusive assignments MUST be rejected.",
+      "status": "not_assessed",
+      "tests": [
+        "UBS-T-DEV-001"
+      ]
+    },
+    {
+      "id": "UBS-DEV-006",
+      "source": "docs/specifications/ubs/device-and-platform-model.md",
+      "statement": "A facility is guaranteed only when required configuration, access, authority, and lifetime are established; discovery alone is insufficient.",
+      "status": "not_assessed",
+      "tests": [
+        "UBS-T-DEV-001"
+      ]
+    },
+    {
+      "id": "UBS-DEV-007",
+      "source": "docs/specifications/ubs/device-and-platform-model.md",
+      "statement": "Observed, configured, operational, and guaranteed states MUST NOT be conflated.",
+      "status": "not_assessed",
+      "tests": [
+        "UBS-T-DEV-001"
+      ]
+    },
+    {
+      "id": "UBS-DEV-008",
+      "source": "docs/specifications/ubs/device-and-platform-model.md",
+      "statement": "Dependencies/order MUST be explicit when relevant; undefined dependency cycles MUST be rejected.",
+      "status": "not_assessed",
+      "tests": [
+        "UBS-T-DEV-001"
+      ]
+    },
+    {
+      "id": "UBS-DEV-009",
+      "source": "docs/specifications/ubs/device-and-platform-model.md",
+      "statement": "ACPI, Device Tree, hypervisor, and other native data MUST identify format, bounded extent, address space, access, ownership, and lifetime; it supplements normalized records.",
+      "status": "not_assessed",
+      "tests": [
+        "UBS-T-DEV-001"
+      ]
+    },
+    {
+      "id": "UBS-DEV-010",
+      "source": "docs/specifications/ubs/device-and-platform-model.md",
+      "statement": "Conflict between native and normalized data on a mandatory property MUST be rejected unless a profile defines an unambiguous authority rule.",
+      "status": "not_assessed",
+      "tests": [
+        "UBS-T-DEV-001"
+      ]
+    },
+    {
+      "id": "UBS-DEV-011",
+      "source": "docs/specifications/ubs/device-and-platform-model.md",
+      "statement": "Inventory scope/completeness MUST be stated; empty, unavailable, and undiscovered inventories MUST be distinguishable.",
+      "status": "not_assessed",
+      "tests": [
+        "UBS-T-DEV-001"
+      ]
+    },
+    {
+      "id": "UBS-DEV-012",
+      "source": "docs/specifications/ubs/device-and-platform-model.md",
+      "statement": "Timer, interrupt controller, console, DMA/IOMMU, power/reset, or storage/network facilities MUST NOT be assumed absent an explicit guarantee.",
+      "status": "not_assessed",
+      "tests": [
+        "UBS-T-DEV-001"
+      ]
+    },
+    {
+      "id": "UBS-ART-001",
+      "source": "docs/specifications/ubs/artifacts-and-boot-modules-model.md",
+      "statement": "Every artifact MUST have unique identity, role, format (or explicit opaque status), payload representation, and requiredness/availability.",
+      "status": "not_assessed",
+      "tests": [
+        "UBS-T-ART-001",
+        "UBS-T-ART-002"
+      ]
+    },
+    {
+      "id": "UBS-ART-002",
+      "source": "docs/specifications/ubs/artifacts-and-boot-modules-model.md",
+      "statement": "Memory-backed payloads MUST identify bounded extents and resource identities; non-memory payloads MUST use typed bounded locators.",
+      "status": "not_assessed",
+      "tests": [
+        "UBS-T-ART-001",
+        "UBS-T-ART-002"
+      ]
+    },
+    {
+      "id": "UBS-ART-003",
+      "source": "docs/specifications/ubs/artifacts-and-boot-modules-model.md",
+      "statement": "Contiguous, segmented, embedded, referenced, and opaque representations MUST remain distinct; contiguity MUST NOT be inferred.",
+      "status": "not_assessed",
+      "tests": [
+        "UBS-T-ART-001",
+        "UBS-T-ART-002"
+      ]
+    },
+    {
+      "id": "UBS-ART-004",
+      "source": "docs/specifications/ubs/artifacts-and-boot-modules-model.md",
+      "statement": "Segmented payloads MUST define ordering and logical-to-backing extent mapping; invalid gaps/overlaps MUST be rejected unless explicitly permitted.",
+      "status": "not_assessed",
+      "tests": [
+        "UBS-T-ART-001",
+        "UBS-T-ART-002"
+      ]
+    },
+    {
+      "id": "UBS-ART-005",
+      "source": "docs/specifications/ubs/artifacts-and-boot-modules-model.md",
+      "statement": "Ownership, access, and lifetime MUST be explicit and consistent with referenced resources.",
+      "status": "not_assessed",
+      "tests": [
+        "UBS-T-ART-001",
+        "UBS-T-ART-002"
+      ]
+    },
+    {
+      "id": "UBS-ART-006",
+      "source": "docs/specifications/ubs/artifacts-and-boot-modules-model.md",
+      "statement": "Relevant dependencies/order MUST be explicit; undefined dependency cycles MUST be rejected.",
+      "status": "not_assessed",
+      "tests": [
+        "UBS-T-ART-001",
+        "UBS-T-ART-002"
+      ]
+    },
+    {
+      "id": "UBS-ART-007",
+      "source": "docs/specifications/ubs/artifacts-and-boot-modules-model.md",
+      "statement": "Requiredness is independent of availability; a missing/inaccessible required artifact MUST reject the selected profile.",
+      "status": "not_assessed",
+      "tests": [
+        "UBS-T-ART-001",
+        "UBS-T-ART-002"
+      ]
+    },
+    {
+      "id": "UBS-ART-008",
+      "source": "docs/specifications/ubs/artifacts-and-boot-modules-model.md",
+      "statement": "Integrity, authenticity, verification, and measurement MUST remain distinct. A digest is not proof of origin or authorization.",
+      "status": "not_assessed",
+      "tests": [
+        "UBS-T-ART-001",
+        "UBS-T-ART-002"
+      ]
+    },
+    {
+      "id": "UBS-ART-009",
+      "source": "docs/specifications/ubs/artifacts-and-boot-modules-model.md",
+      "statement": "Integrity metadata MUST identify algorithm and exact covered bytes/representation.",
+      "status": "not_assessed",
+      "tests": [
+        "UBS-T-ART-001",
+        "UBS-T-ART-002"
+      ]
+    },
+    {
+      "id": "UBS-ART-010",
+      "source": "docs/specifications/ubs/artifacts-and-boot-modules-model.md",
+      "statement": "Mutation after verification MUST invalidate or explicitly qualify the prior result.",
+      "status": "not_assessed",
+      "tests": [
+        "UBS-T-ART-001",
+        "UBS-T-ART-002"
+      ]
+    },
+    {
+      "id": "UBS-ART-011",
+      "source": "docs/specifications/ubs/artifacts-and-boot-modules-model.md",
+      "statement": "Names, paths, labels, and versions MUST NOT prove identity or authenticity.",
+      "status": "not_assessed",
+      "tests": [
+        "UBS-T-ART-001",
+        "UBS-T-ART-002"
+      ]
+    },
+    {
+      "id": "UBS-ART-012",
+      "source": "docs/specifications/ubs/artifacts-and-boot-modules-model.md",
+      "statement": "Backing storage MUST remain available until every declared consumer has completed its consumption condition.",
+      "status": "not_assessed",
+      "tests": [
+        "UBS-T-ART-001",
+        "UBS-T-ART-002"
+      ]
+    },
+    {
+      "id": "UBS-ART-013",
+      "source": "docs/specifications/ubs/artifacts-and-boot-modules-model.md",
+      "statement": "Absent optional artifact and present-but-empty artifact MUST be distinguishable.",
+      "status": "not_assessed",
+      "tests": [
+        "UBS-T-ART-001",
+        "UBS-T-ART-002"
+      ]
+    },
+    {
+      "id": "UBS-SEC-001",
+      "source": "docs/specifications/ubs/security-and-trust-model.md",
+      "statement": "Assertion, integrity, authentication, verification, measurement, attestation, and trust decision MUST be distinct claims.",
+      "status": "not_assessed",
+      "tests": [
+        "UBS-T-STATE-001",
+        "UBS-T-SEC-001",
+        "UBS-T-SEC-002"
+      ]
+    },
+    {
+      "id": "UBS-SEC-002",
+      "source": "docs/specifications/ubs/security-and-trust-model.md",
+      "statement": "A claim MUST identify subject, issuer/authority, scope, result, and provenance as required by its type; an unqualified “secure” boolean is insufficient.",
+      "status": "not_assessed",
+      "tests": [
+        "UBS-T-STATE-001",
+        "UBS-T-SEC-001",
+        "UBS-T-SEC-002"
+      ]
+    },
+    {
+      "id": "UBS-SEC-003",
+      "source": "docs/specifications/ubs/security-and-trust-model.md",
+      "statement": "Absence of evidence MUST mean no evidence supplied/available, never successful verification.",
+      "status": "not_assessed",
+      "tests": [
+        "UBS-T-STATE-001",
+        "UBS-T-SEC-001",
+        "UBS-T-SEC-002"
+      ]
+    },
+    {
+      "id": "UBS-SEC-004",
+      "source": "docs/specifications/ubs/security-and-trust-model.md",
+      "statement": "A digest MUST NOT prove authenticity; a signature is trusted only under an applicable trust anchor and policy decision.",
+      "status": "not_assessed",
+      "tests": [
+        "UBS-T-STATE-001",
+        "UBS-T-SEC-001",
+        "UBS-T-SEC-002"
+      ]
+    },
+    {
+      "id": "UBS-SEC-005",
+      "source": "docs/specifications/ubs/security-and-trust-model.md",
+      "statement": "Secure Boot, Measured Boot, attestation, and runtime enforcement MUST NOT be inferred from one another.",
+      "status": "not_assessed",
+      "tests": [
+        "UBS-T-STATE-001",
+        "UBS-T-SEC-001",
+        "UBS-T-SEC-002"
+      ]
+    },
+    {
+      "id": "UBS-SEC-006",
+      "source": "docs/specifications/ubs/security-and-trust-model.md",
+      "statement": "Measurement evidence MUST identify measured subject, algorithm, event/order, and associated evidence/log; measurement alone does not imply policy acceptance.",
+      "status": "not_assessed",
+      "tests": [
+        "UBS-T-STATE-001",
+        "UBS-T-SEC-001",
+        "UBS-T-SEC-002"
+      ]
+    },
+    {
+      "id": "UBS-SEC-007",
+      "source": "docs/specifications/ubs/security-and-trust-model.md",
+      "statement": "Verification MUST bind to exact bytes/representation; later mutation/transformation MUST be recorded and cannot inherit verification without a defined chain.",
+      "status": "not_assessed",
+      "tests": [
+        "UBS-T-STATE-001",
+        "UBS-T-SEC-001",
+        "UBS-T-SEC-002"
+      ]
+    },
+    {
+      "id": "UBS-SEC-008",
+      "source": "docs/specifications/ubs/security-and-trust-model.md",
+      "statement": "Producer identity, source protocol, authority, and trustworthiness MUST remain distinct; provenance is not authentication.",
+      "status": "not_assessed",
+      "tests": [
+        "UBS-T-STATE-001",
+        "UBS-T-SEC-001",
+        "UBS-T-SEC-002"
+      ]
+    },
+    {
+      "id": "UBS-SEC-009",
+      "source": "docs/specifications/ubs/security-and-trust-model.md",
+      "statement": "Trust anchors, keys, revocation, and policy versions MUST be scoped to the evaluating trust domain.",
+      "status": "not_assessed",
+      "tests": [
+        "UBS-T-STATE-001",
+        "UBS-T-SEC-001",
+        "UBS-T-SEC-002"
+      ]
+    },
+    {
+      "id": "UBS-SEC-010",
+      "source": "docs/specifications/ubs/security-and-trust-model.md",
+      "statement": "Handoff integrity MUST bind to the exact snapshot/boot instance; replay resistance MUST be claimed only with freshness evidence.",
+      "status": "not_assessed",
+      "tests": [
+        "UBS-T-STATE-001",
+        "UBS-T-SEC-001",
+        "UBS-T-SEC-002"
+      ]
+    },
+    {
+      "id": "UBS-SEC-011",
+      "source": "docs/specifications/ubs/security-and-trust-model.md",
+      "statement": "Guest claims MUST describe guest-visible evidence only.",
+      "status": "not_assessed",
+      "tests": [
+        "UBS-T-STATE-001",
+        "UBS-T-SEC-001",
+        "UBS-T-SEC-002"
+      ]
+    },
+    {
+      "id": "UBS-SEC-012",
+      "source": "docs/specifications/ubs/security-and-trust-model.md",
+      "statement": "DMA/IOMMU isolation claims MUST state scope, configuration, and authority; mere IOMMU presence is insufficient.",
+      "status": "not_assessed",
+      "tests": [
+        "UBS-T-STATE-001",
+        "UBS-T-SEC-001",
+        "UBS-T-SEC-002"
+      ]
+    },
+    {
+      "id": "UBS-SEC-013",
+      "source": "docs/specifications/ubs/security-and-trust-model.md",
+      "statement": "Secrets MUST NOT appear in ordinary diagnostic/provenance records; secret-bearing extensions require explicit confidentiality/access/lifetime rules.",
+      "status": "not_assessed",
+      "tests": [
+        "UBS-T-STATE-001",
+        "UBS-T-SEC-001",
+        "UBS-T-SEC-002"
+      ]
+    },
+    {
+      "id": "UBS-SEC-014",
+      "source": "docs/specifications/ubs/security-and-trust-model.md",
+      "statement": "Mandatory security-profile failures MUST NOT be silently downgraded; malformed critical evidence MUST be rejected.",
+      "status": "not_assessed",
+      "tests": [
+        "UBS-T-STATE-001",
+        "UBS-T-SEC-001",
+        "UBS-T-SEC-002"
+      ]
+    },
+    {
+      "id": "UBS-ARCH-001",
+      "source": "docs/specifications/ubs/architecture-bindings.md",
+      "statement": "Every CHP handoff MUST select exactly one supported architecture binding and entry-profile revision.",
+      "status": "not_assessed",
+      "tests": [
+        "UBS-T-ARCH-001",
+        "UBS-T-ARCH-002",
+        "UBS-T-ARCH-003"
+      ]
+    },
+    {
+      "id": "UBS-ARCH-002",
+      "source": "docs/specifications/ubs/architecture-bindings.md",
+      "statement": "A binding MUST define root-passing convention, entry semantics, stack, privilege/mode, translation, and required initial control/register state.",
+      "status": "not_assessed",
+      "tests": [
+        "UBS-T-ARCH-001",
+        "UBS-T-ARCH-002",
+        "UBS-T-ARCH-003"
+      ]
+    },
+    {
+      "id": "UBS-ARCH-003",
+      "source": "docs/specifications/ubs/architecture-bindings.md",
+      "statement": "The binding MUST define address-space interpretation of the root and entry references; dereference MUST wait until access/translation conditions are satisfied.",
+      "status": "not_assessed",
+      "tests": [
+        "UBS-T-ARCH-001",
+        "UBS-T-ARCH-002",
+        "UBS-T-ARCH-003"
+      ]
+    },
+    {
+      "id": "UBS-ARCH-004",
+      "source": "docs/specifications/ubs/architecture-bindings.md",
+      "statement": "Cache maintenance, coherency, barriers, and instruction synchronization required for handoff data/code MUST be specified.",
+      "status": "not_assessed",
+      "tests": [
+        "UBS-T-ARCH-001",
+        "UBS-T-ARCH-002",
+        "UBS-T-ARCH-003"
+      ]
+    },
+    {
+      "id": "UBS-ARCH-005",
+      "source": "docs/specifications/ubs/architecture-bindings.md",
+      "statement": "Interrupt/exception guarantees MUST enumerate masked, enabled, and still-possible event classes; one mask bit MUST NOT imply all events are masked.",
+      "status": "not_assessed",
+      "tests": [
+        "UBS-T-ARCH-001",
+        "UBS-T-ARCH-002",
+        "UBS-T-ARCH-003"
+      ]
+    },
+    {
+      "id": "UBS-ARCH-006",
+      "source": "docs/specifications/ubs/architecture-bindings.md",
+      "statement": "FP/SIMD/vector presence, permission/trap state, and initial-state validity MUST be distinct.",
+      "status": "not_assessed",
+      "tests": [
+        "UBS-T-ARCH-001",
+        "UBS-T-ARCH-002",
+        "UBS-T-ARCH-003"
+      ]
+    },
+    {
+      "id": "UBS-ARCH-007",
+      "source": "docs/specifications/ubs/architecture-bindings.md",
+      "statement": "The binding MUST define executing-processor identification and correlation with the mandatory boot identity.",
+      "status": "not_assessed",
+      "tests": [
+        "UBS-T-ARCH-001",
+        "UBS-T-ARCH-002",
+        "UBS-T-ARCH-003"
+      ]
+    },
+    {
+      "id": "UBS-ARCH-008",
+      "source": "docs/specifications/ubs/architecture-bindings.md",
+      "statement": "The producer MUST establish actual machine state before transfer; metadata cannot waive a failed precondition.",
+      "status": "not_assessed",
+      "tests": [
+        "UBS-T-ARCH-001",
+        "UBS-T-ARCH-002",
+        "UBS-T-ARCH-003"
+      ]
+    },
+    {
+      "id": "UBS-ARCH-009",
+      "source": "docs/specifications/ubs/architecture-bindings.md",
+      "statement": "Secondary startup is optional unless separately profiled; if advertised, mechanism, state, resources, ownership, synchronization, and failure behavior MUST be defined.",
+      "status": "not_assessed",
+      "tests": [
+        "UBS-T-ARCH-001",
+        "UBS-T-ARCH-002",
+        "UBS-T-ARCH-003"
+      ]
+    },
+    {
+      "id": "UBS-ARCH-010",
+      "source": "docs/specifications/ubs/architecture-bindings.md",
+      "statement": "Architecture-specific exceptions to generic assumptions MUST be explicit for x86_64, AArch64, and RISC-V64.",
+      "status": "not_assessed",
+      "tests": [
+        "UBS-T-ARCH-001",
+        "UBS-T-ARCH-002",
+        "UBS-T-ARCH-003"
+      ]
+    },
+    {
+      "id": "UBS-ARCH-011",
+      "source": "docs/specifications/ubs/architecture-bindings.md",
+      "statement": "Entry conformance MUST be tested on the actual entry path, not inferred from metadata alone.",
+      "status": "not_assessed",
+      "tests": [
+        "UBS-T-ARCH-001",
+        "UBS-T-ARCH-002",
+        "UBS-T-ARCH-003"
+      ]
+    },
+    {
+      "id": "UBS-ARCH-012",
+      "source": "docs/specifications/ubs/architecture-bindings.md",
+      "statement": "Exact registers, encodings, and transition sequences remain ABI supplement requirements; independent binary interoperability MUST NOT be claimed before they are frozen.",
+      "status": "not_assessed",
+      "tests": [
+        "UBS-T-ARCH-001",
+        "UBS-T-ARCH-002",
+        "UBS-T-ARCH-003"
+      ]
+    }
+  ],
   "tests": [
     {
       "id": "UBS-T-ROOT-001",
@@ -294,5 +1350,11 @@
     "A test mapping means the requirement has an identified verification method, not that the test exists or passes.",
     "Optional model-family requirements apply only when the corresponding records/capabilities are supplied or selected by a profile.",
     "The x86_64 supplement is an implementation baseline; architecture-manual verification and ABI freeze remain outstanding."
-  ]
+  ],
+  "summary": {
+    "requirement_count": 97,
+    "test_case_count": 23,
+    "requirements_with_test_mapping": 97,
+    "requirements_without_test_mapping": 0
+  }
 }
