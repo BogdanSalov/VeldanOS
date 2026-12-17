@@ -739,7 +739,7 @@ mod tests{
   assert_eq!(x.encode(&mut[0;256]),Err(RdrError::InvalidAccess));
   let mut x=sample();x.access_flags|=1<<4;x.classification=2;
   assert_eq!(x.encode(&mut[0;256]),Err(RdrError::InvalidAccess));
-  let mut x=sample();x.access_flags|=1<<5;x.lifetime_class=2;x.release_event=0;
+  let mut x=sample();x.access_flags|=1<<5;x.lifetime_class=3;x.release_event=0;
   assert_eq!(x.encode(&mut[0;256]),Err(RdrError::InvalidLifetime));
  }
  #[test]fn accepts_kernel_lifetime_reclaim_only_with_explicit_release(){
