@@ -340,6 +340,118 @@ pub fn resolve_mtrr_memory_type(snapshot: &MtrrSnapshot, address: u64) -> Option
     Some(resolved.unwrap_or(snapshot.default_memory_type))
 }
 
+/// One maximal contiguous extent with a single effective x86 cache type.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub struct EffectiveCachePolicySegment {
+    pub base: u64,
+    pub length: u64,
+    pub memory_type: u8,
+}
+
+/// Allocation-free iterator that splits a physical extent only where the
+/// effective PAT/MTRR type actually changes. Adjacent intervals with the same
+/// effective type are coalesced even when an underlying MTRR boundary exists.
+pub struct EffectiveCachePolicySegments<'a> {
+    snapshot: &'a MtrrSnapshot,
+    cursor: u64,
+    end: u64,
+    pat_msr: u64,
+    pat_index: u8,
+    failed: bool,
+}
+
+impl<'a> EffectiveCachePolicySegments<'a> {
+    pub fn new(
+        snapshot: &'a MtrrSnapshot,
+        base: u64,
+        length: u64,
+        pat_msr: u64,
+        pat_index: u8,
+    ) -> Option<Self> {
+        let end = base.checked_add(length)?;
+        if length == 0 || resolve_effective_memory_type(snapshot, base, pat_msr, pat_index).is_none() {
+            return None;
+        }
+        Some(Self { snapshot, cursor: base, end, pat_msr, pat_index, failed: false })
+    }
+
+    fn next_boundary(&self) -> Option<u64> {
+        let mut next = self.end;
+        let mut index = 0usize;
+        while index < self.snapshot.capabilities.variable_count as usize {
+            if let Some(range) = self.snapshot.variable_ranges[index] {
+                let range_end = range.base.checked_add(range.length)?;
+                for boundary in [range.base, range_end] {
+                    if boundary > self.cursor && boundary < next { next = boundary; }
+                }
+            }
+            index += 1;
+        }
+        if self.snapshot.fixed_ranges_enabled {
+            let mut slot = 0usize;
+            while slot < 88 {
+                let (base, length) = fixed_mtrr_slot_range(slot)?;
+                let end = base.checked_add(length)?;
+                for boundary in [base, end] {
+                    if boundary > self.cursor && boundary < next { next = boundary; }
+                }
+                slot += 1;
+            }
+        }
+        Some(next)
+    }
+}
+
+impl Iterator for EffectiveCachePolicySegments<'_> {
+    type Item = Result<EffectiveCachePolicySegment, PagingError>;
+
+    fn next(&mut self) -> Option<Self::Item> {
+        if self.failed || self.cursor >= self.end { return None; }
+        let segment_base = self.cursor;
+        let memory_type = match resolve_effective_memory_type(
+            self.snapshot, segment_base, self.pat_msr, self.pat_index,
+        ) {
+            Some(value) => value,
+            None => {
+                self.failed = true;
+                return Some(Err(PagingError::CachePolicyUnavailable));
+            }
+        };
+
+        loop {
+            let boundary = match self.next_boundary() {
+                Some(value) => value,
+                None => {
+                    self.failed = true;
+                    return Some(Err(PagingError::CachePolicyUnavailable));
+                }
+            };
+            if boundary >= self.end {
+                self.cursor = self.end;
+                return Some(Ok(EffectiveCachePolicySegment {
+                    base: segment_base, length: self.end - segment_base, memory_type,
+                }));
+            }
+            let next_type = match resolve_effective_memory_type(
+                self.snapshot, boundary, self.pat_msr, self.pat_index,
+            ) {
+                Some(value) => value,
+                None => {
+                    self.failed = true;
+                    return Some(Err(PagingError::CachePolicyUnavailable));
+                }
+            };
+            if next_type != memory_type {
+                self.cursor = boundary;
+                return Some(Ok(EffectiveCachePolicySegment {
+                    base: segment_base, length: boundary - segment_base, memory_type,
+                }));
+            }
+            self.cursor = boundary;
+        }
+    }
+}
+
 /// Resolves one uniform effective cache type across a physical extent without
 /// iterating every page. It samples every MTRR and fixed-range boundary inside
 /// the extent; any type transition or undefined combination returns None.
@@ -814,6 +926,38 @@ mod mtrr_state_tests {
         assert_eq!(mtrr_state_from_default_type((1 << 11) | 6), Some(2));
         assert_eq!(mtrr_state_from_default_type(2), None);
         assert_eq!(mtrr_state_from_default_type((1 << 12) | 6), None);
+    }
+}
+
+#[cfg(test)]
+mod cache_policy_segment_iterator_tests {
+    use super::*;
+
+    #[test]
+    fn splits_only_when_effective_type_changes_and_coalesces_equal_ranges() {
+        let mut ranges = [None; MAX_VARIABLE_MTRRS];
+        ranges[0] = Some(VariableMtrrRange { base: 0x1000, length: 0x4000, memory_type: 6 });
+        ranges[1] = Some(VariableMtrrRange { base: 0x2000, length: 0x4000, memory_type: 4 });
+        ranges[2] = Some(VariableMtrrRange { base: 0x3000, length: 0x1000, memory_type: 0 });
+        let snapshot = MtrrSnapshot {
+            capabilities: MtrrCapabilities {
+                variable_count: 3, fixed_supported: false,
+                write_combining_supported: false, smrr_supported: false,
+            },
+            enabled: true, default_memory_type: 6, physical_address_bits: 36,
+            fixed_ranges_enabled: false, variable_ranges: ranges, fixed_types: [0; 88],
+        };
+        let pat = 0x0007_0406_0007_0406;
+        let segments: Result<alloc::vec::Vec<_>, _> = EffectiveCachePolicySegments::new(
+            &snapshot, 0x1000, 0x6000, pat, 0,
+        ).unwrap().collect();
+        assert_eq!(segments.unwrap(), vec![
+            EffectiveCachePolicySegment { base: 0x1000, length: 0x1000, memory_type: 6 },
+            EffectiveCachePolicySegment { base: 0x2000, length: 0x1000, memory_type: 4 },
+            EffectiveCachePolicySegment { base: 0x3000, length: 0x1000, memory_type: 0 },
+            EffectiveCachePolicySegment { base: 0x4000, length: 0x2000, memory_type: 4 },
+            EffectiveCachePolicySegment { base: 0x6000, length: 0x1000, memory_type: 6 },
+        ]);
     }
 }
 
