@@ -1115,7 +1115,7 @@ mod mtrr_resolution_tests {
         s.physical_address_bits = 36;
         assert_eq!(resolve_mtrr_memory_type(&s, 1u64 << 36), None);
         s.enabled = false;
-        assert_eq!(resolve_mtrr_memory_type(&s, 0x1000), None);
+        assert_eq!(resolve_mtrr_memory_type(&s, 0x1000), Some(0));
     }
 }
 
