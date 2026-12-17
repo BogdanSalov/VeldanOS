@@ -1,0 +1,298 @@
+{
+  "schema_version": "1.0",
+  "document_status": "engineering_traceability_baseline",
+  "normative_status": "non_normative_index; source specifications remain authoritative",
+  "abi_status": "draft_0.6_not_frozen",
+  "generated_from_ref": "docs/ubs-conformance-traceability",
+  "scope": {
+    "profiles": [
+      "CHP 1.0 candidate semantic revision"
+    ],
+    "architectures": [
+      "x86_64",
+      "AArch64",
+      "RISC-V64"
+    ],
+    "note": "Architecture-specific executable test coverage is not implied by this inventory; tests remain specified_not_implemented until test artifacts and results are checked in."
+  },
+  "status_vocabulary": {
+    "requirement": "normative_requirement",
+    "implementation": [
+      "not_assessed",
+      "not_implemented",
+      "implemented_unverified",
+      "implemented_verified"
+    ],
+    "test": [
+      "specified_not_implemented",
+      "implemented_not_run",
+      "passed",
+      "failed",
+      "blocked"
+    ]
+  },
+  "requirements": [],
+  "tests": [
+    {
+      "id": "UBS-T-ROOT-001",
+      "title": "Root identity and bounded framing",
+      "assertion": "Positive/negative fixtures for root magic, revision, size, alignment, extent, and record-stream bounds.",
+      "source": "docs/specifications/ubs/handoff-data-model.md",
+      "status": "specified_not_implemented",
+      "execution": "manual_or_future_automated"
+    },
+    {
+      "id": "UBS-T-REC-001",
+      "title": "Record framing and identity",
+      "assertion": "Record header bounds, schema revision, type, criticality, alignment, reserved bytes, unique identities, and multiplicity.",
+      "source": "docs/specifications/ubs/handoff-data-model.md",
+      "status": "specified_not_implemented",
+      "execution": "manual_or_future_automated"
+    },
+    {
+      "id": "UBS-T-REF-001",
+      "title": "Typed reference closure",
+      "assertion": "Resolve mandatory references; reject wrong target type, address-space mismatch, out-of-range offsets, and dangling references.",
+      "source": "docs/specifications/ubs/handoff-data-model.md",
+      "status": "specified_not_implemented",
+      "execution": "manual_or_future_automated"
+    },
+    {
+      "id": "UBS-T-UNKNOWN-001",
+      "title": "Unknown and unsupported records",
+      "assertion": "Verify safe skip of framed non-critical records and rejection of unknown critical/unsupported mandatory revisions.",
+      "source": "docs/specifications/ubs/handoff-data-model.md",
+      "status": "specified_not_implemented",
+      "execution": "manual_or_future_automated"
+    },
+    {
+      "id": "UBS-T-STATE-001",
+      "title": "Knowledge, provenance, and snapshot state",
+      "assertion": "Preserve unknown/unavailable/partial/not-applicable distinctions, provenance scope, and immutable snapshot lifetime.",
+      "source": "docs/specifications/ubs/handoff-data-model.md",
+      "status": "specified_not_implemented",
+      "execution": "manual_or_future_automated"
+    },
+    {
+      "id": "UBS-T-MEM-001",
+      "title": "Resource identity and address-space safety",
+      "assertion": "Validate unique resource identities, typed locators, address spaces, half-open extents, and overflow-safe range arithmetic.",
+      "source": "docs/specifications/ubs/memory-and-resource-model.md",
+      "status": "specified_not_implemented",
+      "execution": "manual_or_future_automated"
+    },
+    {
+      "id": "UBS-T-MEM-002",
+      "title": "Memory inventory completeness and allocatability",
+      "assertion": "Reject unreported ranges treated as free; validate completeness scope and every range offered as allocatable.",
+      "source": "docs/specifications/ubs/memory-and-resource-model.md",
+      "status": "specified_not_implemented",
+      "execution": "manual_or_future_automated"
+    },
+    {
+      "id": "UBS-T-MEM-003",
+      "title": "Overlap, alias, and ownership matrix",
+      "assertion": "Exercise compatible/incompatible overlaps, alias/containment/sharing, ownership/access/lifetime combinations.",
+      "source": "docs/specifications/ubs/memory-and-resource-model.md",
+      "status": "specified_not_implemented",
+      "execution": "manual_or_future_automated"
+    },
+    {
+      "id": "UBS-T-MEM-004",
+      "title": "Resource retention and reclamation",
+      "assertion": "Ensure kernel, stack, handoff, translation, exception, and artifact resources remain live until release conditions.",
+      "source": "docs/specifications/ubs/memory-and-resource-model.md",
+      "status": "specified_not_implemented",
+      "execution": "manual_or_future_automated"
+    },
+    {
+      "id": "UBS-T-CPU-001",
+      "title": "Boot processor identity",
+      "assertion": "Validate architecture namespace/scope, exact executing-processor match, and non-dense identifiers.",
+      "source": "docs/specifications/ubs/processor-and-execution-model.md",
+      "status": "specified_not_implemented",
+      "execution": "manual_or_future_automated"
+    },
+    {
+      "id": "UBS-T-CPU-002",
+      "title": "Processor inventory and capability semantics",
+      "assertion": "Test partial inventory, duplicate IDs, topology references, heterogeneous capability scope, and startup readiness distinctions.",
+      "source": "docs/specifications/ubs/processor-and-execution-model.md",
+      "status": "specified_not_implemented",
+      "execution": "manual_or_future_automated"
+    },
+    {
+      "id": "UBS-T-ARCH-001",
+      "title": "Architecture profile selection",
+      "assertion": "Reject unsupported/mismatched architecture, binding, entry profile, and profile revision combinations.",
+      "source": "docs/specifications/ubs/architecture-bindings.md",
+      "status": "specified_not_implemented",
+      "execution": "manual_or_future_automated"
+    },
+    {
+      "id": "UBS-T-ARCH-002",
+      "title": "Actual entry-state conformance",
+      "assertion": "On real or faithful emulated entry path, verify privilege/mode, registers, translation, stack, exception/interrupt, cache/coherency and root passing.",
+      "source": "docs/specifications/ubs/architecture-bindings.md",
+      "status": "specified_not_implemented",
+      "execution": "manual_or_future_automated"
+    },
+    {
+      "id": "UBS-T-ARCH-003",
+      "title": "Entry transition and post-handoff independence",
+      "assertion": "Exercise producer transition, transfer, no reliance on unguaranteed firmware services, and early exception path.",
+      "source": "docs/specifications/ubs/architecture-bindings.md",
+      "status": "specified_not_implemented",
+      "execution": "manual_or_future_automated"
+    },
+    {
+      "id": "UBS-T-DEV-001",
+      "title": "Optional device and platform record validation",
+      "assertion": "When supplied, validate identity, typed topology, discovery completeness, state distinctions, resource grants, and native data bounds.",
+      "source": "docs/specifications/ubs/device-and-platform-model.md",
+      "status": "specified_not_implemented",
+      "execution": "manual_or_future_automated"
+    },
+    {
+      "id": "UBS-T-ART-001",
+      "title": "Kernel and required artifact closure",
+      "assertion": "Validate role, representation, all segments/extents, resource correlation, entry point, requiredness, and backing lifetime.",
+      "source": "docs/specifications/ubs/artifacts-and-boot-modules-model.md",
+      "status": "specified_not_implemented",
+      "execution": "manual_or_future_automated"
+    },
+    {
+      "id": "UBS-T-ART-002",
+      "title": "Artifact dependency and payload validation",
+      "assertion": "Reject invalid gaps/overlaps, unresolved dependencies/cycles, missing required artifacts, and invalid empty/absent distinctions.",
+      "source": "docs/specifications/ubs/artifacts-and-boot-modules-model.md",
+      "status": "specified_not_implemented",
+      "execution": "manual_or_future_automated"
+    },
+    {
+      "id": "UBS-T-SEC-001",
+      "title": "Security claim semantics",
+      "assertion": "Ensure assertion/integrity/authentication/verification/measurement/attestation are not conflated; digest is not authenticity.",
+      "source": "docs/specifications/ubs/security-and-trust-model.md",
+      "status": "specified_not_implemented",
+      "execution": "manual_or_future_automated"
+    },
+    {
+      "id": "UBS-T-SEC-002",
+      "title": "Trust scope, mutation, and isolation",
+      "assertion": "Test exact-byte verification, post-verification mutation, trust-anchor scope, guest scope, DMA authority, and secret exclusion.",
+      "source": "docs/specifications/ubs/security-and-trust-model.md",
+      "status": "specified_not_implemented",
+      "execution": "manual_or_future_automated"
+    },
+    {
+      "id": "UBS-T-ABI-001",
+      "title": "Wire-layout golden vectors",
+      "assertion": "Compare root and seven core record wire bytes against language-neutral fixtures; verify field offsets, widths, endianness, alignment, and padding.",
+      "source": "docs/specifications/ubs/abi-design.md",
+      "status": "specified_not_implemented",
+      "execution": "manual_or_future_automated"
+    },
+    {
+      "id": "UBS-T-ABI-002",
+      "title": "ABI parser adversarial corpus",
+      "assertion": "Fuzz/truncate/overflow/misalign root, records, variable data, counts, lengths, references, and reserved fields.",
+      "source": "docs/specifications/ubs/abi-design.md",
+      "status": "specified_not_implemented",
+      "execution": "manual_or_future_automated"
+    },
+    {
+      "id": "UBS-T-X86-001",
+      "title": "x86_64 entry supplement checks",
+      "assertion": "Verify selected supported x86_64 profile against the supplement: control state, descriptors, TSS, IST, IDT, stack, and UEFI transition.",
+      "source": "docs/specifications/ubs/x86_64-entry-abi.md",
+      "status": "specified_not_implemented",
+      "execution": "manual_or_future_automated"
+    },
+    {
+      "id": "UBS-T-CROSS-001",
+      "title": "Independent producer/consumer interoperability",
+      "assertion": "Exchange identical golden fixtures and complete boot handoff between independently implemented producer and consumer pairs.",
+      "source": "docs/specifications/ubs/abi-closure-review.md",
+      "status": "specified_not_implemented",
+      "execution": "manual_or_future_automated"
+    }
+  ],
+  "abi_work_items": [
+    {
+      "id": "UBS-ABI-WI-001",
+      "source": "docs/specifications/ubs/abi-design.md#4-handoff-root",
+      "tests": [
+        "UBS-T-ABI-001",
+        "UBS-T-ABI-002"
+      ]
+    },
+    {
+      "id": "UBS-ABI-WI-002",
+      "source": "docs/specifications/ubs/abi-design.md#5-record-stream",
+      "tests": [
+        "UBS-T-REC-001",
+        "UBS-T-UNKNOWN-001",
+        "UBS-T-ABI-001",
+        "UBS-T-ABI-002"
+      ]
+    },
+    {
+      "id": "UBS-ABI-WI-003",
+      "source": "docs/specifications/ubs/abi-design.md#6-references-and-variable-length-data",
+      "tests": [
+        "UBS-T-REF-001",
+        "UBS-T-ABI-002"
+      ]
+    },
+    {
+      "id": "UBS-ABI-WI-004",
+      "source": "docs/specifications/ubs/abi-design.md#7-core-record-schema-design",
+      "tests": [
+        "UBS-T-ABI-001",
+        "UBS-T-ABI-002"
+      ]
+    },
+    {
+      "id": "UBS-ABI-WI-005",
+      "source": "docs/specifications/ubs/abi-design.md#8-parser-resource-limits",
+      "tests": [
+        "UBS-T-ABI-002"
+      ]
+    },
+    {
+      "id": "UBS-ABI-WI-006",
+      "source": "docs/specifications/ubs/abi-design.md#10-validation-sequence",
+      "tests": [
+        "UBS-T-ROOT-001",
+        "UBS-T-REC-001",
+        "UBS-T-REF-001",
+        "UBS-T-MEM-001",
+        "UBS-T-ARCH-002"
+      ]
+    },
+    {
+      "id": "UBS-ABI-WI-007",
+      "source": "docs/specifications/ubs/abi-design.md#12-open-decisions-before-abi-freeze",
+      "tests": [
+        "UBS-T-ABI-001",
+        "UBS-T-ABI-002",
+        "UBS-T-CROSS-001"
+      ]
+    },
+    {
+      "id": "UBS-ABI-WI-008",
+      "source": "docs/specifications/ubs/x86_64-entry-abi.md#12-initial-implementation-conformance-checklist",
+      "tests": [
+        "UBS-T-X86-001"
+      ]
+    }
+  ],
+  "notes": [
+    "Requirement statements are copied verbatim from normative requirement lists where stable IDs exist; source documents control in all cases.",
+    "No stable requirement IDs are invented for ABI draft sections; ABI work items point to source anchors instead.",
+    "A test mapping means the requirement has an identified verification method, not that the test exists or passes.",
+    "Optional model-family requirements apply only when the corresponding records/capabilities are supplied or selected by a profile.",
+    "The x86_64 supplement is an implementation baseline; architecture-manual verification and ABI freeze remain outstanding."
+  ]
+}
