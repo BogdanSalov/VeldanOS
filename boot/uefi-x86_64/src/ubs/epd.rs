@@ -445,6 +445,42 @@ mod tests{
    flags:1,instance_id:23,record:&kad[..kad_len]};
   assert_eq!(validate_record_against_kad(epd_view,kad_view,1,1,0x0001_0001,1,0),Err(EpdError::InvalidIdentity));
  }
+ #[test]fn resolves_stack_page_tables_and_kernel_segments_through_rdr(){
+  let ids=[0x200u64];let arch=valid_arch();let e=valid_descriptor(&ids,&arch);
+  let mut epd=[0u8;320];let epd_len=e.encode(&mut epd).unwrap();
+  let epd_view=super::super::record::RecordView{type_id:2,schema_major:1,schema_minor:0,
+   flags:1,instance_id:22,record:&epd[..epd_len]};
+  let segment=super::super::kad::KernelSegment{
+   logical_offset:0,content_length:0x1800,memory_length:0x2000,
+   runtime_base:e.entry_address-0x100,resource_id:0x100,resource_offset:0,
+   runtime_address_space_id:3,flags:super::super::kad::KAD_SEGMENT_EXECUTABLE
+    |super::super::kad::KAD_SEGMENT_READABLE|super::super::kad::KAD_SEGMENT_ZERO_FILL_TAIL,
+  };
+  let segments=[segment];let artifact=super::super::kad::KernelArtifact{
+   instance_id:23,artifact_id:7,format_registry_id:1,format_id:1,format_version:1,
+   architecture_id:1,representation_kind:1,integrity_status:0,entry_address_space_id:3,
+   logical_size:0x2000,loaded_size:0x2000,entry_address:e.entry_address,
+   entry_segment_index:0,segments:&segments,source_copies:&[],
+  };
+  let mut kad=[0u8;256];let kad_len=artifact.encode(&mut kad).unwrap();
+  let kad_view=super::super::record::RecordView{type_id:6,schema_major:1,schema_minor:0,
+   flags:1,instance_id:23,record:&kad[..kad_len]};
+  let make_resource=|id,space,base,length,rights|super::super::rdr::ResourceDescription{
+   instance_id:id as u32,critical:true,resource_id:id,resource_kind:1,locator_kind:1,
+   address_space_id:space,unit_id:1,locator_base:base,locator_length:length,
+   classification:3,ownership_state:2,access_flags:rights,sharing_policy:0,
+   lifetime_class:2,release_event:0,owner_kind:5,owner_id:0,consumer_scope_id:0,
+   resource_flags:1,alignment:4096,granularity:4096,attributes:&[],relationships:&[],
+  };
+  let resources=[
+   make_resource(0x101,3,e.stack_base,e.stack_length,0x0b),
+   make_resource(0x200,1,0x1000,0x1000,0x0b),
+   make_resource(0x100,1,0x20_0000,0x2000,0x0d),
+  ];
+  assert_eq!(validate_record_resources(epd_view,kad_view,&resources),Ok(()));
+  let bad=[resources[0],resources[1],make_resource(0x100,1,0x20_0000,0x2000,0x09)];
+  assert_eq!(validate_record_resources(epd_view,kad_view,&bad),Err(EpdError::InvalidAddress));
+ }
  #[test]fn rejects_stack_overflow_and_unaligned_pointer(){
   let ids=[0x200];let mut e=sample(&ids);e.stack_base=u64::MAX-0xfff;e.stack_length=0x2000;
   assert_eq!(e.encode(&mut[0;320]),Err(EpdError::InvalidStack));
