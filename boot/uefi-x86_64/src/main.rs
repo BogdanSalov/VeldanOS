@@ -318,11 +318,17 @@ fn main() -> Status {
     // known live allocation (including the page-table arena) is in the ledger.
     // This is validation/inventory preparation only: it does not grant kernel
     // access or reclaim firmware-owned memory.
-    let _prepared_memory_inventory =
+    let prepared_memory_inventory =
         match MemoryInventory::build(&arena_memory_snapshot, &transition_plan) {
             Ok(inventory) => inventory,
             Err(_) => return Status::LOAD_ERROR,
         };
+    if prepared_memory_inventory
+        .validate_against(&arena_memory_snapshot, &transition_plan)
+        .is_err()
+    {
+        return Status::LOAD_ERROR;
+    }
 
     // Build the complete currently-known four-level hierarchy in the retained
     // arena. NX must already be supported and enabled by firmware; this stage
