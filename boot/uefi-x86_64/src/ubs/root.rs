@@ -309,6 +309,7 @@ mod tests {
         let mut stack_edges=[0usize;1];
         assert_eq!(validate_chp_handoff_full(&handoff[..72+stream.len()],&mut views,&mut coverage,
             &mut resources,&mut states,&mut stack_nodes,&mut stack_edges),Ok(6));
+        views.fill(None);
 
         epd[4..8].copy_from_slice(&0x1234u32.to_le_bytes());
         let mut bad=RecordStream::<1024>::new();
