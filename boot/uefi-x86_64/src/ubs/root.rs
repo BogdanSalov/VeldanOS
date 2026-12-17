@@ -162,6 +162,19 @@ pub fn validate_chp_handoff<'a>(
     }
     super::core::validate_bcr_bpir(&views[..count],architecture)
         .map_err(RootValidateError::CoreSemantic)?;
+    if architecture==1 {
+        let bcr=views[..count].iter().flatten().find(|record|record.type_id==1)
+            .copied().ok_or(RootValidateError::RecordStream(RecordParseError::MissingMandatoryRecord))?;
+        let environment=get16(bcr.record,26);
+        let expected_environment=match entry_id {
+            0x0001_0001=>2, // BARE_METAL
+            0x0001_0002=>3, // GUEST
+            _=>return Err(RootValidateError::InvalidEntryProfile),
+        };
+        if environment!=expected_environment {
+            return Err(RootValidateError::EntryProfileMismatch);
+        }
+    }
     let mrid=views[..count].iter().flatten().find(|record|record.type_id==4)
         .copied().ok_or(RootValidateError::RecordStream(RecordParseError::MissingMandatoryRecord))?;
     super::mrid::decode_record(mrid,coverage).map_err(RootValidateError::Mrid)?;
