@@ -429,14 +429,18 @@ fn validate_x86_descriptor_resource_graph(
  entry_stack_id:u64,
 )->Result<(),EpdError>{
  use super::rdr::{RDR_RELATIONSHIP_SIZE};
- let related=|resource:&super::rdr::ResourceDescription<'_>,kind:u16|{
+ let relationship_count=|resource:&super::rdr::ResourceDescription<'_>,kind:u16|{
   resource.relationships.chunks_exact(RDR_RELATIONSHIP_SIZE)
-   .filter(|edge|r16(edge,8)==kind).map(|edge|r64(edge,0)).collect::<alloc::vec::Vec<u64>>()
+   .filter(|edge|r16(edge,8)==kind).count()
+ };
+ let relationship_target=|resource:&super::rdr::ResourceDescription<'_>,kind:u16|{
+  resource.relationships.chunks_exact(RDR_RELATIONSHIP_SIZE)
+   .find(|edge|r16(edge,8)==kind).map(|edge|r64(edge,0))
  };
  let resolve=|id:u64|resources.iter().find(|r|r.resource_id==id);
- let tss_ids=related(gdt,4);
- if tss_ids.len()!=1{return Err(EpdError::InvalidArchitectureBlock);}
- let tss=resolve(tss_ids[0]).ok_or(EpdError::InvalidArchitectureBlock)?;
+ if relationship_count(gdt,4)!=1{return Err(EpdError::InvalidArchitectureBlock);}
+ let tss_id=relationship_target(gdt,4).ok_or(EpdError::InvalidArchitectureBlock)?;
+ let tss=resolve(tss_id).ok_or(EpdError::InvalidArchitectureBlock)?;
  let tss_end=tss.locator_base.checked_add(tss.locator_length).ok_or(EpdError::InvalidArchitectureBlock)?;
  if !tss.critical||tss.resource_kind!=1||tss.locator_kind!=1||tss.address_space_id!=3
   ||tss.unit_id!=1||tss.locator_length!=104||tss.locator_base&15!=0||tss_end<=tss.locator_base
@@ -445,16 +449,19 @@ fn validate_x86_descriptor_resource_graph(
   ||tss.release_event!=0||tss.owner_kind!=5||tss.owner_id!=0||tss.resource_flags&1==0{
   return Err(EpdError::InvalidArchitectureBlock);
  }
- let tss_dependencies=related(tss,4);
- if tss_dependencies.len()!=5||tss_dependencies.iter().filter(|id|**id==entry_stack_id).count()!=1{
-  return Err(EpdError::InvalidArchitectureBlock);
- }
- let mut ist_ranges=[(0u64,0u64);4];let mut ist_count=0usize;
- for id in tss_dependencies.into_iter().filter(|id|*id!=entry_stack_id){
+ if relationship_count(tss,4)!=5{return Err(EpdError::InvalidArchitectureBlock);}
+ let mut ist_ranges=[(0u64,0u64);4];let mut ist_count=0usize;let mut entry_stack_found=false;
+ for edge in tss.relationships.chunks_exact(RDR_RELATIONSHIP_SIZE).filter(|edge|r16(edge,8)==4){
+  let id=r64(edge,0);
+  if id==entry_stack_id{
+   if entry_stack_found{return Err(EpdError::InvalidArchitectureBlock);}
+   entry_stack_found=true;continue;
+  }
   let stack=resolve(id).ok_or(EpdError::InvalidArchitectureBlock)?;
   let end=stack.locator_base.checked_add(stack.locator_length).ok_or(EpdError::InvalidArchitectureBlock)?;
-  if !stack.critical||stack.resource_kind!=1||stack.locator_kind!=1||stack.address_space_id!=3
-   ||stack.unit_id!=1||stack.locator_length<4096||stack.locator_base&15!=0||end<=stack.locator_base
+  if ist_count>=4||!stack.critical||stack.resource_kind!=1||stack.locator_kind!=1
+   ||stack.address_space_id!=3||stack.unit_id!=1||stack.locator_length<4096
+   ||stack.locator_base&15!=0||end<=stack.locator_base
    ||stack.access_flags&0x0b!=0x0b||stack.access_flags&0x30!=0
    ||stack.ownership_state!=2||stack.sharing_policy!=0||!matches!(stack.lifetime_class,1|2)
    ||stack.release_event!=0||stack.owner_kind!=5||stack.owner_id!=0||stack.resource_flags&1==0{
@@ -462,7 +469,7 @@ fn validate_x86_descriptor_resource_graph(
   }
   ist_ranges[ist_count]=(stack.locator_base,end);ist_count+=1;
  }
- if ist_count!=4{return Err(EpdError::InvalidArchitectureBlock);}
+ if !entry_stack_found||ist_count!=4{return Err(EpdError::InvalidArchitectureBlock);}
  for i in 0..4{
   for j in i+1..4{
    if ist_ranges[i].0<ist_ranges[j].1&&ist_ranges[j].0<ist_ranges[i].1{
@@ -470,10 +477,9 @@ fn validate_x86_descriptor_resource_graph(
    }
   }
  }
- let handlers=related(idt,4);
- if handlers.is_empty(){return Err(EpdError::InvalidArchitectureBlock);}
- for id in handlers{
-  let handler=resolve(id).ok_or(EpdError::InvalidArchitectureBlock)?;
+ if relationship_count(idt,4)==0{return Err(EpdError::InvalidArchitectureBlock);}
+ for edge in idt.relationships.chunks_exact(RDR_RELATIONSHIP_SIZE).filter(|edge|r16(edge,8)==4){
+  let handler=resolve(r64(edge,0)).ok_or(EpdError::InvalidArchitectureBlock)?;
   if !handler.critical||handler.resource_kind!=1||handler.locator_kind!=1
    ||handler.address_space_id!=3||handler.access_flags&0x0d!=0x0d
    ||handler.ownership_state!=2||handler.sharing_policy!=0
