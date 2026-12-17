@@ -221,7 +221,7 @@ mod tests {
         stream.push(second, &[]).unwrap();
         assert_eq!(stream.record_count(), 2);
         assert_eq!(stream.len(), 56);
-        assert_eq!(stream.as_bytes()[25..32], &[0; 7]);
+        assert_eq!(&stream.as_bytes()[25..32], &[0; 7]);
         assert_eq!(&stream.as_bytes()[32..36], &6u32.to_le_bytes());
     }
 
