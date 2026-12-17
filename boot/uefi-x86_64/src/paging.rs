@@ -763,7 +763,8 @@ mod mtrr_resolution_tests {
     fn resolves_default_and_architecturally_defined_overlaps() {
         let s = snapshot();
         assert_eq!(resolve_mtrr_memory_type(&s, 0x9000), Some(6));
-        assert_eq!(resolve_mtrr_memory_type(&s, 0x1000), Some(4));
+        assert_eq!(resolve_mtrr_memory_type(&s, 0x1000), Some(6));
+        assert_eq!(resolve_mtrr_memory_type(&s, 0x2000), Some(4));
         assert_eq!(resolve_mtrr_memory_type(&s, 0x3000), Some(0));
         assert_eq!(combine_overlapping_mtrr_types(6, 4), Some(4));
         assert_eq!(combine_overlapping_mtrr_types(0, 1), Some(0));
