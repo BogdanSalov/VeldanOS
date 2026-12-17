@@ -212,6 +212,7 @@ pub struct MtrrSnapshot {
     pub capabilities: MtrrCapabilities,
     pub enabled: bool,
     pub default_memory_type: u8,
+    pub physical_address_bits: u8,
     pub fixed_ranges_enabled: bool,
     pub variable_ranges: [Option<VariableMtrrRange>; MAX_VARIABLE_MTRRS],
     pub fixed_types: [u8; 88],
@@ -240,6 +241,7 @@ pub fn read_mtrr_snapshot() -> Option<MtrrSnapshot> {
         capabilities,
         enabled,
         default_memory_type,
+        physical_address_bits: 0,
         fixed_ranges_enabled,
         variable_ranges: [None; MAX_VARIABLE_MTRRS],
         fixed_types: [0; 88],
@@ -247,6 +249,7 @@ pub fn read_mtrr_snapshot() -> Option<MtrrSnapshot> {
     if !enabled { return Some(snapshot); }
 
     let physical_bits = physical_address_bits()?;
+    snapshot.physical_address_bits = physical_bits;
     let mut index = 0usize;
     while index < capabilities.variable_count as usize {
         let base = read_msr(0x200 + (index as u32 * 2));
@@ -282,6 +285,59 @@ pub fn read_mtrr_snapshot() -> Option<MtrrSnapshot> {
         }
     }
     Some(snapshot)
+}
+
+/// Combines two simultaneously matching variable MTRR types according to
+/// the architectural overlap rules supported by this baseline. Undefined
+/// combinations return None instead of guessing.
+pub const fn combine_overlapping_mtrr_types(left: u8, right: u8) -> Option<u8> {
+    if left == 0 || right == 0 { return Some(0); }
+    if left == right { return Some(left); }
+    if (left == 4 && right == 6) || (left == 6 && right == 4) {
+        return Some(4);
+    }
+    None
+}
+
+/// Resolves the MTRR type at one physical address. Fixed ranges take priority
+/// below 1 MiB when enabled; otherwise variable overlaps are combined using
+/// the defined UC and WB+WT rules, with the default type for unmatched bytes.
+pub fn resolve_mtrr_memory_type(snapshot: &MtrrSnapshot, address: u64) -> Option<u8> {
+    if !snapshot.enabled || snapshot.physical_address_bits < 32
+        || snapshot.physical_address_bits > 52
+        || address >= (1u64 << snapshot.physical_address_bits)
+    {
+        return None;
+    }
+
+    if snapshot.fixed_ranges_enabled && address < 0x10_0000 {
+        let slot = if address < 0x8_0000 {
+            (address / 0x1_0000) as usize
+        } else if address < 0xa_0000 {
+            8 + ((address - 0x8_0000) / 0x4000) as usize
+        } else if address < 0xc_0000 {
+            16 + ((address - 0xa_0000) / 0x4000) as usize
+        } else {
+            24 + ((address - 0xc_0000) / 0x1000) as usize
+        };
+        return Some(snapshot.fixed_types[slot]);
+    }
+
+    let mut resolved = None;
+    let mut index = 0usize;
+    while index < snapshot.capabilities.variable_count as usize {
+        if let Some(range) = snapshot.variable_ranges[index] {
+            let end = range.base.checked_add(range.length)?;
+            if address >= range.base && address < end {
+                resolved = Some(match resolved {
+                    None => range.memory_type,
+                    Some(previous) => combine_overlapping_mtrr_types(previous, range.memory_type)?,
+                });
+            }
+        }
+        index += 1;
+    }
+    Some(resolved.unwrap_or(snapshot.default_memory_type))
 }
 
 /// Returns the MTRR metadata state only after validating the complete active
@@ -669,6 +725,61 @@ mod mtrr_state_tests {
         assert_eq!(mtrr_state_from_default_type((1 << 11) | 6), Some(2));
         assert_eq!(mtrr_state_from_default_type(2), None);
         assert_eq!(mtrr_state_from_default_type((1 << 12) | 6), None);
+    }
+}
+
+#[cfg(test)]
+mod mtrr_resolution_tests {
+    use super::*;
+
+    fn snapshot() -> MtrrSnapshot {
+        MtrrSnapshot {
+            capabilities: MtrrCapabilities {
+                variable_count: 3,
+                fixed_supported: true,
+                write_combining_supported: true,
+                smrr_supported: false,
+            },
+            enabled: true,
+            default_memory_type: 6,
+            physical_address_bits: 36,
+            fixed_ranges_enabled: false,
+            variable_ranges: [
+                Some(VariableMtrrRange { base: 0x1000, length: 0x4000, memory_type: 6 }),
+                Some(VariableMtrrRange { base: 0x2000, length: 0x4000, memory_type: 4 }),
+                Some(VariableMtrrRange { base: 0x3000, length: 0x1000, memory_type: 0 }),
+                None,
+            ].into_iter().chain(core::iter::repeat(None)).take(MAX_VARIABLE_MTRRS).collect::<Vec<_>>().try_into().unwrap(),
+            fixed_types: [6; 88],
+        }
+    }
+
+    #[test]
+    fn resolves_default_and_architecturally_defined_overlaps() {
+        let s = snapshot();
+        assert_eq!(resolve_mtrr_memory_type(&s, 0x9000), Some(6));
+        assert_eq!(resolve_mtrr_memory_type(&s, 0x1000), Some(4));
+        assert_eq!(resolve_mtrr_memory_type(&s, 0x3000), Some(0));
+        assert_eq!(combine_overlapping_mtrr_types(6, 4), Some(4));
+        assert_eq!(combine_overlapping_mtrr_types(0, 1), Some(0));
+        assert_eq!(combine_overlapping_mtrr_types(1, 6), None);
+    }
+
+    #[test]
+    fn fixed_ranges_override_variable_ranges_below_one_megabyte() {
+        let mut s = snapshot();
+        s.fixed_ranges_enabled = true;
+        s.fixed_types[0] = 1;
+        assert_eq!(resolve_mtrr_memory_type(&s, 0x1000), Some(1));
+    }
+
+    #[test]
+    fn rejects_addresses_outside_the_supported_physical_width() {
+        let mut s = snapshot();
+        s.physical_address_bits = 36;
+        assert_eq!(resolve_mtrr_memory_type(&s, 1u64 << 36), None);
+        s.enabled = false;
+        assert_eq!(resolve_mtrr_memory_type(&s, 0x1000), None);
     }
 }
 
