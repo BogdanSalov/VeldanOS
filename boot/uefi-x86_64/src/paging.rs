@@ -205,6 +205,18 @@ pub fn decode_variable_mtrr(
     Some(VariableMtrrRange { base, length, memory_type })
 }
 
+/// The cache-type resolver currently has validated combination semantics
+/// for Intel and AMD64 CPUs only.
+pub const fn supports_known_mtrr_vendor(ebx: u32, edx: u32, ecx: u32) -> bool {
+    let intel = ebx == u32::from_le_bytes(*b"Genu")
+        && edx == u32::from_le_bytes(*b"ineI")
+        && ecx == u32::from_le_bytes(*b"ntel");
+    let amd = ebx == u32::from_le_bytes(*b"Auth")
+        && edx == u32::from_le_bytes(*b"enti")
+        && ecx == u32::from_le_bytes(*b"cAMD");
+    intel || amd
+}
+
 /// Read-only bounded snapshot of the active MTRR configuration. Disabled
 /// variable slots and inactive fixed ranges are represented as empty entries.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
@@ -222,8 +234,10 @@ pub struct MtrrSnapshot {
 /// Returns None for unsupported, malformed, or out-of-implementation-bound
 /// configurations. It never changes MTRR state.
 pub fn read_mtrr_snapshot() -> Option<MtrrSnapshot> {
-    let maximum = core::arch::x86_64::__cpuid(0).eax;
-    if maximum < 1 { return None; }
+    let basic = core::arch::x86_64::__cpuid(0);
+    if basic.eax < 1 || !supports_known_mtrr_vendor(basic.ebx, basic.edx, basic.ecx) {
+        return None;
+    }
     let features = core::arch::x86_64::__cpuid(1);
     if features.edx & (1 << 12) == 0 { return None; }
 
@@ -1116,6 +1130,26 @@ mod mtrr_resolution_tests {
         assert_eq!(resolve_mtrr_memory_type(&s, 1u64 << 36), None);
         s.enabled = false;
         assert_eq!(resolve_mtrr_memory_type(&s, 0x1000), Some(0));
+    }
+}
+
+#[cfg(test)]
+mod mtrr_vendor_tests {
+    use super::*;
+
+    #[test]
+    fn accepts_only_vendors_with_reviewed_memory_type_semantics() {
+        assert!(supports_known_mtrr_vendor(
+            u32::from_le_bytes(*b"Genu"),
+            u32::from_le_bytes(*b"ineI"),
+            u32::from_le_bytes(*b"ntel"),
+        ));
+        assert!(supports_known_mtrr_vendor(
+            u32::from_le_bytes(*b"Auth"),
+            u32::from_le_bytes(*b"enti"),
+            u32::from_le_bytes(*b"cAMD"),
+        ));
+        assert!(!supports_known_mtrr_vendor(0, 0, 0));
     }
 }
 
