@@ -508,28 +508,22 @@ pub fn resolve_uniform_effective_memory_type(
     Some(first)
 }
 
-/// Resolves one Intel-defined MTRR/PAT pair to its effective page memory
-/// type. Inputs and output use architectural x86 type encodings.
+/// Resolves an MTRR/PAT pair only when Intel and AMD64 define the same
+/// effective type. Vendor-specific outcomes fail closed. Inputs and output
+/// use architectural x86 type encodings.
 pub const fn combine_pat_mtrr_types(mtrr_type: u8, pat_type: u8) -> Option<u8> {
+    // Return a value only where the Intel and AMD64 architecture tables agree.
+    // Vendor-specific outcomes such as AMD's CD type are not collapsed into UC.
     match (mtrr_type, pat_type) {
         (0, 0 | 7 | 4 | 6 | 5) => Some(0),
-        (0, 1) => Some(1),
-        (1, 0) => Some(0),
-        (1, 1 | 6) => Some(1),
-        (1, 7) => Some(1),
-        (1, 4 | 5) => Some(0),
-        (4, 0 | 7) => Some(0),
-        (4, 1) => Some(1),
+        (1, 7 | 1 | 6) => Some(1),
         (4, 4 | 6) => Some(4),
-        (4, 5) => Some(5),
-        (6, 0 | 7) => Some(0),
         (6, 1) => Some(1),
         (6, 4) => Some(4),
         (6, 6) => Some(6),
         (6, 5) => Some(5),
         (5, 0) => Some(0),
-        (5, 7 | 1) => Some(1),
-        (5, 4) => Some(4),
+        (5, 1) => Some(1),
         (5, 6 | 5) => Some(5),
         _ => None,
     }
@@ -1014,14 +1008,19 @@ mod pat_mtrr_combination_tests {
 
     #[test]
     fn applies_architectural_pat_mtrr_matrix() {
-        assert_eq!(combine_pat_mtrr_types(0, 1), Some(1));
+        assert_eq!(combine_pat_mtrr_types(0, 1), None);
         assert_eq!(combine_pat_mtrr_types(0, 6), Some(0));
         assert_eq!(combine_pat_mtrr_types(1, 6), Some(1));
-        assert_eq!(combine_pat_mtrr_types(4, 5), Some(5));
+        assert_eq!(combine_pat_mtrr_types(4, 5), None);
         assert_eq!(combine_pat_mtrr_types(6, 4), Some(4));
-        assert_eq!(combine_pat_mtrr_types(5, 7), Some(1));
-        assert_eq!(combine_pat_mtrr_types(2, 6), None);
+        assert_eq!(combine_pat_mtrr_types(5, 7), None);
         assert_eq!(combine_pat_mtrr_types(6, 2), None);
+        // The baseline PAT[0]=WB path is common to both vendors.
+        assert_eq!(combine_pat_mtrr_types(0, 6), Some(0));
+        assert_eq!(combine_pat_mtrr_types(1, 6), Some(1));
+        assert_eq!(combine_pat_mtrr_types(4, 6), Some(4));
+        assert_eq!(combine_pat_mtrr_types(5, 6), Some(5));
+        assert_eq!(combine_pat_mtrr_types(6, 6), Some(6));
     }
 
     #[test]
