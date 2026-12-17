@@ -24,6 +24,44 @@ pub const CLASS_SPECIAL_PURPOSE: u16 = 8;
 pub const MAX_MEMORY_INVENTORY_ENTRIES: usize =
     MAX_MEMORY_REGIONS + (MAX_TRANSITION_RESERVATIONS * 2);
 
+/// Builds conservative MRID coverage scopes from the exact firmware descriptors.
+///
+/// Each scope is bounded to one descriptor, never bridges firmware-map gaps,
+/// and is marked PARTIAL: a UEFI memory map alone does not prove completeness
+/// for every resource class or every possible physical address. Unreported
+/// ranges remain unavailable under the MRID's UNAVAILABLE policy.
+pub fn build_mrid_coverage(
+    map: &MemoryMapSnapshot,
+    out: &mut [crate::ubs::mrid::CoverageEntry],
+) -> Result<usize, MemoryInventoryError> {
+    if map.len() > MAX_MEMORY_REGIONS {
+        return Err(MemoryInventoryError::TooManyRegions);
+    }
+    if out.len() < map.len() {
+        return Err(MemoryInventoryError::CoverageOutputTooSmall);
+    }
+    let mut previous_end = None;
+    for index in 0..map.len() {
+        let region = map.region(index).ok_or(MemoryInventoryError::PartitionMismatch)?;
+        let end = region.physical_end().ok_or(MemoryInventoryError::AddressOverflow)?;
+        if region.length == 0 || previous_end.is_some_and(|prior| region.physical_start < prior) {
+            return Err(MemoryInventoryError::PartitionMismatch);
+        }
+        out[index] = crate::ubs::mrid::CoverageEntry {
+            address_space_id: 1, // SYSTEM_PHYSICAL
+            coverage_kind: 2,    // BOUNDED_RANGE
+            completeness: 2,     // PARTIAL: firmware map is not a universal inventory proof
+            provenance_kind: 1,  // FIRMWARE_REPORTED
+            scope_base: region.physical_start,
+            scope_length: region.length,
+            provenance_source_id: 0,
+        };
+        previous_end = Some(end);
+    }
+    Ok(map.len())
+}
+
+
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub struct MemoryInventoryEntry {
     /// Fragment of the original firmware descriptor; attributes are unchanged.
@@ -45,6 +83,7 @@ pub enum MemoryInventoryError {
     PartitionMismatch,
     ClassificationMismatch,
     ReservationMismatch,
+    CoverageOutputTooSmall,
 }
 
 #[derive(Debug)]
@@ -287,6 +326,37 @@ mod tests {
 
     fn region(start: u64, pages: u64, kind: MemoryRegionKind) -> MemoryRegion {
         MemoryRegion { physical_start: start, length: pages * PAGE_SIZE, kind, attributes: 0x8000_0000_0000_0008 }
+    }
+
+    #[test]
+    fn creates_bounded_partial_firmware_coverage_without_bridging_gaps() {
+        let snapshot = map(&[
+            region(0x100000, 2, MemoryRegionKind::Conventional),
+            region(0x200000, 1, MemoryRegionKind::Mmio),
+        ]);
+        let mut coverage = [crate::ubs::mrid::CoverageEntry {
+            address_space_id: 0, coverage_kind: 0, completeness: 0,
+            provenance_kind: 0, scope_base: 0, scope_length: 0,
+            provenance_source_id: 0,
+        }; 2];
+        assert_eq!(build_mrid_coverage(&snapshot, &mut coverage), Ok(2));
+        assert_eq!(coverage[0].address_space_id, 1);
+        assert_eq!(coverage[0].coverage_kind, 2);
+        assert_eq!(coverage[0].completeness, 2);
+        assert_eq!(coverage[0].provenance_kind, 1);
+        assert_eq!((coverage[0].scope_base, coverage[0].scope_length), (0x100000, 2 * PAGE_SIZE));
+        assert_eq!((coverage[1].scope_base, coverage[1].scope_length), (0x200000, PAGE_SIZE));
+        assert_eq!(coverage[1].scope_base, 0x200000);
+    }
+
+    #[test]
+    fn mrid_coverage_requires_capacity_for_every_firmware_descriptor() {
+        let snapshot = map(&[region(0x100000, 1, MemoryRegionKind::Conventional)]);
+        let mut coverage = [];
+        assert_eq!(
+            build_mrid_coverage(&snapshot, &mut coverage),
+            Err(MemoryInventoryError::CoverageOutputTooSmall),
+        );
     }
 
     #[test]
