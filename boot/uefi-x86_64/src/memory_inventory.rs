@@ -360,8 +360,8 @@ mod tests {
     #[test]
     fn validates_exact_partition_and_rejects_missing_fragments() {
         let snapshot = map(&[
-            region(0x100000, 4, MemoryRegionKind::Conventional),
-            region(0x200000, 2, MemoryRegionKind::LoaderData),
+            region(0x100000, 4, MemoryRegionKind::LoaderData),
+            region(0x200000, 2, MemoryRegionKind::Conventional),
         ]);
         let mut reservations = TransitionMemoryPlan::new();
         reservations.reserve(&snapshot, ReservationKind::Other, 0x101000, PAGE_SIZE).unwrap();
@@ -377,7 +377,7 @@ mod tests {
 
     #[test]
     fn rejects_invented_reservation_classification_and_attribute_loss() {
-        let snapshot = map(&[region(0x100000, 4, MemoryRegionKind::Conventional)]);
+        let snapshot = map(&[region(0x100000, 4, MemoryRegionKind::LoaderData)]);
         let mut reservations = TransitionMemoryPlan::new();
         reservations.reserve(&snapshot, ReservationKind::Other, 0x102000, PAGE_SIZE).unwrap();
         let mut inventory = MemoryInventory::build(&snapshot, &reservations).unwrap();
