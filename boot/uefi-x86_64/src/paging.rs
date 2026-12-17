@@ -733,6 +733,16 @@ mod mtrr_resolution_tests {
     use super::*;
 
     fn snapshot() -> MtrrSnapshot {
+        let mut variable_ranges = [None; MAX_VARIABLE_MTRRS];
+        variable_ranges[0] = Some(VariableMtrrRange {
+            base: 0x1000, length: 0x4000, memory_type: 6,
+        });
+        variable_ranges[1] = Some(VariableMtrrRange {
+            base: 0x2000, length: 0x4000, memory_type: 4,
+        });
+        variable_ranges[2] = Some(VariableMtrrRange {
+            base: 0x3000, length: 0x1000, memory_type: 0,
+        });
         MtrrSnapshot {
             capabilities: MtrrCapabilities {
                 variable_count: 3,
@@ -744,12 +754,7 @@ mod mtrr_resolution_tests {
             default_memory_type: 6,
             physical_address_bits: 36,
             fixed_ranges_enabled: false,
-            variable_ranges: [
-                Some(VariableMtrrRange { base: 0x1000, length: 0x4000, memory_type: 6 }),
-                Some(VariableMtrrRange { base: 0x2000, length: 0x4000, memory_type: 4 }),
-                Some(VariableMtrrRange { base: 0x3000, length: 0x1000, memory_type: 0 }),
-                None,
-            ].into_iter().chain(core::iter::repeat(None)).take(MAX_VARIABLE_MTRRS).collect::<Vec<_>>().try_into().unwrap(),
+            variable_ranges,
             fixed_types: [6; 88],
         }
     }
