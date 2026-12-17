@@ -159,7 +159,8 @@ fn validate(e:&EntryProfileDescriptor<'_>)->Result<(),EpdError>{
    ||e.root_address_space_id!=3
    ||e.translation_state!=2||!matches!(e.translation_regime_id,1|2)
    ||e.translation_root_address_space_id!=1||e.translation_granule_id!=1
-   ||e.architecture_state[74..76]!=if e.translation_regime_id==1{[1,0]}else{[2,0]}\n   ||e.address_width_bits!=if e.translation_regime_id==1{48}else{57}{
+   ||e.architecture_state[74..76]!=if e.translation_regime_id==1{[1,0]}else{[2,0]}
+   ||e.address_width_bits!=if e.translation_regime_id==1{48}else{57}{
    return Err(EpdError::InvalidArchitectureBlock);
   }
  }
