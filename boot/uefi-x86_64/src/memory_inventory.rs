@@ -429,6 +429,7 @@ pub struct MemoryInventoryCacheSegment {
     pub classification: u16,
     pub allocator_candidate: bool,
     pub reserved_by_loader: bool,
+    pub reservation_kind: Option<crate::memory_map::ReservationKind>,
     pub effective_memory_type: u8,
 }
 
@@ -463,6 +464,7 @@ impl Iterator for MemoryInventoryCacheSegments<'_> {
                             classification: entry.classification,
                             allocator_candidate: entry.allocator_candidate,
                             reserved_by_loader: entry.reserved_by_loader,
+                            reservation_kind: entry.reservation_kind,
                             effective_memory_type: segment.memory_type,
                         }));
                     }
