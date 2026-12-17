@@ -22,7 +22,7 @@ use veldan_uefi_x86_64::{
     descriptor_tables::{DescriptorTableExtents, EarlyDescriptorTables, StackRange},
     exception_handlers,
     transition_resources::PageAllocation,
-    paging::{active_pat_is_usable, PagePermissions, PageTableBuilder},
+    paging::{active_pat_is_usable, validated_mtrr_state, PagePermissions, PageTableBuilder},
     transition_mapping::{MappingKind, TransitionMappingPlan},
 };
 
@@ -362,6 +362,7 @@ fn main() -> Status {
     if !veldan_uefi_x86_64::paging::four_level_paging_is_active()
         || !veldan_uefi_x86_64::paging::nx_is_enabled()
         || !active_pat_is_usable()
+        || validated_mtrr_state().is_none()
     {
         return Status::UNSUPPORTED;
     }
