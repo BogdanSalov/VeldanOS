@@ -87,6 +87,7 @@ pub enum MemoryInventoryError {
     ReservationMismatch,
     CoverageOutputTooSmall,
     CachePolicyUnavailable,
+
 }
 
 #[derive(Debug)]
@@ -292,6 +293,78 @@ impl MemoryInventory {
         self.entries.get(index).copied().flatten()
     }
 
+    /// Emits RDR records only for unreserved conventional RAM. Other firmware
+    /// classes and loader reservations are deliberately omitted: their owner,
+    /// lifetime, and access contracts need resource-specific evidence that the
+    /// generic firmware descriptor does not provide.
+    ///
+    /// The caller supplies non-zero starting IDs from its global RDR ID
+    /// allocator. Each emitted record is critical and carries exactly one
+    /// effective CACHE_POLICY TLV. Records are concatenated in `out`.
+    pub fn encode_conventional_ram_rdrs(
+        &self,
+        snapshot: &MtrrSnapshot,
+        pat_msr: u64,
+        pat_index: u8,
+        coverage: &[crate::ubs::mrid::CoverageEntry],
+        first_instance_id: u32,
+        first_resource_id: u64,
+        out: &mut [u8],
+    ) -> Result<EncodedRdrBatch, MemoryInventoryError> {
+        if first_instance_id == 0 || first_resource_id == 0 {
+            return Err(MemoryInventoryError::InvalidReservation);
+        }
+        let mut offset = 0usize;
+        let mut count = 0usize;
+        for segment in self.cache_policy_segments(snapshot, pat_msr, pat_index) {
+            let segment = segment?;
+            if !segment.allocator_candidate || segment.region.kind != MemoryRegionKind::Conventional {
+                continue;
+            }
+            let instance_id = first_instance_id.checked_add(count as u32)
+                .ok_or(MemoryInventoryError::CapacityExceeded)?;
+            let resource_id = first_resource_id.checked_add(count as u64)
+                .ok_or(MemoryInventoryError::CapacityExceeded)?;
+            let mut attributes = [0u8; 16];
+            crate::ubs::rdr::encode_x86_cache_policy_attribute(
+                segment.effective_memory_type, &mut attributes,
+            ).map_err(|_| MemoryInventoryError::CachePolicyUnavailable)?;
+            let resource = crate::ubs::rdr::ResourceDescription {
+                instance_id,
+                critical: true,
+                resource_id,
+                resource_kind: 1, // MEMORY
+                locator_kind: 1, // ADDRESS_RANGE
+                address_space_id: 1, // SYSTEM_PHYSICAL
+                unit_id: 1, // BYTE
+                locator_base: segment.region.physical_start,
+                locator_length: segment.region.length,
+                classification: CLASS_USABLE_RAM,
+                ownership_state: 2, // TRANSFERRED_TO_KERNEL
+                access_flags: 0x1b, // READ | WRITE | MAP | ALLOCATE
+                sharing_policy: 0, // EXCLUSIVE
+                lifetime_class: 2, // KERNEL_LIFETIME
+                release_event: 0,
+                owner_kind: 5, // KERNEL; owner_id 0 = current CHP consumer
+                owner_id: 0,
+                consumer_scope_id: 0,
+                resource_flags: 1, // CONTIGUOUS
+                alignment: crate::memory_map::PAGE_SIZE,
+                granularity: crate::memory_map::PAGE_SIZE,
+                attributes: &attributes,
+                relationships: &[],
+            };
+            crate::ubs::rdr::validate_coverage(&resource, coverage)
+                .map_err(|_| MemoryInventoryError::CoverageOutputTooSmall)?;
+            let remaining = out.get_mut(offset..).ok_or(MemoryInventoryError::CapacityExceeded)?;
+            let written = resource.encode(remaining)
+                .map_err(|_| MemoryInventoryError::CapacityExceeded)?;
+            offset = offset.checked_add(written).ok_or(MemoryInventoryError::CapacityExceeded)?;
+            count += 1;
+        }
+        Ok(EncodedRdrBatch { records: count, bytes: offset })
+    }
+
     /// Streams memory-inventory fragments split at effective cache-type
     /// transitions. The iterator is allocation-free and preserves all
     /// classification/reservation metadata on every resulting fragment.
@@ -318,6 +391,13 @@ impl MemoryInventory {
             .filter(|entry| entry.allocator_candidate)
             .fold(0u64, |total, entry| total.saturating_add(entry.region.length))
     }
+}
+
+/// Result of a bounded concatenated RDR emission operation.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub struct EncodedRdrBatch {
+    pub records: usize,
+    pub bytes: usize,
 }
 
 /// One memory-inventory fragment with a uniform effective x86 cache type.
@@ -427,6 +507,43 @@ mod tests {
 
     fn region(start: u64, pages: u64, kind: MemoryRegionKind) -> MemoryRegion {
         MemoryRegion { physical_start: start, length: pages * PAGE_SIZE, kind, attributes: 0x8000_0000_0000_0008 }
+    }
+
+    #[test]
+    fn emits_conventional_ram_as_critical_rdr_records_with_effective_cache_policy() {
+        let snapshot = map(&[region(0x1000, 2, MemoryRegionKind::Conventional)]);
+        let reservations = TransitionMemoryPlan::new();
+        let inventory = MemoryInventory::build(&snapshot, &reservations).unwrap();
+        let mut coverage = [crate::ubs::mrid::CoverageEntry {
+            address_space_id: 1, coverage_kind: 2, completeness: 2, provenance_kind: 1,
+            scope_base: 0x1000, scope_length: 2 * PAGE_SIZE, provenance_source_id: 0,
+        }; 1];
+        crate::ubs::mrid::validate_coverage_entries(&coverage).unwrap();
+        let mtrr = MtrrSnapshot {
+            capabilities: crate::paging::MtrrCapabilities {
+                variable_count: 0, fixed_supported: false,
+                write_combining_supported: false, smrr_supported: false,
+            },
+            enabled: true, default_memory_type: 6, physical_address_bits: 36,
+            fixed_ranges_enabled: false, variable_ranges: [None; crate::paging::MAX_VARIABLE_MTRRS],
+            fixed_types: [0; 88],
+        };
+        let pat = 0x0007_0406_0007_0406;
+        let mut output = [0u8; 512];
+        let batch = inventory.encode_conventional_ram_rdrs(
+            &mtrr, pat, 0, &coverage, 10, 0x100, &mut output,
+        ).unwrap();
+        assert_eq!(batch.records, 1);
+        assert_eq!(batch.bytes, crate::ubs::rdr::RDR_FIXED_RECORD_SIZE + 16);
+        assert_eq!(u32::from_le_bytes(output[0..4].try_into().unwrap()), crate::ubs::rdr::RDR_TYPE_ID);
+        assert_eq!(u32::from_le_bytes(output[16..20].try_into().unwrap()), 10);
+        assert_eq!(u64::from_le_bytes(output[24..32].try_into().unwrap()), 0x100);
+        assert_eq!(u64::from_le_bytes(output[64..72].try_into().unwrap()), 0x1000);
+        assert_eq!(u64::from_le_bytes(output[72..80].try_into().unwrap()), 2 * PAGE_SIZE);
+        assert_eq!(u16::from_le_bytes(output[136+8..136+10].try_into().unwrap()), 5); // WB
+        let record = crate::ubs::record::RecordView::parse(&output[..batch.bytes]).unwrap();
+        let decoded = crate::ubs::rdr::decode_record(record).unwrap();
+        crate::ubs::rdr::validate_x86_memory_cache_policy(&decoded).unwrap();
     }
 
     #[test]
