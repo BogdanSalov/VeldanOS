@@ -20,7 +20,7 @@ impl StackRange {
 pub enum DescriptorError {
     NonCanonicalAddress, AddressOverflow, MisalignedAddress,
     InvalidStackSize, StackTopMisaligned, OverlappingStacks,
-    InvalidHandlerAddress, InvalidTssAddress,
+    InvalidHandlerAddress, InvalidTssAddress, InvalidEncoding,
 }
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
@@ -81,6 +81,27 @@ impl EarlyDescriptorTables {
             result.idt[vector] = encode_gate(handler, ist);
         }
         Ok(result)
+    }
+
+    /// Verifies every descriptor byte against the normalized initial profile.
+    /// When `tss_busy` is true, the expected image includes the busy TSS
+    /// descriptor bit that must be observed only after a successful LTR.
+    pub fn validate_encoding(
+        &self,
+        tss_address: u64,
+        entry_stack: StackRange,
+        ist_stacks: [StackRange; 4],
+        handlers: [u64; IDT_ENTRY_COUNT],
+        tss_busy: bool,
+    ) -> Result<(), DescriptorError> {
+        let mut expected = Self::build(tss_address, entry_stack, ist_stacks, handlers)?;
+        if tss_busy {
+            expected.mark_tss_busy_after_ltr();
+        }
+        if *self != expected {
+            return Err(DescriptorError::InvalidEncoding);
+        }
+        Ok(())
     }
 
     /// Call only after the processor has successfully executed LTR.
@@ -186,6 +207,21 @@ mod tests {
         handlers[0] = 0x0001_8000_0000_0000;
         assert_eq!(EarlyDescriptorTables::build(0x25_0000, entry, ist, handlers), Err(DescriptorError::InvalidHandlerAddress));
     }
+    #[test]
+    fn validates_every_descriptor_byte_and_busy_state() {
+        let (entry, ist) = fixtures();
+        let handlers = [0xFFFF_8000_0010_0000; 32];
+        let mut tables = EarlyDescriptorTables::build(0x25_0000, entry, ist, handlers).unwrap();
+        assert_eq!(tables.validate_encoding(0x25_0000, entry, ist, handlers, false), Ok(()));
+        assert_eq!(tables.validate_encoding(0x25_0000, entry, ist, handlers, true),
+            Err(DescriptorError::InvalidEncoding));
+        tables.mark_tss_busy_after_ltr();
+        assert_eq!(tables.validate_encoding(0x25_0000, entry, ist, handlers, true), Ok(()));
+        tables.tss.0[0x5C] = 1;
+        assert_eq!(tables.validate_encoding(0x25_0000, entry, ist, handlers, true),
+            Err(DescriptorError::InvalidEncoding));
+    }
+
     #[test]
     fn marks_tss_busy_only_after_ltr_notification() {
         let (entry, ist) = fixtures();
