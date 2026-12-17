@@ -213,7 +213,7 @@ mod tests {
     #[test]
     fn rejects_non_x86_64_machine() {
         let mut bytes = minimal_elf();
-        bytes[18..20].copy_from_slice(&62u16.to_le_bytes());
+        bytes[18..20].copy_from_slice(&183u16.to_le_bytes());
         assert_eq!(ElfImage::parse(&bytes), Err(ElfError::WrongMachine));
     }
 }
