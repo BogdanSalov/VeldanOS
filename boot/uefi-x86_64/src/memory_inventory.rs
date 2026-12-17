@@ -314,6 +314,8 @@ impl MemoryInventory {
         if first_instance_id == 0 || first_resource_id == 0 {
             return Err(MemoryInventoryError::InvalidReservation);
         }
+        crate::ubs::mrid::validate_coverage_entries(coverage)
+            .map_err(|_| MemoryInventoryError::CoverageMismatch)?;
         let mut offset = 0usize;
         let mut count = 0usize;
         // Filter before touching MTRR state: device, firmware, and special
