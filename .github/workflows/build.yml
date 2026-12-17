@@ -12,16 +12,16 @@ jobs:
       - uses: actions/checkout@v4
       - name: Install Rust targets
         run: rustup target add x86_64-unknown-uefi x86_64-unknown-none
-      - name: Build UEFI loader
-        run: cargo build --release --target x86_64-unknown-uefi -p veldan-uefi-x86_64
-      - name: Check Auren freestanding crate
-        run: cargo check -p auren --target x86_64-unknown-none
-      - name: Run UEFI loader unit tests
-        run: cargo test -p veldan-uefi-x86_64 --lib
-      - name: Stage EFI application
+      - name: Install boot test tools
         run: |
-          mkdir -p build/uefi
-          install -m 0644 target/x86_64-unknown-uefi/release/BOOTX64.efi build/uefi/BOOTX64.EFI
+          sudo apt-get update
+          sudo apt-get install -y qemu-system-x86 ovmf gdisk mtools binutils
+      - name: Build boot artifacts
+        run: make build
+      - name: Run UEFI loader unit tests
+        run: cargo test --locked -p veldan-uefi-x86_64 --lib
+      - name: Boot Auren in QEMU
+        run: make smoke
       - name: Upload UEFI loader artifact
         uses: actions/upload-artifact@v4
         with:

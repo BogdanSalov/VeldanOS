@@ -6,10 +6,10 @@
 use core::ptr::NonNull;
 
 use uefi::{
+    Status,
     boot::{self, MemoryType},
     cstr16,
     proto::media::file::{File, FileInfo, FileType},
-    Status,
 };
 
 pub const KERNEL_PATH: &uefi::CStr16 = cstr16!("\\EFI\\VeldanOS\\AUREN.ELF");
@@ -29,8 +29,12 @@ impl LoadedKernel {
         unsafe { core::slice::from_raw_parts(self.ptr.as_ptr(), self.len) }
     }
 
-    pub const fn len(&self) -> usize { self.len }
-    pub const fn is_empty(&self) -> bool { self.len == 0 }
+    pub const fn len(&self) -> usize {
+        self.len
+    }
+    pub const fn is_empty(&self) -> bool {
+        self.len == 0
+    }
 }
 
 impl Drop for LoadedKernel {
@@ -43,12 +47,15 @@ impl Drop for LoadedKernel {
 
 /// Loads a regular file from the filesystem associated with BOOTX64.EFI.
 pub fn load_kernel(path: &uefi::CStr16) -> Result<LoadedKernel, Status> {
-    let mut filesystem = boot::get_image_file_system(boot::image_handle())
-        .map_err(|_| Status::NOT_FOUND)?;
+    let mut filesystem =
+        boot::get_image_file_system(boot::image_handle()).map_err(|_| Status::NOT_FOUND)?;
     let mut root = filesystem.open_volume().map_err(|_| Status::DEVICE_ERROR)?;
     let handle = root
-        .open(path, uefi::proto::media::file::FileMode::Read,
-              uefi::proto::media::file::FileAttribute::empty())
+        .open(
+            path,
+            uefi::proto::media::file::FileMode::Read,
+            uefi::proto::media::file::FileAttribute::empty(),
+        )
         .map_err(|_| Status::NOT_FOUND)?;
 
     let mut file = match handle.into_type().map_err(|_| Status::LOAD_ERROR)? {
@@ -64,24 +71,30 @@ pub fn load_kernel(path: &uefi::CStr16) -> Result<LoadedKernel, Status> {
             FILE_INFO_BUFFER_SIZE,
         )
     };
-    let info = file.get_info::<FileInfo>(info_buffer)
+    let info = file
+        .get_info::<FileInfo>(info_buffer)
         .map_err(|_| Status::LOAD_ERROR)?;
 
     let file_size = usize::try_from(info.file_size()).map_err(|_| Status::LOAD_ERROR)?;
-    if file_size < 64 || file_size > MAX_KERNEL_FILE_SIZE {
+    if !(64..=MAX_KERNEL_FILE_SIZE).contains(&file_size) {
         return Err(Status::LOAD_ERROR);
     }
 
     let buffer = boot::allocate_pool(MemoryType::LOADER_DATA, file_size)
         .map_err(|_| Status::OUT_OF_RESOURCES)?;
-    let loaded = LoadedKernel { ptr: buffer, len: file_size };
+    let loaded = LoadedKernel {
+        ptr: buffer,
+        len: file_size,
+    };
 
     let destination = unsafe {
+        loaded.ptr.as_ptr().write_bytes(0, loaded.len);
         core::slice::from_raw_parts_mut(loaded.ptr.as_ptr(), loaded.len)
     };
     let mut offset = 0usize;
     while offset < destination.len() {
-        let count = file.read(&mut destination[offset..])
+        let count = file
+            .read(&mut destination[offset..])
             .map_err(|_| Status::DEVICE_ERROR)?;
         if count == 0 {
             return Err(Status::LOAD_ERROR);

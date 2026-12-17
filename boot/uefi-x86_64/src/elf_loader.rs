@@ -8,8 +8,8 @@
 //! contract and are rejected here.
 
 use crate::elf::{ElfImage, LoadSegment};
-use uefi::boot::{self, AllocateType, MemoryType};
 use uefi::Status;
+use uefi::boot::{self, AllocateType, MemoryType};
 
 pub const MAX_LOAD_SEGMENTS: usize = 32;
 pub const MAX_IMAGE_SPAN: u64 = 64 * 1024 * 1024;
@@ -53,7 +53,6 @@ pub struct ElfLoadPlan {
     pub image_end: u64,
 }
 
-
 /// Owns the final physical PT_LOAD allocations while UEFI Boot Services run.
 /// Keep this value alive through ExitBootServices. Do not drop it afterwards.
 pub struct LoadedKernelImage {
@@ -71,7 +70,9 @@ pub struct RetainedKernelImage {
 }
 
 impl RetainedKernelImage {
-    pub const fn segment_count(&self) -> usize { self.count }
+    pub const fn segment_count(&self) -> usize {
+        self.count
+    }
 
     pub fn allocation_range(&self, index: usize) -> Option<(u64, u64)> {
         let (base, pages) = self.segments.get(index).copied().flatten()?;
@@ -106,7 +107,11 @@ impl LoadedKernelImage {
         for (index, segment) in self.segments[..self.count].iter().flatten().enumerate() {
             segments[index] = Some((segment.base.as_ptr() as u64, segment.pages));
         }
-        let retained = RetainedKernelImage { segments, count: self.count, entry: self.entry };
+        let retained = RetainedKernelImage {
+            segments,
+            count: self.count,
+            entry: self.entry,
+        };
         core::mem::forget(self);
         retained
     }
@@ -140,35 +145,41 @@ impl ElfLoadPlan {
         };
 
         for index in 0..image.program_header_count() {
-            let Some(segment) = image.program_header(index)
-                .map_err(|_| LoadPlanError::ArithmeticOverflow)? else {
+            let Some(segment) = image
+                .program_header(index)
+                .map_err(|_| LoadPlanError::ArithmeticOverflow)?
+            else {
                 continue;
             };
             if plan.count == MAX_LOAD_SEGMENTS {
                 return Err(LoadPlanError::TooManySegments);
             }
             let planned = validate_segment(segment)?;
-            let end = planned.virtual_address
+            let end = planned
+                .virtual_address
                 .checked_add(planned.memory_size as u64)
                 .ok_or(LoadPlanError::ArithmeticOverflow)?;
             plan.image_base = plan.image_base.min(planned.virtual_address);
             plan.image_end = plan.image_end.max(end);
 
             for previous in plan.segments[..plan.count].iter().flatten() {
-                let previous_end = previous.virtual_address
+                let previous_end = previous
+                    .virtual_address
                     .checked_add(previous.memory_size as u64)
                     .ok_or(LoadPlanError::ArithmeticOverflow)?;
-                if planned.virtual_address < previous_end
-                    && previous.virtual_address < end
-                {
+                if planned.virtual_address < previous_end && previous.virtual_address < end {
                     return Err(LoadPlanError::OverlappingSegments);
                 }
                 let a0 = planned.virtual_address & !(PAGE_SIZE - 1);
-                let a1 = end.checked_add(PAGE_SIZE - 1)
-                    .ok_or(LoadPlanError::ArithmeticOverflow)? & !(PAGE_SIZE - 1);
+                let a1 = end
+                    .checked_add(PAGE_SIZE - 1)
+                    .ok_or(LoadPlanError::ArithmeticOverflow)?
+                    & !(PAGE_SIZE - 1);
                 let b0 = previous.virtual_address & !(PAGE_SIZE - 1);
-                let b1 = previous_end.checked_add(PAGE_SIZE - 1)
-                    .ok_or(LoadPlanError::ArithmeticOverflow)? & !(PAGE_SIZE - 1);
+                let b1 = previous_end
+                    .checked_add(PAGE_SIZE - 1)
+                    .ok_or(LoadPlanError::ArithmeticOverflow)?
+                    & !(PAGE_SIZE - 1);
                 if a0 < b1 && b0 < a1 {
                     // Separate segments sharing a page cannot receive distinct
                     // page permissions without violating the W^X policy.
@@ -183,7 +194,9 @@ impl ElfLoadPlan {
         if plan.count == 0 {
             return Err(LoadPlanError::EntryNotInExecutableSegment);
         }
-        let span = plan.image_end.checked_sub(plan.image_base)
+        let span = plan
+            .image_end
+            .checked_sub(plan.image_base)
             .ok_or(LoadPlanError::ArithmeticOverflow)?;
         if span > MAX_IMAGE_SPAN {
             return Err(LoadPlanError::ImageTooLarge);
@@ -191,13 +204,12 @@ impl ElfLoadPlan {
         if !plan.segments[..plan.count].iter().flatten().any(|segment| {
             segment.flags & 1 != 0
                 && plan.entry >= segment.virtual_address
-                && plan.entry < segment.virtual_address + segment.memory_size as u64
+                && plan.entry < segment.virtual_address + segment.file_size as u64
         }) {
             return Err(LoadPlanError::EntryNotInExecutableSegment);
         }
         Ok(plan)
     }
-
 
     /// Allocates every PT_LOAD at its linked physical address and copies its
     /// file bytes, zero-filling the complete memory extent first.
@@ -215,11 +227,15 @@ impl ElfLoadPlan {
         for segment in self.segments[..self.count].iter().flatten() {
             let rounded = (segment.memory_size as u64)
                 .checked_add(PAGE_SIZE - 1)
-                .ok_or(Status::LOAD_ERROR)? & !(PAGE_SIZE - 1);
-            segment.physical_address.checked_add(rounded).ok_or(Status::LOAD_ERROR)?;
-            let pages = usize::try_from(rounded / PAGE_SIZE)
-                .map_err(|_| Status::LOAD_ERROR)?;
-            let allocation_len = pages.checked_mul(PAGE_SIZE as usize)
+                .ok_or(Status::LOAD_ERROR)?
+                & !(PAGE_SIZE - 1);
+            segment
+                .physical_address
+                .checked_add(rounded)
+                .ok_or(Status::LOAD_ERROR)?;
+            let pages = usize::try_from(rounded / PAGE_SIZE).map_err(|_| Status::LOAD_ERROR)?;
+            let allocation_len = pages
+                .checked_mul(PAGE_SIZE as usize)
                 .ok_or(Status::LOAD_ERROR)?;
             if pages == 0 {
                 return Err(Status::LOAD_ERROR);
@@ -229,7 +245,8 @@ impl ElfLoadPlan {
                 AllocateType::Address(segment.physical_address),
                 MemoryType::LOADER_DATA,
                 pages,
-            ).map_err(|_| Status::OUT_OF_RESOURCES)?;
+            )
+            .map_err(|_| Status::OUT_OF_RESOURCES)?;
 
             if allocation.as_ptr() as u64 != segment.physical_address {
                 // SAFETY: allocation is the exact range returned above.
@@ -248,14 +265,16 @@ impl ElfLoadPlan {
             // UEFI x64's firmware execution environment maps system memory
             // identity-wise. The allocation is writable LoaderData.
             let destination = unsafe {
+                allocation.as_ptr().write_bytes(0, allocation_len);
                 core::slice::from_raw_parts_mut(allocation.as_ptr(), allocation_len)
             };
-            destination.fill(0);
 
-            let source_end = segment.file_offset
+            let source_end = segment
+                .file_offset
                 .checked_add(segment.file_size)
                 .ok_or(Status::LOAD_ERROR)?;
-            let source_bytes = source.get(segment.file_offset..source_end)
+            let source_bytes = source
+                .get(segment.file_offset..source_end)
                 .ok_or(Status::LOAD_ERROR)?;
             destination[..segment.file_size].copy_from_slice(source_bytes);
         }
@@ -263,7 +282,9 @@ impl ElfLoadPlan {
         Ok(loaded)
     }
 
-    pub const fn segment_count(&self) -> usize { self.count }
+    pub const fn segment_count(&self) -> usize {
+        self.count
+    }
 
     pub fn segment(&self, index: usize) -> Option<PlannedSegment> {
         self.segments.get(index).copied().flatten()
@@ -274,11 +295,7 @@ impl ElfLoadPlan {
     /// first, so every PT_LOAD memory tail (and inter-segment gap) is zero.
     /// This is not a physical allocator and does not establish executable
     /// mappings; the caller must provide an appropriately owned destination.
-    pub fn materialize(
-        &self,
-        source: &[u8],
-        destination: &mut [u8],
-    ) -> Result<(), LoadPlanError> {
+    pub fn materialize(&self, source: &[u8], destination: &mut [u8]) -> Result<(), LoadPlanError> {
         let span = usize::try_from(self.image_end - self.image_base)
             .map_err(|_| LoadPlanError::ArithmeticOverflow)?;
         if destination.len() < span {
@@ -289,13 +306,18 @@ impl ElfLoadPlan {
         for segment in self.segments[..self.count].iter().flatten() {
             let destination_offset = usize::try_from(segment.virtual_address - self.image_base)
                 .map_err(|_| LoadPlanError::ArithmeticOverflow)?;
-            let destination_end = destination_offset.checked_add(segment.file_size)
+            let destination_end = destination_offset
+                .checked_add(segment.file_size)
                 .ok_or(LoadPlanError::ArithmeticOverflow)?;
-            let source_end = segment.file_offset.checked_add(segment.file_size)
+            let source_end = segment
+                .file_offset
+                .checked_add(segment.file_size)
                 .ok_or(LoadPlanError::ArithmeticOverflow)?;
-            let src = source.get(segment.file_offset..source_end)
+            let src = source
+                .get(segment.file_offset..source_end)
                 .ok_or(LoadPlanError::ArithmeticOverflow)?;
-            let dst = destination.get_mut(destination_offset..destination_end)
+            let dst = destination
+                .get_mut(destination_offset..destination_end)
                 .ok_or(LoadPlanError::DestinationTooSmall)?;
             dst.copy_from_slice(src);
         }
@@ -313,15 +335,16 @@ fn validate_segment(segment: LoadSegment) -> Result<PlannedSegment, LoadPlanErro
     if segment.virtual_address != segment.physical_address {
         return Err(LoadPlanError::NonIdentitySegment);
     }
-    if segment.virtual_address % PAGE_SIZE != 0 || segment.alignment < PAGE_SIZE
+    if !segment.virtual_address.is_multiple_of(PAGE_SIZE)
+        || segment.alignment < PAGE_SIZE
         || !segment.alignment.is_power_of_two()
     {
         return Err(LoadPlanError::InvalidPageAlignment);
     }
-    let memory_size = usize::try_from(segment.memory_size)
-        .map_err(|_| LoadPlanError::ArithmeticOverflow)?;
-    let file_size = usize::try_from(segment.file_size)
-        .map_err(|_| LoadPlanError::ArithmeticOverflow)?;
+    let memory_size =
+        usize::try_from(segment.memory_size).map_err(|_| LoadPlanError::ArithmeticOverflow)?;
+    let file_size =
+        usize::try_from(segment.file_size).map_err(|_| LoadPlanError::ArithmeticOverflow)?;
     Ok(PlannedSegment {
         file_offset: segment.file_range.start,
         file_size,
@@ -384,13 +407,25 @@ mod tests {
     }
 
     #[test]
+    fn rejects_entry_in_zero_filled_tail() {
+        let mut bytes = fixture(2, 5);
+        bytes[24..32].copy_from_slice(&0x20_0100u64.to_le_bytes());
+        let image = ElfImage::parse(&bytes).expect("well-formed ELF");
+        assert_eq!(
+            ElfLoadPlan::build(&image),
+            Err(LoadPlanError::EntryNotInExecutableSegment),
+        );
+    }
+
+    #[test]
     fn materialize_copies_file_bytes_and_zero_fills_bss() {
         let bytes = fixture(2, 5);
         let image = ElfImage::parse(&bytes).expect("well-formed ELF");
         let plan = ElfLoadPlan::build(&image).expect("valid load plan");
         let mut destination = [0xa5u8; 4096];
 
-        plan.materialize(&bytes, &mut destination).expect("materialize");
+        plan.materialize(&bytes, &mut destination)
+            .expect("materialize");
 
         assert_eq!(&destination[..bytes.len()], &bytes);
         assert!(destination[bytes.len()..].iter().all(|byte| *byte == 0));
@@ -407,7 +442,10 @@ mod tests {
             flags: 7,
             alignment: 4096,
         };
-        assert_eq!(validate_segment(segment), Err(LoadPlanError::InvalidSegmentFlags));
+        assert_eq!(
+            validate_segment(segment),
+            Err(LoadPlanError::InvalidSegmentFlags)
+        );
     }
 
     #[test]
@@ -421,6 +459,9 @@ mod tests {
             flags: 5,
             alignment: 4096,
         };
-        assert_eq!(validate_segment(segment), Err(LoadPlanError::NonIdentitySegment));
+        assert_eq!(
+            validate_segment(segment),
+            Err(LoadPlanError::NonIdentitySegment)
+        );
     }
 }

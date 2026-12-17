@@ -42,12 +42,19 @@ pub struct MachineStateSnapshot {
 }
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
-pub enum EntryStateError { InvalidCr0, InvalidCr4, InvalidEfer, InvalidRflags }
+pub enum EntryStateError {
+    InvalidCr0,
+    InvalidCr4,
+    InvalidEfer,
+    InvalidRflags,
+}
 
 impl MachineStateSnapshot {
     /// Captures the currently executing processor state at CPL0.
     ///
-    /// SAFETY: privileged register reads require ring 0. The UEFI x64
+    /// # Safety
+    ///
+    /// Privileged register reads require ring 0. The UEFI x64
     /// application entry environment satisfies this requirement.
     pub unsafe fn capture() -> Self {
         let (cr0, cr2, cr3, cr4, rflags): (u64, u64, u64, u64, u64);
@@ -86,33 +93,62 @@ impl MachineStateSnapshot {
         }
 
         Self {
-            cr0, cr2, cr3, cr4, efer: unsafe { read_msr(0xC000_0080) },
-            rflags, gdtr, idtr, cs, ss, ds, es, fs, gs, tr, ldtr,
+            cr0,
+            cr2,
+            cr3,
+            cr4,
+            efer: unsafe { read_msr(0xC000_0080) },
+            rflags,
+            gdtr,
+            idtr,
+            cs,
+            ss,
+            ds,
+            es,
+            fs,
+            gs,
+            tr,
+            ldtr,
             pat: unsafe { read_msr(0x277) },
             fs_base: unsafe { read_msr(0xC000_0100) },
             gs_base: unsafe { read_msr(0xC000_0101) },
             kernel_gs_base: unsafe { read_msr(0xC000_0102) },
-            dr0, dr1, dr2, dr3, dr6, dr7,
+            dr0,
+            dr1,
+            dr2,
+            dr3,
+            dr6,
+            dr7,
         }
     }
 
-    pub const fn paging_enabled(&self) -> bool { self.cr0 & (1 << 31) != 0 }
-    pub const fn write_protect_enabled(&self) -> bool { self.cr0 & (1 << 16) != 0 }
-    pub const fn long_mode_active(&self) -> bool { self.efer & (1 << 10) != 0 }
-    pub const fn nx_enabled(&self) -> bool { self.efer & (1 << 11) != 0 }
-    pub const fn five_level_paging(&self) -> bool { self.cr4 & (1 << 12) != 0 }
+    pub const fn paging_enabled(&self) -> bool {
+        self.cr0 & (1 << 31) != 0
+    }
+    pub const fn write_protect_enabled(&self) -> bool {
+        self.cr0 & (1 << 16) != 0
+    }
+    pub const fn long_mode_active(&self) -> bool {
+        self.efer & (1 << 10) != 0
+    }
+    pub const fn nx_enabled(&self) -> bool {
+        self.efer & (1 << 11) != 0
+    }
+    pub const fn five_level_paging(&self) -> bool {
+        self.cr4 & (1 << 12) != 0
+    }
 
     /// Checks the mandatory architectural subset for the initial four-level
     /// long-mode CPL0 profile. Optional SMEP/SMAP/PCID state is validated by
     /// the profile encoder separately; this routine never changes registers.
     pub fn validate_four_level_entry_baseline(&self) -> Result<(), EntryStateError> {
         const CR0_REQUIRED: u64 = (1 << 0) | (1 << 1) | (1 << 4) | (1 << 5) | (1 << 16) | (1 << 31);
-        const CR0_ALLOWED: u64 = CR0_REQUIRED;
+        const CR0_FORBIDDEN: u64 = 0xffff_ffff_6004_000c;
         const CR4_REQUIRED: u64 = (1 << 5) | (1 << 6); // PAE and MCE
         const CR4_ALLOWED: u64 = CR4_REQUIRED | (1 << 17) | (1 << 20) | (1 << 21); // PCIDE, SMEP, SMAP
         const EFER_REQUIRED: u64 = (1 << 8) | (1 << 10) | (1 << 11); // LME, LMA, NXE
         const EFER_ALLOWED: u64 = EFER_REQUIRED;
-        if self.cr0 & CR0_REQUIRED != CR0_REQUIRED || self.cr0 & !CR0_ALLOWED != 0 {
+        if self.cr0 & CR0_REQUIRED != CR0_REQUIRED || self.cr0 & CR0_FORBIDDEN != 0 {
             return Err(EntryStateError::InvalidCr0);
         }
         if self.cr4 & CR4_REQUIRED != CR4_REQUIRED || self.cr4 & !CR4_ALLOWED != 0 {
@@ -121,7 +157,9 @@ impl MachineStateSnapshot {
         if self.efer & EFER_REQUIRED != EFER_REQUIRED || self.efer & !EFER_ALLOWED != 0 {
             return Err(EntryStateError::InvalidEfer);
         }
-        if self.rflags != 0x2 { return Err(EntryStateError::InvalidRflags); }
+        if self.rflags != 0x2 {
+            return Err(EntryStateError::InvalidRflags);
+        }
         Ok(())
     }
 }
@@ -154,19 +192,41 @@ mod tests {
     #[test]
     fn decoded_helpers_use_architectural_bits() {
         let state = MachineStateSnapshot {
-            cr0: (1 << 31) | (1 << 16) | (1 << 5) | (1 << 4) | (1 << 1) | 1, cr2: 0, cr3: 0,
-            cr4: (1 << 12) | (1 << 6) | (1 << 5), efer: (1 << 8) | (1 << 10) | (1 << 11), rflags: 2,
+            cr0: (1 << 31) | (1 << 16) | (1 << 5) | (1 << 4) | (1 << 1) | 1,
+            cr2: 0,
+            cr3: 0,
+            cr4: (1 << 12) | (1 << 6) | (1 << 5),
+            efer: (1 << 8) | (1 << 10) | (1 << 11),
+            rflags: 2,
             gdtr: DescriptorTableRegister { limit: 0, base: 0 },
             idtr: DescriptorTableRegister { limit: 0, base: 0 },
-            cs: 8, ss: 0, ds: 0, es: 0, fs: 0, gs: 0, tr: 16, ldtr: 0,
-            pat: 0, fs_base: 0, gs_base: 0, kernel_gs_base: 0,
-            dr0: 0, dr1: 0, dr2: 0, dr3: 0, dr6: 0, dr7: 0,
+            cs: 8,
+            ss: 0,
+            ds: 0,
+            es: 0,
+            fs: 0,
+            gs: 0,
+            tr: 16,
+            ldtr: 0,
+            pat: 0,
+            fs_base: 0,
+            gs_base: 0,
+            kernel_gs_base: 0,
+            dr0: 0,
+            dr1: 0,
+            dr2: 0,
+            dr3: 0,
+            dr6: 0,
+            dr7: 0,
         };
         assert!(state.paging_enabled());
         assert!(state.write_protect_enabled());
         assert!(state.long_mode_active());
         assert!(state.nx_enabled());
         assert!(state.five_level_paging());
-        assert_eq!(state.validate_four_level_entry_baseline(), Err(EntryStateError::InvalidCr4));
+        assert_eq!(
+            state.validate_four_level_entry_baseline(),
+            Err(EntryStateError::InvalidCr4)
+        );
     }
 }

@@ -1,11 +1,18 @@
 //! UEFI page allocations retained for the x86_64 transition.
 use core::{marker::PhantomData, ptr::NonNull};
-use uefi::{boot::{self, AllocateType, MemoryType}, Status};
+use uefi::{
+    Status,
+    boot::{self, AllocateType, MemoryType},
+};
 
 pub const PAGE_SIZE: u64 = 4096;
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
-pub enum AllocationError { ZeroPages, SizeOverflow, Firmware(Status) }
+pub enum AllocationError {
+    ZeroPages,
+    SizeOverflow,
+    Firmware(Status),
+}
 
 pub struct PageAllocation {
     base: NonNull<u8>,
@@ -15,16 +22,30 @@ pub struct PageAllocation {
 
 impl PageAllocation {
     pub fn allocate(pages: usize) -> Result<Self, AllocationError> {
-        if pages == 0 { return Err(AllocationError::ZeroPages); }
+        if pages == 0 {
+            return Err(AllocationError::ZeroPages);
+        }
         let base = boot::allocate_pages(AllocateType::AnyPages, MemoryType::LOADER_DATA, pages)
             .map_err(|error| AllocationError::Firmware(error.status()))?;
-        Ok(Self { base, pages, _not_send: PhantomData })
+        Ok(Self {
+            base,
+            pages,
+            _not_send: PhantomData,
+        })
     }
 
-    pub fn physical_start(&self) -> u64 { self.base.as_ptr() as u64 }
-    pub fn length(&self) -> u64 { (self.pages as u64) * PAGE_SIZE }
-    pub fn pages(&self) -> usize { self.pages }
-    pub fn as_mut_ptr<T>(&mut self) -> *mut T { self.base.as_ptr().cast() }
+    pub fn physical_start(&self) -> u64 {
+        self.base.as_ptr() as u64
+    }
+    pub fn length(&self) -> u64 {
+        (self.pages as u64) * PAGE_SIZE
+    }
+    pub fn pages(&self) -> usize {
+        self.pages
+    }
+    pub fn as_mut_ptr<T>(&mut self) -> *mut T {
+        self.base.as_ptr().cast()
+    }
 
     /// Transfers this allocation into a non-freeing handle for the post-EBS
     /// phase. The returned value intentionally has no Drop implementation:
@@ -49,9 +70,15 @@ pub struct RetainedPageAllocation {
 }
 
 impl RetainedPageAllocation {
-    pub const fn physical_start(self) -> u64 { self.physical_start }
-    pub const fn pages(self) -> usize { self.pages }
-    pub const fn length(self) -> u64 { (self.pages as u64) * PAGE_SIZE }
+    pub const fn physical_start(self) -> u64 {
+        self.physical_start
+    }
+    pub const fn pages(self) -> usize {
+        self.pages
+    }
+    pub const fn length(self) -> u64 {
+        (self.pages as u64) * PAGE_SIZE
+    }
 }
 
 impl Drop for PageAllocation {

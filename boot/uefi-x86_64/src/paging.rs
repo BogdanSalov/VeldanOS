@@ -1,6 +1,5 @@
 //! Conservative x86_64 four-level page-table builder.
 //!
-//! This module is deliberately not wired into the firmware entry path yet.
 //! The caller must provide a physically contiguous, page-aligned arena whose
 //! identity mapping and lifetime are guaranteed by the active UEFI tables.
 //! Only 4 KiB leaves are emitted; huge pages and LA57 are not modeled.
@@ -11,9 +10,6 @@ use core::convert::TryFrom;
 pub const PAGE_SIZE: u64 = 4096;
 pub const ENTRIES_PER_TABLE: usize = 512;
 
-/// Returns true only when the processor supports NX and firmware has already
-/// enabled EFER.NXE. This routine is observational: it never changes machine
-/// state. The transition path must not install NX-bearing tables otherwise.
 /// Returns the active 48-bit paging prerequisite used by this builder:
 /// long-mode paging must be enabled and CR4.LA57 must be clear.
 pub fn four_level_paging_is_active() -> bool {
@@ -33,9 +29,11 @@ pub fn four_level_paging_is_active() -> bool {
 /// address metadata and memory-type rules.
 pub fn physical_address_bits() -> Option<u8> {
     // SAFETY: CPUID is available in the x86_64 execution environment.
-    let basic = unsafe { core::arch::x86_64::__cpuid(0) };
-    let maximum = unsafe { core::arch::x86_64::__cpuid(0x8000_0000) }.eax;
-    if maximum < 0x8000_0008 { return None; }
+    let basic = core::arch::x86_64::__cpuid(0);
+    let maximum = core::arch::x86_64::__cpuid(0x8000_0000).eax;
+    if maximum < 0x8000_0008 {
+        return None;
+    }
 
     let is_amd = basic.ebx == u32::from_le_bytes(*b"Auth")
         && basic.edx == u32::from_le_bytes(*b"enti")
@@ -46,26 +44,34 @@ pub fn physical_address_bits() -> Option<u8> {
 
     if is_amd && maximum >= 0x8000_001f {
         // SAFETY: the extended SME feature leaf is supported by this CPU.
-        let sme = unsafe { core::arch::x86_64::__cpuid(0x8000_001f) };
+        let sme = core::arch::x86_64::__cpuid(0x8000_001f);
         if sme.eax & 1 != 0 {
             let syscfg = read_msr(0xC001_0010);
-            if syscfg & (1 << 23) != 0 { return None; }
+            if syscfg & (1 << 23) != 0 {
+                return None;
+            }
         }
     }
 
     if is_intel && basic.eax >= 7 {
         // SAFETY: basic leaf 7 is supported by this CPU.
-        let features = unsafe { core::arch::x86_64::__cpuid_count(7, 0) };
+        let features = core::arch::x86_64::__cpuid_count(7, 0);
         if features.ecx & (1 << 13) != 0 {
             let tme_activate = read_msr(0x982);
-            if tme_activate & (1 << 1) != 0 { return None; }
+            if tme_activate & (1 << 1) != 0 {
+                return None;
+            }
         }
     }
 
     // SAFETY: the extended address-width leaf was checked above.
-    let widths = unsafe { core::arch::x86_64::__cpuid(0x8000_0008) };
+    let widths = core::arch::x86_64::__cpuid(0x8000_0008);
     let bits = (widths.eax & 0xff) as u8;
-    if (32..=52).contains(&bits) { Some(bits) } else { None }
+    if (32..=52).contains(&bits) {
+        Some(bits)
+    } else {
+        None
+    }
 }
 
 fn read_msr(index: u32) -> u64 {
@@ -145,7 +151,9 @@ pub fn decode_fixed_mtrrs(
             let memory_type = ((value >> (byte_index * 8)) & 0xff) as u8;
             let valid = matches!(memory_type, 0 | 1 | 4 | 5 | 6)
                 && (memory_type != 1 || write_combining_supported);
-            if !valid { return false; }
+            if !valid {
+                return false;
+            }
             byte_index += 1;
         }
         register_index += 1;
@@ -180,7 +188,9 @@ pub fn decode_variable_mtrr(
     physical_bits: u8,
     write_combining_supported: bool,
 ) -> Option<VariableMtrrRange> {
-    if physical_bits < 32 || physical_bits > 52 { return None; }
+    if !(32..=52).contains(&physical_bits) {
+        return None;
+    }
     let physical_limit = 1u64 << physical_bits;
     let address_mask = (physical_limit - 1) & !0xfff;
     let allowed_base = address_mask | 0xff;
@@ -189,20 +199,34 @@ pub fn decode_variable_mtrr(
         return None;
     }
     let memory_type = (base_msr & 0xff) as u8;
-    let valid_type = matches!(memory_type, 0 | 1 | 4 | 5 | 6)
-        && (memory_type != 1 || write_combining_supported);
-    if !valid_type || mask_msr & (1 << 11) == 0 { return None; }
+    let valid_type =
+        matches!(memory_type, 0 | 1 | 4 | 5 | 6) && (memory_type != 1 || write_combining_supported);
+    if !valid_type || mask_msr & (1 << 11) == 0 {
+        return None;
+    }
 
     let mask_address = mask_msr & address_mask;
     let length = ((!mask_address) & address_mask).checked_add(PAGE_SIZE)?;
-    if !length.is_power_of_two() || length < PAGE_SIZE { return None; }
-    if mask_address != (address_mask & !(length - 1)) { return None; }
+    if !length.is_power_of_two() || length < PAGE_SIZE {
+        return None;
+    }
+    if mask_address != (address_mask & !(length - 1)) {
+        return None;
+    }
 
     let base = base_msr & address_mask;
-    if base & (length - 1) != 0 { return None; }
+    if base & (length - 1) != 0 {
+        return None;
+    }
     let end = base.checked_add(length)?;
-    if end > physical_limit { return None; }
-    Some(VariableMtrrRange { base, length, memory_type })
+    if end > physical_limit {
+        return None;
+    }
+    Some(VariableMtrrRange {
+        base,
+        length,
+        memory_type,
+    })
 }
 
 /// The cache-type resolver currently has validated combination semantics
@@ -239,7 +263,9 @@ pub fn read_mtrr_snapshot() -> Option<MtrrSnapshot> {
         return None;
     }
     let features = core::arch::x86_64::__cpuid(1);
-    if features.edx & (1 << 12) == 0 { return None; }
+    if features.edx & (1 << 12) == 0 {
+        return None;
+    }
 
     let capabilities = decode_mtrr_capabilities(read_msr(0xfe))?;
     let default_type = read_msr(0x2ff);
@@ -261,21 +287,24 @@ pub fn read_mtrr_snapshot() -> Option<MtrrSnapshot> {
         variable_ranges: [None; MAX_VARIABLE_MTRRS],
         fixed_types: [0; 88],
     };
-    if !enabled { return Some(snapshot); }
+    if !enabled {
+        return Some(snapshot);
+    }
     let mut index = 0usize;
     while index < capabilities.variable_count as usize {
         let base = read_msr(0x200 + (index as u32 * 2));
         let mask = read_msr(0x201 + (index as u32 * 2));
         if mask & (1 << 11) != 0 {
             snapshot.variable_ranges[index] = Some(decode_variable_mtrr(
-                base, mask, physical_bits, capabilities.write_combining_supported,
+                base,
+                mask,
+                physical_bits,
+                capabilities.write_combining_supported,
             )?);
         } else {
             // Even an inactive pair must not expose reserved address bits.
             let address_mask = ((1u64 << physical_bits) - 1) & !0xfff;
-            if base & !(address_mask | 0xff) != 0
-                || mask & !(address_mask | (1 << 11)) != 0
-            {
+            if base & !(address_mask | 0xff) != 0 || mask & !(address_mask | (1 << 11)) != 0 {
                 return None;
             }
         }
@@ -283,15 +312,26 @@ pub fn read_mtrr_snapshot() -> Option<MtrrSnapshot> {
     }
 
     if fixed_ranges_enabled {
-        if !capabilities.fixed_supported { return None; }
+        if !capabilities.fixed_supported {
+            return None;
+        }
         let registers = [
-            read_msr(0x250), read_msr(0x258), read_msr(0x259),
-            read_msr(0x268), read_msr(0x269), read_msr(0x26a),
-            read_msr(0x26b), read_msr(0x26c), read_msr(0x26d),
-            read_msr(0x26e), read_msr(0x26f),
+            read_msr(0x250),
+            read_msr(0x258),
+            read_msr(0x259),
+            read_msr(0x268),
+            read_msr(0x269),
+            read_msr(0x26a),
+            read_msr(0x26b),
+            read_msr(0x26c),
+            read_msr(0x26d),
+            read_msr(0x26e),
+            read_msr(0x26f),
         ];
         if !decode_fixed_mtrrs(
-            registers, capabilities.write_combining_supported, &mut snapshot.fixed_types,
+            registers,
+            capabilities.write_combining_supported,
+            &mut snapshot.fixed_types,
         ) {
             return None;
         }
@@ -303,8 +343,12 @@ pub fn read_mtrr_snapshot() -> Option<MtrrSnapshot> {
 /// the architectural overlap rules supported by this baseline. Undefined
 /// combinations return None instead of guessing.
 pub const fn combine_overlapping_mtrr_types(left: u8, right: u8) -> Option<u8> {
-    if left == 0 || right == 0 { return Some(0); }
-    if left == right { return Some(left); }
+    if left == 0 || right == 0 {
+        return Some(0);
+    }
+    if left == right {
+        return Some(left);
+    }
     if (left == 4 && right == 6) || (left == 6 && right == 4) {
         return Some(4);
     }
@@ -324,7 +368,9 @@ pub fn resolve_mtrr_memory_type(snapshot: &MtrrSnapshot, address: u64) -> Option
         return None;
     }
     // Intel defines all physical accesses as UC when MTRRs are disabled.
-    if !snapshot.enabled { return Some(0); }
+    if !snapshot.enabled {
+        return Some(0);
+    }
 
     if snapshot.fixed_ranges_enabled && address < 0x10_0000 {
         let slot = if address < 0x8_0000 {
@@ -385,10 +431,19 @@ impl<'a> EffectiveCachePolicySegments<'a> {
         pat_index: u8,
     ) -> Option<Self> {
         let end = base.checked_add(length)?;
-        if length == 0 || resolve_effective_memory_type(snapshot, base, pat_msr, pat_index).is_none() {
+        if length == 0
+            || resolve_effective_memory_type(snapshot, base, pat_msr, pat_index).is_none()
+        {
             return None;
         }
-        Some(Self { snapshot, cursor: base, end, pat_msr, pat_index, failed: false })
+        Some(Self {
+            snapshot,
+            cursor: base,
+            end,
+            pat_msr,
+            pat_index,
+            failed: false,
+        })
     }
 
     fn next_boundary(&self) -> Option<u64> {
@@ -398,7 +453,9 @@ impl<'a> EffectiveCachePolicySegments<'a> {
             if let Some(range) = self.snapshot.variable_ranges[index] {
                 let range_end = range.base.checked_add(range.length)?;
                 for boundary in [range.base, range_end] {
-                    if boundary > self.cursor && boundary < next { next = boundary; }
+                    if boundary > self.cursor && boundary < next {
+                        next = boundary;
+                    }
                 }
             }
             index += 1;
@@ -409,7 +466,9 @@ impl<'a> EffectiveCachePolicySegments<'a> {
                 let (base, length) = fixed_mtrr_slot_range(slot)?;
                 let end = base.checked_add(length)?;
                 for boundary in [base, end] {
-                    if boundary > self.cursor && boundary < next { next = boundary; }
+                    if boundary > self.cursor && boundary < next {
+                        next = boundary;
+                    }
                 }
                 slot += 1;
             }
@@ -422,10 +481,15 @@ impl Iterator for EffectiveCachePolicySegments<'_> {
     type Item = Result<EffectiveCachePolicySegment, PagingError>;
 
     fn next(&mut self) -> Option<Self::Item> {
-        if self.failed || self.cursor >= self.end { return None; }
+        if self.failed || self.cursor >= self.end {
+            return None;
+        }
         let segment_base = self.cursor;
         let memory_type = match resolve_effective_memory_type(
-            self.snapshot, segment_base, self.pat_msr, self.pat_index,
+            self.snapshot,
+            segment_base,
+            self.pat_msr,
+            self.pat_index,
         ) {
             Some(value) => value,
             None => {
@@ -445,11 +509,16 @@ impl Iterator for EffectiveCachePolicySegments<'_> {
             if boundary >= self.end {
                 self.cursor = self.end;
                 return Some(Ok(EffectiveCachePolicySegment {
-                    base: segment_base, length: self.end - segment_base, memory_type,
+                    base: segment_base,
+                    length: self.end - segment_base,
+                    memory_type,
                 }));
             }
             let next_type = match resolve_effective_memory_type(
-                self.snapshot, boundary, self.pat_msr, self.pat_index,
+                self.snapshot,
+                boundary,
+                self.pat_msr,
+                self.pat_index,
             ) {
                 Some(value) => value,
                 None => {
@@ -460,7 +529,9 @@ impl Iterator for EffectiveCachePolicySegments<'_> {
             if next_type != memory_type {
                 self.cursor = boundary;
                 return Some(Ok(EffectiveCachePolicySegment {
-                    base: segment_base, length: boundary - segment_base, memory_type,
+                    base: segment_base,
+                    length: boundary - segment_base,
+                    memory_type,
                 }));
             }
             self.cursor = boundary;
@@ -478,7 +549,9 @@ pub fn resolve_uniform_effective_memory_type(
     pat_msr: u64,
     pat_index: u8,
 ) -> Option<u8> {
-    if length == 0 { return None; }
+    if length == 0 {
+        return None;
+    }
     let end = base.checked_add(length)?;
     let first = resolve_effective_memory_type(snapshot, base, pat_msr, pat_index)?;
     if resolve_effective_memory_type(snapshot, end - 1, pat_msr, pat_index)? != first {
@@ -490,12 +563,14 @@ pub fn resolve_uniform_effective_memory_type(
         if let Some(range) = snapshot.variable_ranges[index] {
             let range_end = range.base.checked_add(range.length)?;
             for boundary in [range.base, range_end] {
-                if boundary > base && boundary < end {
-                    if resolve_effective_memory_type(snapshot, boundary - 1, pat_msr, pat_index)? != first
-                        || resolve_effective_memory_type(snapshot, boundary, pat_msr, pat_index)? != first
-                    {
-                        return None;
-                    }
+                if boundary > base
+                    && boundary < end
+                    && (resolve_effective_memory_type(snapshot, boundary - 1, pat_msr, pat_index)?
+                        != first
+                        || resolve_effective_memory_type(snapshot, boundary, pat_msr, pat_index)?
+                            != first)
+                {
+                    return None;
                 }
             }
         }
@@ -508,12 +583,14 @@ pub fn resolve_uniform_effective_memory_type(
             let (slot_base, slot_length) = fixed_mtrr_slot_range(slot)?;
             let slot_end = slot_base.checked_add(slot_length)?;
             for boundary in [slot_base, slot_end] {
-                if boundary > base && boundary < end {
-                    if resolve_effective_memory_type(snapshot, boundary - 1, pat_msr, pat_index)? != first
-                        || resolve_effective_memory_type(snapshot, boundary, pat_msr, pat_index)? != first
-                    {
-                        return None;
-                    }
+                if boundary > base
+                    && boundary < end
+                    && (resolve_effective_memory_type(snapshot, boundary - 1, pat_msr, pat_index)?
+                        != first
+                        || resolve_effective_memory_type(snapshot, boundary, pat_msr, pat_index)?
+                            != first)
+                {
+                    return None;
                 }
             }
             slot += 1;
@@ -552,7 +629,9 @@ pub fn resolve_effective_memory_type(
     pat_msr: u64,
     pat_index: u8,
 ) -> Option<u8> {
-    if pat_index > 7 || !validate_pat_msr(pat_msr) { return None; }
+    if pat_index > 7 || !validate_pat_msr(pat_msr) {
+        return None;
+    }
     let mtrr_type = resolve_mtrr_memory_type(snapshot, address)?;
     let pat_type = ((pat_msr >> (pat_index as u32 * 8)) & 0xff) as u8;
     combine_pat_mtrr_types(mtrr_type, pat_type)
@@ -562,9 +641,13 @@ pub fn resolve_effective_memory_type(
 /// register snapshot. CPUs without MTRR support retain the explicit state 3.
 pub fn validated_mtrr_state() -> Option<u16> {
     let maximum = core::arch::x86_64::__cpuid(0).eax;
-    if maximum < 1 { return Some(3); }
+    if maximum < 1 {
+        return Some(3);
+    }
     let features = core::arch::x86_64::__cpuid(1);
-    if features.edx & (1 << 12) == 0 { return Some(3); }
+    if features.edx & (1 << 12) == 0 {
+        return Some(3);
+    }
     let snapshot = read_mtrr_snapshot()?;
     Some(if snapshot.enabled { 2 } else { 1 })
 }
@@ -592,10 +675,14 @@ pub const fn mtrr_state_from_default_type(default_type: u64) -> Option<u16> {
 /// Reads the active IA32_PAT value without modifying processor state.
 pub fn read_pat_msr() -> Option<u64> {
     // IA32_PAT is only safe to read when CPUID.01H:EDX.PAT is advertised.
-    let maximum = unsafe { core::arch::x86_64::__cpuid(0) }.eax;
-    if maximum < 1 { return None; }
-    let features = unsafe { core::arch::x86_64::__cpuid(1) };
-    if features.edx & (1 << 16) == 0 { return None; }
+    let maximum = core::arch::x86_64::__cpuid(0).eax;
+    if maximum < 1 {
+        return None;
+    }
+    let features = core::arch::x86_64::__cpuid(1);
+    if features.edx & (1 << 16) == 0 {
+        return None;
+    }
     Some(read_msr(0x277))
 }
 
@@ -626,11 +713,15 @@ pub fn active_pat_is_usable() -> bool {
 
 pub fn nx_is_enabled() -> bool {
     // SAFETY: CPUID is available in the x86_64 execution environment.
-    let maximum = unsafe { core::arch::x86_64::__cpuid(0x8000_0000) }.eax;
-    if maximum < 0x8000_0001 { return false; }
+    let maximum = core::arch::x86_64::__cpuid(0x8000_0000).eax;
+    if maximum < 0x8000_0001 {
+        return false;
+    }
     // SAFETY: the extended feature leaf was checked above.
-    let features = unsafe { core::arch::x86_64::__cpuid(0x8000_0001) };
-    if features.edx & (1 << 20) == 0 { return false; }
+    let features = core::arch::x86_64::__cpuid(0x8000_0001);
+    if features.edx & (1 << 20) == 0 {
+        return false;
+    }
 
     let low: u32;
     let high: u32;
@@ -662,9 +753,21 @@ pub struct PagePermissions {
 }
 
 impl PagePermissions {
-    pub const READ_ONLY: Self = Self { writable: false, executable: false, pat_index: 0 };
-    pub const READ_WRITE: Self = Self { writable: true, executable: false, pat_index: 0 };
-    pub const READ_EXECUTE: Self = Self { writable: false, executable: true, pat_index: 0 };
+    pub const READ_ONLY: Self = Self {
+        writable: false,
+        executable: false,
+        pat_index: 0,
+    };
+    pub const READ_WRITE: Self = Self {
+        writable: true,
+        executable: false,
+        pat_index: 0,
+    };
+    pub const READ_EXECUTE: Self = Self {
+        writable: false,
+        executable: true,
+        pat_index: 0,
+    };
 }
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
@@ -729,13 +832,13 @@ impl<'a> PageTableBuilder<'a> {
         if arena.is_empty() {
             return Err(PagingError::EmptyArena);
         }
-        if arena.len() % ENTRIES_PER_TABLE != 0 {
+        if !arena.len().is_multiple_of(ENTRIES_PER_TABLE) {
             return Err(PagingError::ArenaNotPageAligned);
         }
-        if arena.as_ptr() as usize % PAGE_SIZE as usize != 0 {
+        if !(arena.as_ptr() as usize).is_multiple_of(PAGE_SIZE as usize) {
             return Err(PagingError::ArenaNotPageAligned);
         }
-        if arena_physical_base % PAGE_SIZE != 0 {
+        if !arena_physical_base.is_multiple_of(PAGE_SIZE) {
             return Err(PagingError::PhysicalBaseNotAligned);
         }
         let pages = arena.len() / ENTRIES_PER_TABLE;
@@ -796,9 +899,9 @@ impl<'a> PageTableBuilder<'a> {
         if length == 0 {
             return Err(PagingError::EmptyMapping);
         }
-        if virtual_start % PAGE_SIZE != 0
-            || physical_start % PAGE_SIZE != 0
-            || length % PAGE_SIZE != 0
+        if !virtual_start.is_multiple_of(PAGE_SIZE)
+            || !physical_start.is_multiple_of(PAGE_SIZE)
+            || !length.is_multiple_of(PAGE_SIZE)
         {
             return Err(PagingError::UnalignedMapping);
         }
@@ -827,11 +930,7 @@ impl<'a> PageTableBuilder<'a> {
 
         let mut offset = 0;
         while offset < length {
-            self.map_page(
-                virtual_start + offset,
-                physical_start + offset,
-                permissions,
-            )?;
+            self.map_page(virtual_start + offset, physical_start + offset, permissions)?;
             offset += PAGE_SIZE;
         }
         Ok(())
@@ -865,9 +964,15 @@ impl<'a> PageTableBuilder<'a> {
             flags |= NO_EXECUTE;
         }
         // IA32_PAT index bits for a 4 KiB PTE: PAT:PCD:PWT = bits 7:4:3.
-        if permissions.pat_index & 1 != 0 { flags |= 1 << 3; }
-        if permissions.pat_index & 2 != 0 { flags |= 1 << 4; }
-        if permissions.pat_index & 4 != 0 { flags |= 1 << 7; }
+        if permissions.pat_index & 1 != 0 {
+            flags |= 1 << 3;
+        }
+        if permissions.pat_index & 2 != 0 {
+            flags |= 1 << 4;
+        }
+        if permissions.pat_index & 4 != 0 {
+            flags |= 1 << 7;
+        }
         self.arena[leaf] = (physical_address & ADDRESS_MASK) | flags;
         Ok(())
     }
@@ -907,7 +1012,8 @@ impl<'a> PageTableBuilder<'a> {
         let child_offset = (child as u64)
             .checked_mul(PAGE_SIZE)
             .ok_or(PagingError::ArenaAddressOverflow)?;
-        let child_address = self.arena_physical_base
+        let child_address = self
+            .arena_physical_base
             .checked_add(child_offset)
             .ok_or(PagingError::ArenaAddressOverflow)?;
         self.arena[parent_entry_index] = child_address | PRESENT | WRITABLE;
@@ -923,7 +1029,11 @@ impl<'a> PageTableBuilder<'a> {
 fn is_canonical_48(address: u64) -> bool {
     let upper = address >> 48;
     let sign = (address >> 47) & 1;
-    if sign == 0 { upper == 0 } else { upper == 0xffff }
+    if sign == 0 {
+        upper == 0
+    } else {
+        upper == 0xffff
+    }
 }
 
 #[cfg(test)]
@@ -947,27 +1057,64 @@ mod cache_policy_segment_iterator_tests {
     #[test]
     fn splits_only_when_effective_type_changes_and_coalesces_equal_ranges() {
         let mut ranges = [None; MAX_VARIABLE_MTRRS];
-        ranges[0] = Some(VariableMtrrRange { base: 0x1000, length: 0x4000, memory_type: 6 });
-        ranges[1] = Some(VariableMtrrRange { base: 0x2000, length: 0x4000, memory_type: 4 });
-        ranges[2] = Some(VariableMtrrRange { base: 0x3000, length: 0x1000, memory_type: 0 });
+        ranges[0] = Some(VariableMtrrRange {
+            base: 0x1000,
+            length: 0x4000,
+            memory_type: 6,
+        });
+        ranges[1] = Some(VariableMtrrRange {
+            base: 0x2000,
+            length: 0x4000,
+            memory_type: 4,
+        });
+        ranges[2] = Some(VariableMtrrRange {
+            base: 0x3000,
+            length: 0x1000,
+            memory_type: 0,
+        });
         let snapshot = MtrrSnapshot {
             capabilities: MtrrCapabilities {
-                variable_count: 3, fixed_supported: false,
-                write_combining_supported: false, smrr_supported: false,
+                variable_count: 3,
+                fixed_supported: false,
+                write_combining_supported: false,
+                smrr_supported: false,
             },
-            enabled: true, default_memory_type: 6, physical_address_bits: 36,
-            fixed_ranges_enabled: false, variable_ranges: ranges, fixed_types: [0; 88],
+            enabled: true,
+            default_memory_type: 6,
+            physical_address_bits: 36,
+            fixed_ranges_enabled: false,
+            variable_ranges: ranges,
+            fixed_types: [0; 88],
         };
         let pat = 0x0007_0406_0007_0406;
-        let mut segments = EffectiveCachePolicySegments::new(
-            &snapshot, 0x1000, 0x6000, pat, 0,
-        ).unwrap();
+        let mut segments =
+            EffectiveCachePolicySegments::new(&snapshot, 0x1000, 0x6000, pat, 0).unwrap();
         let expected = [
-            EffectiveCachePolicySegment { base: 0x1000, length: 0x1000, memory_type: 6 },
-            EffectiveCachePolicySegment { base: 0x2000, length: 0x1000, memory_type: 4 },
-            EffectiveCachePolicySegment { base: 0x3000, length: 0x1000, memory_type: 0 },
-            EffectiveCachePolicySegment { base: 0x4000, length: 0x2000, memory_type: 4 },
-            EffectiveCachePolicySegment { base: 0x6000, length: 0x1000, memory_type: 6 },
+            EffectiveCachePolicySegment {
+                base: 0x1000,
+                length: 0x1000,
+                memory_type: 6,
+            },
+            EffectiveCachePolicySegment {
+                base: 0x2000,
+                length: 0x1000,
+                memory_type: 4,
+            },
+            EffectiveCachePolicySegment {
+                base: 0x3000,
+                length: 0x1000,
+                memory_type: 0,
+            },
+            EffectiveCachePolicySegment {
+                base: 0x4000,
+                length: 0x2000,
+                memory_type: 4,
+            },
+            EffectiveCachePolicySegment {
+                base: 0x6000,
+                length: 0x1000,
+                memory_type: 6,
+            },
         ];
         for expected_segment in expected {
             assert_eq!(segments.next(), Some(Ok(expected_segment)));
@@ -983,36 +1130,70 @@ mod uniform_cache_type_tests {
     #[test]
     fn detects_cache_type_changes_inside_resource_extent() {
         let mut ranges = [None; MAX_VARIABLE_MTRRS];
-        ranges[0] = Some(VariableMtrrRange { base: 0x1000, length: 0x4000, memory_type: 6 });
-        ranges[1] = Some(VariableMtrrRange { base: 0x2000, length: 0x4000, memory_type: 4 });
+        ranges[0] = Some(VariableMtrrRange {
+            base: 0x1000,
+            length: 0x4000,
+            memory_type: 6,
+        });
+        ranges[1] = Some(VariableMtrrRange {
+            base: 0x2000,
+            length: 0x4000,
+            memory_type: 4,
+        });
         let snapshot = MtrrSnapshot {
             capabilities: MtrrCapabilities {
-                variable_count: 2, fixed_supported: false,
-                write_combining_supported: false, smrr_supported: false,
+                variable_count: 2,
+                fixed_supported: false,
+                write_combining_supported: false,
+                smrr_supported: false,
             },
-            enabled: true, default_memory_type: 6, physical_address_bits: 36,
-            fixed_ranges_enabled: false, variable_ranges: ranges, fixed_types: [0; 88],
+            enabled: true,
+            default_memory_type: 6,
+            physical_address_bits: 36,
+            fixed_ranges_enabled: false,
+            variable_ranges: ranges,
+            fixed_types: [0; 88],
         };
         let pat = 0x0007_0406_0007_0406;
-        assert_eq!(resolve_uniform_effective_memory_type(&snapshot, 0x1000, 0x1000, pat, 0), Some(6));
-        assert_eq!(resolve_uniform_effective_memory_type(&snapshot, 0x1000, 0x5000, pat, 0), None);
-        assert_eq!(resolve_uniform_effective_memory_type(&snapshot, 0x2000, 0x3000, pat, 0), Some(4));
-        assert_eq!(resolve_uniform_effective_memory_type(&snapshot, 0x1000, 0, pat, 0), None);
+        assert_eq!(
+            resolve_uniform_effective_memory_type(&snapshot, 0x1000, 0x1000, pat, 0),
+            Some(6)
+        );
+        assert_eq!(
+            resolve_uniform_effective_memory_type(&snapshot, 0x1000, 0x5000, pat, 0),
+            None
+        );
+        assert_eq!(
+            resolve_uniform_effective_memory_type(&snapshot, 0x2000, 0x3000, pat, 0),
+            Some(4)
+        );
+        assert_eq!(
+            resolve_uniform_effective_memory_type(&snapshot, 0x1000, 0, pat, 0),
+            None
+        );
     }
 
     #[test]
     fn detects_fixed_range_boundaries_without_page_iteration() {
         let snapshot = MtrrSnapshot {
             capabilities: MtrrCapabilities {
-                variable_count: 0, fixed_supported: true,
-                write_combining_supported: false, smrr_supported: false,
+                variable_count: 0,
+                fixed_supported: true,
+                write_combining_supported: false,
+                smrr_supported: false,
             },
-            enabled: true, default_memory_type: 6, physical_address_bits: 36,
-            fixed_ranges_enabled: true, variable_ranges: [None; MAX_VARIABLE_MTRRS],
+            enabled: true,
+            default_memory_type: 6,
+            physical_address_bits: 36,
+            fixed_ranges_enabled: true,
+            variable_ranges: [None; MAX_VARIABLE_MTRRS],
             fixed_types: [6; 88],
         };
         let pat = 0x0007_0406_0007_0406;
-        assert_eq!(resolve_uniform_effective_memory_type(&snapshot, 0x1000, 0x20000, pat, 0), Some(6));
+        assert_eq!(
+            resolve_uniform_effective_memory_type(&snapshot, 0x1000, 0x20000, pat, 0),
+            Some(6)
+        );
     }
 }
 
@@ -1041,7 +1222,9 @@ mod pat_mtrr_combination_tests {
     fn resolves_effective_type_using_selected_pat_entry() {
         let mut ranges = [None; MAX_VARIABLE_MTRRS];
         ranges[0] = Some(VariableMtrrRange {
-            base: 0x1000, length: 0x1000, memory_type: 1,
+            base: 0x1000,
+            length: 0x1000,
+            memory_type: 1,
         });
         let snapshot = MtrrSnapshot {
             capabilities: MtrrCapabilities {
@@ -1058,9 +1241,18 @@ mod pat_mtrr_combination_tests {
             fixed_types: [0; 88],
         };
         let pat = 0x0007_0406_0007_0406;
-        assert_eq!(resolve_effective_memory_type(&snapshot, 0x1000, pat, 0), Some(1));
-        assert_eq!(resolve_effective_memory_type(&snapshot, 0x2000, pat, 0), Some(6));
-        assert_eq!(resolve_effective_memory_type(&snapshot, 0x1000, pat, 8), None);
+        assert_eq!(
+            resolve_effective_memory_type(&snapshot, 0x1000, pat, 0),
+            Some(1)
+        );
+        assert_eq!(
+            resolve_effective_memory_type(&snapshot, 0x2000, pat, 0),
+            Some(6)
+        );
+        assert_eq!(
+            resolve_effective_memory_type(&snapshot, 0x1000, pat, 8),
+            None
+        );
     }
 }
 
@@ -1071,13 +1263,19 @@ mod mtrr_resolution_tests {
     fn snapshot() -> MtrrSnapshot {
         let mut variable_ranges = [None; MAX_VARIABLE_MTRRS];
         variable_ranges[0] = Some(VariableMtrrRange {
-            base: 0x1000, length: 0x4000, memory_type: 6,
+            base: 0x1000,
+            length: 0x4000,
+            memory_type: 6,
         });
         variable_ranges[1] = Some(VariableMtrrRange {
-            base: 0x2000, length: 0x4000, memory_type: 4,
+            base: 0x2000,
+            length: 0x4000,
+            memory_type: 4,
         });
         variable_ranges[2] = Some(VariableMtrrRange {
-            base: 0x3000, length: 0x1000, memory_type: 0,
+            base: 0x3000,
+            length: 0x1000,
+            memory_type: 0,
         });
         MtrrSnapshot {
             capabilities: MtrrCapabilities {
@@ -1120,7 +1318,10 @@ mod mtrr_resolution_tests {
         let mut s = snapshot();
         s.enabled = false;
         assert_eq!(resolve_mtrr_memory_type(&s, 0x1000), Some(0));
-        assert_eq!(resolve_effective_memory_type(&s, 0x1000, 0x0007_0406_0007_0406, 0), Some(0));
+        assert_eq!(
+            resolve_effective_memory_type(&s, 0x1000, 0x0007_0406_0007_0406, 0),
+            Some(0)
+        );
     }
 
     #[test]
@@ -1159,16 +1360,21 @@ mod mtrr_capability_tests {
 
     #[test]
     fn decodes_capabilities_and_rejects_unsupported_capacity() {
-        assert_eq!(decode_mtrr_capabilities(8 | (1 << 8) | (1 << 10)),
+        assert_eq!(
+            decode_mtrr_capabilities(8 | (1 << 8) | (1 << 10)),
             Some(MtrrCapabilities {
                 variable_count: 8,
                 fixed_supported: true,
                 write_combining_supported: true,
                 smrr_supported: false,
-            }));
+            })
+        );
         assert_eq!(decode_mtrr_capabilities(33), None);
         assert_eq!(decode_mtrr_capabilities(8 | (1 << 9)), None);
-        assert_eq!(decode_mtrr_capabilities(0).map(|caps| caps.variable_count), Some(0));
+        assert_eq!(
+            decode_mtrr_capabilities(0).map(|caps| caps.variable_count),
+            Some(0)
+        );
     }
 
     #[test]
@@ -1201,26 +1407,57 @@ mod variable_mtrr_tests {
     fn decodes_aligned_variable_ranges() {
         assert_eq!(
             decode_variable_mtrr(0x0200_0006, VALID_MASK_16_MIB, 36, false),
-            Some(VariableMtrrRange { base: 0x0200_0000, length: 0x0100_0000, memory_type: 6 })
+            Some(VariableMtrrRange {
+                base: 0x0200_0000,
+                length: 0x0100_0000,
+                memory_type: 6
+            })
         );
     }
 
     #[test]
     fn rejects_invalid_variable_mtrr_pairs() {
-        assert_eq!(decode_variable_mtrr(0x0200_0006, 0x0000_0000_ff00_0000, 36, false), None);
-        assert_eq!(decode_variable_mtrr(0x0210_0006, VALID_MASK_16_MIB, 36, false), None);
-        assert_eq!(decode_variable_mtrr(0x0200_0002, VALID_MASK_16_MIB, 36, false), None);
-        assert_eq!(decode_variable_mtrr(0x0200_0001, VALID_MASK_16_MIB, 36, false), None);
-        assert_eq!(decode_variable_mtrr(0x0200_0001, VALID_MASK_16_MIB, 36, true)
-            .map(|range| range.memory_type), Some(1));
-        assert_eq!(decode_variable_mtrr(0x0200_0006, VALID_MASK_16_MIB | (1 << 52), 36, false), None);
-        assert_eq!(decode_variable_mtrr(0x0200_0006, VALID_MASK_16_MIB, 53, false), None);
+        assert_eq!(
+            decode_variable_mtrr(0x0200_0006, 0x0000_0000_ff00_0000, 36, false),
+            None
+        );
+        assert_eq!(
+            decode_variable_mtrr(0x0210_0006, VALID_MASK_16_MIB, 36, false),
+            None
+        );
+        assert_eq!(
+            decode_variable_mtrr(0x0200_0002, VALID_MASK_16_MIB, 36, false),
+            None
+        );
+        assert_eq!(
+            decode_variable_mtrr(0x0200_0001, VALID_MASK_16_MIB, 36, false),
+            None
+        );
+        assert_eq!(
+            decode_variable_mtrr(0x0200_0001, VALID_MASK_16_MIB, 36, true)
+                .map(|range| range.memory_type),
+            Some(1)
+        );
+        assert_eq!(
+            decode_variable_mtrr(0x0200_0006, VALID_MASK_16_MIB | (1 << 52), 36, false),
+            None
+        );
+        assert_eq!(
+            decode_variable_mtrr(0x0200_0006, VALID_MASK_16_MIB, 53, false),
+            None
+        );
     }
 
     #[test]
     fn rejects_non_contiguous_masks_and_missing_valid_bit() {
-        assert_eq!(decode_variable_mtrr(0x0200_0006, 0x0000_000f_ef00_0800, 36, false), None);
-        assert_eq!(decode_variable_mtrr(0x0200_0006, 0x0000_000f_ff00_0000, 36, false), None);
+        assert_eq!(
+            decode_variable_mtrr(0x0200_0006, 0x0000_000f_ef00_0800, 36, false),
+            None
+        );
+        assert_eq!(
+            decode_variable_mtrr(0x0200_0006, 0x0000_000f_ff00_0000, 36, false),
+            None
+        );
     }
 }
 
@@ -1254,13 +1491,22 @@ mod tests {
     fn reports_exact_used_page_table_extent_separately_from_arena_capacity() {
         let mut memory = AlignedArena([0; 4096]);
         let mut builder = PageTableBuilder::new(&mut memory.0, 0x10_0000, true).unwrap();
-        builder.map_range(0x20_0000, 0x20_0000, PAGE_SIZE,
-            PagePermissions::READ_EXECUTE).unwrap();
-        assert_eq!(builder.layout(), PageTableLayout {
-            root_physical_address: 0x10_0000,
-            used_pages: 4,
-            capacity_pages: 8,
-        });
+        builder
+            .map_range(
+                0x20_0000,
+                0x20_0000,
+                PAGE_SIZE,
+                PagePermissions::READ_EXECUTE,
+            )
+            .unwrap();
+        assert_eq!(
+            builder.layout(),
+            PageTableLayout {
+                root_physical_address: 0x10_0000,
+                used_pages: 4,
+                capacity_pages: 8,
+            }
+        );
         assert_eq!(builder.layout().used_length(), Some(4 * PAGE_SIZE));
     }
 
@@ -1268,8 +1514,14 @@ mod tests {
     fn maps_identity_pages_with_read_execute_permissions() {
         let mut memory = AlignedArena([0; 4096]);
         let mut builder = PageTableBuilder::new(&mut memory.0, 0x10_0000, true).unwrap();
-        builder.map_range(0x20_0000, 0x20_0000, PAGE_SIZE,
-            PagePermissions::READ_EXECUTE).unwrap();
+        builder
+            .map_range(
+                0x20_0000,
+                0x20_0000,
+                PAGE_SIZE,
+                PagePermissions::READ_EXECUTE,
+            )
+            .unwrap();
         assert_eq!(builder.root_physical_address(), 0x10_0000);
         assert_eq!(builder.allocated_table_pages(), 4);
         let root = &builder.arena[..512];
@@ -1287,13 +1539,18 @@ mod tests {
         let mut memory = AlignedArena([0; 4096]);
         let mut builder = PageTableBuilder::new(&mut memory.0, 0x10_0000, true).unwrap();
         let va = 0xffff_8000_0000_0000;
-        builder.map_range(va, 0x30_0000, PAGE_SIZE, PagePermissions::READ_WRITE).unwrap();
+        builder
+            .map_range(va, 0x30_0000, PAGE_SIZE, PagePermissions::READ_WRITE)
+            .unwrap();
         let pml4 = ((va >> 39) & 0x1ff) as usize;
         let pdpt_page = ((builder.arena[pml4] & ADDRESS_MASK) - 0x10_0000) as usize / 4096;
         let pdpt_index = ((va >> 30) & 0x1ff) as usize;
-        let pd_page = ((builder.arena[pdpt_page * 512 + pdpt_index] & ADDRESS_MASK) - 0x10_0000) as usize / 4096;
+        let pd_page = ((builder.arena[pdpt_page * 512 + pdpt_index] & ADDRESS_MASK) - 0x10_0000)
+            as usize
+            / 4096;
         let pd_index = ((va >> 21) & 0x1ff) as usize;
-        let pt_page = ((builder.arena[pd_page * 512 + pd_index] & ADDRESS_MASK) - 0x10_0000) as usize / 4096;
+        let pt_page =
+            ((builder.arena[pd_page * 512 + pd_index] & ADDRESS_MASK) - 0x10_0000) as usize / 4096;
         let pt_index = ((va >> 12) & 0x1ff) as usize;
         let leaf = builder.arena[pt_page * 512 + pt_index];
         assert_eq!(leaf & ADDRESS_MASK, 0x30_0000);
@@ -1305,11 +1562,22 @@ mod tests {
     fn encodes_pat_index_in_pte() {
         let mut memory = AlignedArena([0; 4096]);
         let mut builder = PageTableBuilder::new(&mut memory.0, 0x10_0000, true).unwrap();
-        builder.map_range(0x20_0000, 0x40_0000, PAGE_SIZE,
-            PagePermissions { writable: false, executable: false, pat_index: 5 }).unwrap();
+        builder
+            .map_range(
+                0x20_0000,
+                0x40_0000,
+                PAGE_SIZE,
+                PagePermissions {
+                    writable: false,
+                    executable: false,
+                    pat_index: 5,
+                },
+            )
+            .unwrap();
         let pdpt_page = ((builder.arena[0] & ADDRESS_MASK) - 0x10_0000) as usize / 4096;
         let pd_page = ((builder.arena[pdpt_page * 512] & ADDRESS_MASK) - 0x10_0000) as usize / 4096;
-        let pt_page = ((builder.arena[pd_page * 512 + 1] & ADDRESS_MASK) - 0x10_0000) as usize / 4096;
+        let pt_page =
+            ((builder.arena[pd_page * 512 + 1] & ADDRESS_MASK) - 0x10_0000) as usize / 4096;
         let pte = builder.arena[pt_page * 512];
         assert_ne!(pte & (1 << 3), 0); // PAT index bit 0 -> PWT
         assert_eq!(pte & (1 << 4), 0); // PAT index bit 1 -> PCD
@@ -1320,45 +1588,84 @@ mod tests {
     fn rejects_pat_index_out_of_range() {
         let mut memory = AlignedArena([0; 4096]);
         let mut builder = PageTableBuilder::new(&mut memory.0, 0x10_0000, true).unwrap();
-        assert_eq!(builder.map_range(0x20_0000, 0x20_0000, PAGE_SIZE,
-            PagePermissions { writable: false, executable: false, pat_index: 8 }),
-            Err(PagingError::InvalidPatIndex));
+        assert_eq!(
+            builder.map_range(
+                0x20_0000,
+                0x20_0000,
+                PAGE_SIZE,
+                PagePermissions {
+                    writable: false,
+                    executable: false,
+                    pat_index: 8
+                }
+            ),
+            Err(PagingError::InvalidPatIndex)
+        );
     }
 
     #[test]
     fn rejects_writable_executable_mapping() {
         let mut memory = AlignedArena([0; 4096]);
         let mut builder = PageTableBuilder::new(&mut memory.0, 0x10_0000, true).unwrap();
-        assert_eq!(builder.map_range(0x20_0000, 0x20_0000, PAGE_SIZE,
-            PagePermissions { writable: true, executable: true, pat_index: 0 }),
-            Err(PagingError::WritableExecutableMapping));
+        assert_eq!(
+            builder.map_range(
+                0x20_0000,
+                0x20_0000,
+                PAGE_SIZE,
+                PagePermissions {
+                    writable: true,
+                    executable: true,
+                    pat_index: 0
+                }
+            ),
+            Err(PagingError::WritableExecutableMapping)
+        );
     }
 
     #[test]
     fn rejects_noncanonical_and_unaligned_ranges() {
         let mut memory = AlignedArena([0; 4096]);
         let mut builder = PageTableBuilder::new(&mut memory.0, 0x10_0000, true).unwrap();
-        assert_eq!(builder.map_range(0x0001_0000_0000_0000, 0x20_0000, PAGE_SIZE,
-            PagePermissions::READ_ONLY), Err(PagingError::NonCanonicalVirtualAddress));
-        assert_eq!(builder.map_range(0x20_0001, 0x20_0000, PAGE_SIZE,
-            PagePermissions::READ_ONLY), Err(PagingError::UnalignedMapping));
+        assert_eq!(
+            builder.map_range(
+                0x0001_0000_0000_0000,
+                0x20_0000,
+                PAGE_SIZE,
+                PagePermissions::READ_ONLY
+            ),
+            Err(PagingError::NonCanonicalVirtualAddress)
+        );
+        assert_eq!(
+            builder.map_range(0x20_0001, 0x20_0000, PAGE_SIZE, PagePermissions::READ_ONLY),
+            Err(PagingError::UnalignedMapping)
+        );
     }
 
     #[test]
     fn rejects_duplicate_leaf_mapping() {
         let mut memory = AlignedArena([0; 4096]);
         let mut builder = PageTableBuilder::new(&mut memory.0, 0x10_0000, true).unwrap();
-        builder.map_range(0x20_0000, 0x20_0000, PAGE_SIZE,
-            PagePermissions::READ_ONLY).unwrap();
-        assert_eq!(builder.map_range(0x20_0000, 0x30_0000, PAGE_SIZE,
-            PagePermissions::READ_ONLY), Err(PagingError::MappingConflict));
+        builder
+            .map_range(0x20_0000, 0x20_0000, PAGE_SIZE, PagePermissions::READ_ONLY)
+            .unwrap();
+        assert_eq!(
+            builder.map_range(0x20_0000, 0x30_0000, PAGE_SIZE, PagePermissions::READ_ONLY),
+            Err(PagingError::MappingConflict)
+        );
     }
 
     #[test]
     fn rejects_ranges_crossing_the_canonical_hole() {
         let mut memory = AlignedArena([0; 4096]);
         let mut builder = PageTableBuilder::new(&mut memory.0, 0x10_0000, true).unwrap();
-        assert_eq!(builder.map_range(0x0000_7fff_ffff_f000, 0x20_0000, 0x2000,
-            PagePermissions::READ_ONLY), Err(PagingError::NonCanonicalVirtualAddress));
+        assert_eq!(
+            builder.map_range(
+                0x0000_7fff_ffff_f000,
+                0x20_0000,
+                0x2000,
+                PagePermissions::READ_ONLY
+            ),
+            Err(PagingError::NonCanonicalVirtualAddress)
+        );
     }
 }
