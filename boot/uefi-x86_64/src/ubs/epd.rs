@@ -276,6 +276,70 @@ pub fn validate_record_against_kad(
  }
  Ok(())
 }
+/// Validates that EPD/KAD resource references resolve to critical RDR
+/// MEMORY resources and that their declared extents/access cover the use.
+pub fn validate_record_resources(
+ epd:super::record::RecordView<'_>,
+ kad:super::record::RecordView<'_>,
+ resources:&[super::rdr::ResourceDescription<'_>],
+)->Result<(),EpdError>{
+ let b=epd.record;let k=kad.record;
+ if epd.type_id!=EPD_TYPE_ID||kad.type_id!=super::kad::KAD_TYPE_ID
+  ||b.len()<EPD_FIXED_SIZE||k.len()<super::kad::KAD_FIXED_RECORD_SIZE{
+  return Err(EpdError::InvalidIdentity);
+ }
+ let find=|id:u64|resources.iter().find(|r|r.resource_id==id);
+ let stack=find(r64(b,112)).ok_or(EpdError::InvalidAddress)?;
+ let stack_end=r64(b,96).checked_add(r64(b,104)).ok_or(EpdError::InvalidStack)?;
+ let resource_end=stack.locator_base.checked_add(stack.locator_length).ok_or(EpdError::InvalidAddress)?;
+ if !stack.critical||stack.resource_kind!=1||stack.locator_kind!=1
+  ||stack.address_space_id!=r16(b,84)
+  ||stack.locator_base>r64(b,96)||resource_end<stack_end
+  ||stack.access_flags&0x03!=0x03{
+  return Err(EpdError::InvalidStack);
+ }
+ let count=r16(b,140) as usize;let offset=usize::try_from(r64(b,144)).map_err(|_|EpdError::SizeOverflow)?;
+ if r16(b,46)==2{
+  for i in 0..count{
+   let id=r64(b,offset+i*8);
+   let table=find(id).ok_or(EpdError::InvalidTranslation)?;
+   let end=table.locator_base.checked_add(table.locator_length).ok_or(EpdError::InvalidTranslation)?;
+   if !table.critical||table.resource_kind!=1||table.locator_kind!=1
+    ||table.address_space_id!=r16(b,120)||table.locator_length<4096
+    ||table.access_flags&1==0{
+    return Err(EpdError::InvalidTranslation);
+   }
+   if id==r64(b,132)&&(table.locator_base>r64(b,124)
+    ||end<r64(b,124).checked_add(4096).ok_or(EpdError::InvalidTranslation)?){
+    return Err(EpdError::InvalidTranslation);
+   }
+  }
+ }
+ let segment_count=r16(k,86) as usize;let segment_size=r16(k,84) as usize;
+ let segment_offset=usize::try_from(r64(k,88)).map_err(|_|EpdError::SizeOverflow)?;
+ if segment_size!=super::kad::KAD_SEGMENT_SIZE||segment_count==0
+  ||segment_offset!=super::kad::KAD_FIXED_RECORD_SIZE
+  ||segment_offset.checked_add(segment_count.checked_mul(segment_size).ok_or(EpdError::SizeOverflow)?).filter(|v|*v<=k.len()).is_none(){
+  return Err(EpdError::InvalidIdentity);
+ }
+ for i in 0..segment_count{
+  let o=segment_offset+i*segment_size;
+  let memory_len=r64(k,o+16);let resource_offset=r64(k,o+40);
+  let end=resource_offset.checked_add(memory_len).ok_or(EpdError::InvalidAddress)?;
+  let resource=find(r64(k,o+32)).ok_or(EpdError::InvalidAddress)?;
+  if !resource.critical||resource.resource_kind!=1
+   ||resource.locator_kind!=1||end>resource.locator_length{
+   return Err(EpdError::InvalidAddress);
+  }
+  let flags=r16(k,o+50);
+  let required=(if flags&super::kad::KAD_SEGMENT_READABLE!=0{1}else{0})
+   |(if flags&super::kad::KAD_SEGMENT_WRITABLE!=0{2}else{0})
+   |(if flags&super::kad::KAD_SEGMENT_EXECUTABLE!=0{8}else{0});
+  if resource.access_flags&required!=required{return Err(EpdError::InvalidAddress);}
+ }
+ Ok(())
+}
+
 fn r16(b:&[u8],o:usize)->u16{u16::from_le_bytes([b[o],b[o+1]])}
 fn r32(b:&[u8],o:usize)->u32{u32::from_le_bytes(b[o..o+4].try_into().unwrap())}
 fn r64(b:&[u8],o:usize)->u64{u64::from_le_bytes(b[o..o+8].try_into().unwrap())}
