@@ -1,0 +1,216 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://github.com/BogdanSalov/VeldanOS/blob/main/docs/specifications/ubs/conformance/traceability.schema.json",
+  "title": "UBS Conformance Traceability",
+  "type": "object",
+  "required": [
+    "schema_version",
+    "document_status",
+    "normative_status",
+    "abi_status",
+    "scope",
+    "status_vocabulary",
+    "summary",
+    "requirements",
+    "tests",
+    "abi_work_items",
+    "notes"
+  ],
+  "properties": {
+    "schema_version": {
+      "const": "1.0"
+    },
+    "document_status": {
+      "type": "string"
+    },
+    "normative_status": {
+      "type": "string"
+    },
+    "abi_status": {
+      "type": "string"
+    },
+    "generated_from_ref": {
+      "type": "string"
+    },
+    "scope": {
+      "type": "object",
+      "required": [
+        "profiles",
+        "architectures",
+        "note"
+      ],
+      "properties": {
+        "profiles": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "architectures": {
+          "type": "array",
+          "items": {
+            "enum": [
+              "x86_64",
+              "AArch64",
+              "RISC-V64"
+            ]
+          }
+        },
+        "note": {
+          "type": "string"
+        }
+      },
+      "additionalProperties": true
+    },
+    "status_vocabulary": {
+      "type": "object"
+    },
+    "summary": {
+      "type": "object",
+      "required": [
+        "requirement_count",
+        "test_case_count",
+        "requirements_with_test_mapping",
+        "requirements_without_test_mapping"
+      ],
+      "properties": {
+        "requirement_count": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "test_case_count": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "requirements_with_test_mapping": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "requirements_without_test_mapping": {
+          "type": "integer",
+          "minimum": 0
+        }
+      }
+    },
+    "requirements": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": [
+          "id",
+          "source",
+          "statement",
+          "status",
+          "tests"
+        ],
+        "properties": {
+          "id": {
+            "type": "string",
+            "pattern": "^[A-Z][A-Z0-9]+(-[A-Z0-9]+)+-[0-9]{3}$"
+          },
+          "source": {
+            "type": "string"
+          },
+          "statement": {
+            "type": "string",
+            "minLength": 1
+          },
+          "status": {
+            "enum": [
+              "not_assessed",
+              "not_implemented",
+              "implemented_unverified",
+              "implemented_verified"
+            ]
+          },
+          "tests": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "minItems": 1,
+            "uniqueItems": true
+          }
+        },
+        "additionalProperties": false
+      }
+    },
+    "tests": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": [
+          "id",
+          "title",
+          "assertion",
+          "source",
+          "status",
+          "execution"
+        ],
+        "properties": {
+          "id": {
+            "type": "string",
+            "pattern": "^UBS-T-[A-Z0-9]+-[0-9]{3}$"
+          },
+          "title": {
+            "type": "string"
+          },
+          "assertion": {
+            "type": "string"
+          },
+          "source": {
+            "type": "string"
+          },
+          "status": {
+            "enum": [
+              "specified_not_implemented",
+              "implemented_not_run",
+              "passed",
+              "failed",
+              "blocked"
+            ]
+          },
+          "execution": {
+            "type": "string"
+          }
+        },
+        "additionalProperties": false
+      }
+    },
+    "abi_work_items": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": [
+          "id",
+          "source",
+          "tests"
+        ],
+        "properties": {
+          "id": {
+            "type": "string",
+            "pattern": "^UBS-ABI-WI-[0-9]{3}$"
+          },
+          "source": {
+            "type": "string"
+          },
+          "tests": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "minItems": 1
+          }
+        },
+        "additionalProperties": false
+      }
+    },
+    "notes": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      }
+    }
+  },
+  "additionalProperties": false
+}
