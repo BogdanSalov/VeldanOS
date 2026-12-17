@@ -435,6 +435,7 @@ fn validate_x86_descriptor_resource_graph(
  entry_stack_id:u64,
  linear_bits:u8,
 )->Result<(),EpdError>{
+ if !matches!(linear_bits,48|57){return Err(EpdError::InvalidArchitectureBlock);}
  use super::rdr::{RDR_RELATIONSHIP_SIZE};
  let relationship_count=|resource:&super::rdr::ResourceDescription<'_>,kind:u16|{
   resource.relationships.chunks_exact(RDR_RELATIONSHIP_SIZE)
