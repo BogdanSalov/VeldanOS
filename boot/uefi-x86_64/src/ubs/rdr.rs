@@ -132,6 +132,30 @@ pub fn decode_record<'a>(
     Ok(decoded)
 }
 
+/// Encodes one critical common CACHE_POLICY TLV from an already resolved
+/// x86 effective memory type. The output is the exact 16-byte aligned TLV.
+pub fn encode_x86_cache_policy_attribute(
+    effective_memory_type: u8,
+    out: &mut [u8],
+) -> Result<usize, RdrError> {
+    if out.len() < 16 { return Err(RdrError::BufferTooSmall); }
+    let policy = match effective_memory_type {
+        0 => 1, // UC
+        1 => 2, // WC
+        4 => 3, // WT
+        5 => 4, // WP
+        6 => 5, // WB
+        7 => 6, // UC-
+        _ => return Err(RdrError::InvalidAttributes),
+    };
+    out[..16].fill(0);
+    out[0..2].copy_from_slice(&1u16.to_le_bytes()); // CACHE_POLICY
+    out[2..4].copy_from_slice(&1u16.to_le_bytes()); // CRITICAL
+    out[4..8].copy_from_slice(&2u32.to_le_bytes());
+    out[8..10].copy_from_slice(&policy.to_le_bytes());
+    Ok(16)
+}
+
 /// x86_64 supplement: requires one CRITICAL effective CACHE_POLICY
 /// attribute for RAM and memory-mapped DEVICE_MEMORY extents.
 pub fn validate_x86_memory_cache_policy(
@@ -934,6 +958,17 @@ mod tests{
   let resources=[a,b];assert_eq!(validate_resource_set(&resources,&mut[0;2],&mut[0;2],&mut[0;2]),Err(RdrError::InvalidRelationships));
   b.locator_base=a.locator_base;b.address_space_id=2;
   let resources=[a,b];assert_eq!(validate_resource_set(&resources,&mut[0;2],&mut[0;2],&mut[0;2]),Err(RdrError::InvalidRelationships));
+ }
+ #[test]fn encodes_x86_effective_cache_policy_tlv_registry_values(){
+  for (x86,common) in [(0u8,1u16),(1,2),(4,3),(5,4),(6,5),(7,6)] {
+   let mut bytes=[0xaa;16];
+   assert_eq!(encode_x86_cache_policy_attribute(x86,&mut bytes),Ok(16));
+   assert_eq!(g16(&bytes,0),1);assert_eq!(g16(&bytes,2),1);
+   assert_eq!(g32(&bytes,4),2);assert_eq!(g16(&bytes,8),common);
+   assert!(bytes[10..].iter().all(|byte|*byte==0));
+  }
+  assert_eq!(encode_x86_cache_policy_attribute(2,&mut[0;16]),Err(RdrError::InvalidAttributes));
+  assert_eq!(encode_x86_cache_policy_attribute(6,&mut[0;15]),Err(RdrError::BufferTooSmall));
  }
  #[test]fn decodes_valid_wire_record_without_copying_variable_data(){
   let value=sample();let mut bytes=[0u8;256];let size=value.encode(&mut bytes).unwrap();
