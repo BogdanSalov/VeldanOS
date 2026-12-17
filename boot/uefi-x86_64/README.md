@@ -9,6 +9,7 @@ This crate is the native UEFI application and initial UBS producer for x86_64.
 - Bounds-checked ELF64 little-endian / x86_64 program-header parser.
 - Strict relocation-free ELF load planner: bounded PT_LOAD count/span, identity-linked segments, page alignment, no overlapping pages, and W^X enforcement.
 - UEFI physical-page allocation at each linked PT_LOAD address, file-byte copying, and zero-fill of each segment's memory tail; allocations are rollback-safe on errors.
+- The full EPD/RDR closure now also requires a unique critical read-only RDR range covering the complete immutable handoff root, plus critical readable RDR coverage for the x86 GDT and IDT extents. Stack, descriptor-table, and root-storage ownership/lifetime constraints are checked explicitly.
 - KAD now has a bounded untrusted-wire validator for canonical segment/source-copy arrays, reserved bytes, entry-segment membership, and checked extents; EPD cross-validation invokes it before accepting KAD entry metadata.
 - x86_64 EPD validation accepts both registered four-level bare-metal and guest profile layouts, including LA57/57-bit canonical-address rules for the five-level mode; the current UEFI producer still deliberately builds four-level tables only.
 - The full CHP gate now correlates EPD with KAD and resolves stack, translation-table, and KAD segment backing IDs against critical RDR MEMORY resources, including extent and access checks. Placeholder EPD/KAD records are intentionally rejected by the full gate; this does not yet assemble a producer-side complete CHP stream.
