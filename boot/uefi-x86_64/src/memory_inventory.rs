@@ -355,7 +355,7 @@ impl MemoryInventory {
                 relationships: &[],
             };
             crate::ubs::rdr::validate_coverage(&resource, coverage)
-                .map_err(|_| MemoryInventoryError::CoverageOutputTooSmall)?;
+                .map_err(|_| MemoryInventoryError::CoverageMismatch)?;
             let remaining = out.get_mut(offset..).ok_or(MemoryInventoryError::CapacityExceeded)?;
             let written = resource.encode(remaining)
                 .map_err(|_| MemoryInventoryError::CapacityExceeded)?;
@@ -541,8 +541,9 @@ mod tests {
         assert_eq!(u64::from_le_bytes(output[64..72].try_into().unwrap()), 0x1000);
         assert_eq!(u64::from_le_bytes(output[72..80].try_into().unwrap()), 2 * PAGE_SIZE);
         assert_eq!(u16::from_le_bytes(output[136+8..136+10].try_into().unwrap()), 5); // WB
-        let record = crate::ubs::record::RecordView::parse(&output[..batch.bytes]).unwrap();
-        let decoded = crate::ubs::rdr::decode_record(record).unwrap();
+        let mut parsed = [None; 1];
+        assert_eq!(crate::ubs::record::parse_record_stream(&output[..batch.bytes], 1, &mut parsed).unwrap(), 1);
+        let decoded = crate::ubs::rdr::decode_record(parsed[0].unwrap()).unwrap();
         crate::ubs::rdr::validate_x86_memory_cache_policy(&decoded).unwrap();
     }
 
