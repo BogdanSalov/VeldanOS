@@ -254,7 +254,7 @@ pub fn validate_record_against_kad(
    ||cr4&(1<<5)==0||cr4&(1<<6)==0
    ||cr4&((1<<22)|(1<<23)|(1<<24))!=0
    ||efer&(1<<8)==0||efer&(1<<10)==0||efer&(1<<11)==0||efer&1!=0||rflags!=2
-   ||!matches!(mode,1|2)||linear!=(if mode==1{48}else{57})||r16(b,44)!=linear
+   ||!matches!(mode,1|2)||linear!=(if mode==1{48}else{57})||r16(b,44)!=u16::from(linear)
    ||(mode==1)!=(r16(b,48)==1)||((cr4&(1<<12)!=0)!=(mode==2))
    ||cr3&!physical_mask!=0||cr3&0xfe7!=0||decoded_cr3!=r64(b,124)
    ||r16(a,78)!=(if efer&(1<<11)!=0{2}else{1})
