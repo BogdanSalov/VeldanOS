@@ -90,7 +90,7 @@ An adapter is a UBS **producer**. It converts an existing source boot contract i
 
 ## 5. Test and prove conformance
 
-A successful build or one successful boot is not sufficient evidence of full conformance. Maintain a traceable matrix from each normative requirement to implementation code and tests.
+A successful build or one successful boot is not sufficient evidence of full conformance. Maintain a traceable matrix from each normative requirement to implementation code and tests. The repository's [UBS Conformance Traceability](conformance/README.md) provides the current machine-readable requirement-to-test index; validate its internal consistency with `python3 tools/ubs/validate_traceability.py`. This validator checks the index only and does not run producer/consumer conformance tests.
 
 At minimum, test:
 

@@ -5,6 +5,7 @@ This directory contains the normative semantic documents, ABI design work, and e
 ## Implementer documentation
 
 - [UBS Implementer Guide](implementation-guide.md) — concise end-to-end checklist for producers, consumers, compatibility adapters, validation, testing, and conformance claims. Non-normative; normative documents take precedence.
+- [UBS Conformance Traceability](conformance/README.md) — machine-readable mapping of stable normative requirements to verification cases, JSON Schema, and a traceability-integrity validator. Test mappings are not claims that tests have passed.
 
 ## Semantic specification
 
