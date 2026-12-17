@@ -16,8 +16,9 @@ use veldan_uefi_x86_64::{
     elf::ElfImage,
     elf_loader::ElfLoadPlan,
     kernel_file::{load_kernel, KERNEL_PATH},
-    memory_map::{MemoryMapSnapshot, ReservationKind, TransitionMemoryPlan},
-    memory_inventory::MemoryInventory,
+    memory_map::{MemoryMapSnapshot, ReservationKind, TransitionMemoryPlan, MAX_MEMORY_REGIONS},
+    memory_inventory::{build_mrid_coverage, MemoryInventory},
+    ubs::mrid::{validate_coverage_entries, CoverageEntry},
     descriptor_tables::{DescriptorTableExtents, EarlyDescriptorTables, StackRange},
     exception_handlers,
     transition_resources::PageAllocation,
@@ -327,6 +328,30 @@ fn main() -> Status {
         .validate_against(&arena_memory_snapshot, &transition_plan)
         .is_err()
     {
+        return Status::LOAD_ERROR;
+    }
+
+    // Derive and validate the actual MRID coverage scopes from the same
+    // authoritative snapshot. This does not claim complete platform coverage:
+    // every UEFI descriptor is represented as its own PARTIAL bounded scope.
+    let empty_coverage = CoverageEntry {
+        address_space_id: 0,
+        coverage_kind: 0,
+        completeness: 0,
+        provenance_kind: 0,
+        scope_base: 0,
+        scope_length: 0,
+        provenance_source_id: 0,
+    };
+    let mut mrid_coverage = [empty_coverage; MAX_MEMORY_REGIONS];
+    let mrid_coverage_count = match build_mrid_coverage(
+        &arena_memory_snapshot,
+        &mut mrid_coverage,
+    ) {
+        Ok(count) => count,
+        Err(_) => return Status::LOAD_ERROR,
+    };
+    if validate_coverage_entries(&mrid_coverage[..mrid_coverage_count]).is_err() {
         return Status::LOAD_ERROR;
     }
 
