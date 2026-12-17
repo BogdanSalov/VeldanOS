@@ -260,7 +260,8 @@ pub fn validate_record_against_kad(
    ||r16(a,80)!=(if cr4&(1<<20)!=0{2}else{1})
    ||r16(a,82)!=(if cr4&(1<<21)!=0{2}else{1})
    ||r16(a,84)!=(if cr4&(1<<17)!=0{2}else{1})
-   ||!matches!(r16(a,86),1|2|3)||!matches!(r16(a,88),1|2)\n   ||a[98..128].iter().any(|v|*v!=0){
+   ||!matches!(r16(a,86),1|2|3)||!matches!(r16(a,88),1|2)
+   ||a[98..128].iter().any(|v|*v!=0){
    return Err(EpdError::InvalidArchitectureBlock);
   }
   let gdtr=r64(a,40);let idtr=r64(a,48);
