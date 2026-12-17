@@ -5,7 +5,7 @@
 //! or post-ExitBootServices reclamation. An optional bounded stream derives
 //! effective x86 cache-policy segments from a validated PAT/MTRR snapshot.
 
-use crate::paging::{EffectiveCachePolicySegments, MtrrSnapshot, EffectiveCachePolicySegment};
+use crate::paging::{EffectiveCachePolicySegments, MtrrSnapshot};
 use crate::memory_map::{
     MemoryMapSnapshot, MemoryRegion, MemoryRegionKind, TransitionMemoryPlan,
     MAX_MEMORY_REGIONS, MAX_TRANSITION_RESERVATIONS,
@@ -87,7 +87,7 @@ pub enum MemoryInventoryError {
     ReservationMismatch,
     CoverageOutputTooSmall,
     CachePolicyUnavailable,
-
+    CoverageMismatch,
 }
 
 #[derive(Debug)]
